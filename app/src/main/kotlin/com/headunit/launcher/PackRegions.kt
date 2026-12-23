@@ -252,16 +252,6 @@ object PackRegions {
         return whole to null
     }
 
-    /** The country's two letters from OpenStreetMap's place lookup, asked with the position rounded to about a kilometre; null: not known. */
-    fun countryAt(lat: Double, lon: Double): String? {
-        val at = java.lang.String.format(java.util.Locale.ROOT, "lat=%.2f&lon=%.2f", lat, lon)
-        val c = URL("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=3&addressdetails=1&$at").openConnection() as HttpURLConnection
-        c.connectTimeout = 10000; c.readTimeout = 15000
-        c.setRequestProperty("User-Agent", "HorizonNav/1.0")
-        val body = try { if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else return null } finally { c.disconnect() }
-        return org.json.JSONObject(body).optJSONObject("address")?.optString("country_code")?.uppercase()?.takeIf { it.length == 2 }
-    }
-
     private fun title(s: String) = s.split('-').joinToString(" ") { w -> if (w == "of" || w == "and") w else w.replaceFirstChar { it.uppercase() } }
 
     /** The area with this id; one that isn't in the list (built by hand) gets its id as its name. */
@@ -315,8 +305,7 @@ object PackRegions {
         // UK postcodes (every postcode in Great Britain, from Ordnance Survey, redone each quarter) and US ZIP codes (from the
         // Census Bureau): new for older packs. Only the postcode file is downloaded then: the pack's other files are kept when
         // they haven't changed
-        // (not for an area with search files: its postcodes are in those, and the old postcode list was removed)
-        if (!newer && (r.country.equals("GB", true) || r.country.equals("US", true)) && !OfflineSearchDb.hasFiles(d)) {
+        if (!newer && (r.country.equals("GB", true) || r.country.equals("US", true))) {
             val h = head("${r.extrasUrl}/postcodes.tsv") ?: (if (r.extrasUrl != r.url) head("${r.url}/postcodes.tsv") else null)
             val f = java.io.File(d, "postcodes.tsv")
             if (h != null && (!f.exists() || (h > 0L && h > f.lastModified() + 600_000L))) newer = true

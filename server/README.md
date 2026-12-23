@@ -1,12 +1,10 @@
 # Horizon Maps Plus key server
 
-A small Cloudflare Worker that lets Plus subscribers on the Google Play edition use the developer's TomTom account without
-putting any key inside the app.
+A small Cloudflare Worker that lets the Google Play edition use the developer's Mapbox and TomTom accounts without putting
+any key inside the app.
 
-- `POST /session`: the app asks for access. Plus subscribers (checked with Google Play) get a session for TomTom that lasts
-  one hour. The MapLibre app sends `"map": "maplibre"` and gets no Mapbox token; the free MapLibre app doesn't ask at all.
-  Older Mapbox versions of the app still get an hour-long Mapbox token while `MAPBOX_USER` and `MAPBOX_SECRET` are set (see
-  **Retiring Mapbox** below).
+- `POST /session`: the app asks for access. Plus subscribers (checked with Google Play) get a Mapbox token that lasts one
+  hour and a session for TomTom. Everyone else (the free OpenStreetMap version) gets a token for Mapbox's map engine only.
 - `/tomtom/...`: TomTom requests from Plus subscribers, passed on with the real TomTom key added here.
   Traffic incident requests (`maps/orbis/traffic/incidents/details`) are shared: the box is moved to a 0.1 degree grid
   (and made a little larger, so every phone in the square gets what it asked for) and the answer is kept for 90 seconds
@@ -27,7 +25,7 @@ and Play, free or Plus) use it. The code is in `reports.js`; the endpoints are i
 - `POST /session` with `{"install": "<random id>", "want": "reports"}`: a 6-hour reports session, for anyone. No Mapbox token,
   no Play check. It can't be used for TomTom, and a Plus session can't be used for reports.
 - `GET /reports?bbox=west,south,east,north` (header `X-Report-Session`): the reports in a box. Like the incidents, the box is
-  moved to the 0.1 degree grid and the answer is kept 20 seconds, so many phones in one area cost one database lookup.
+  moved to the 0.1 degree grid and the answer is kept 90 seconds, so many phones in one area cost one database lookup.
 - `POST /reports` with `{"type", "lat", "lon", "heading"?, "accuracy"?}`: a new report.
 - `POST /reports/<id>/vote` with `{"vote": "still_there"}` or `{"vote": "no_longer_there"}`.
 
@@ -73,12 +71,12 @@ reports are in this box", which is one indexed SQL query; with a Durable Object 
 or split the world into many objects. D1 needs one command to create and works on the free plan.
 
 **Free-plan limits** (Cloudflare's, as of late 2026; check dash.cloudflare.com › D1 for current figures):
-- 5 million rows read a day. Thanks to the 20-second shared answers, each grid square costs at most one lookup every 20
+- 5 million rows read a day. Thanks to the 90-second shared answers, each grid square costs at most one lookup every 90
   seconds however many phones are there.
 - 100,000 rows written a day. A report or a vote is about 3 writes, so roughly 30,000 reports and votes a day.
 - 5 GB stored. A report is a few hundred bytes and they're deleted when they run out, so this won't be reached.
-- The Worker itself: 100,000 requests a day (shared with the Plus key server). A phone asks for reports about every
-  minute while driving: the one or two squares nearest it, and the rest of the route ahead (up to 6 squares) every third time.
+- The Worker itself: 100,000 requests a day (shared with the Plus key server). A phone asks for reports about every 2
+  minutes while driving.
 
 **If a limit is passed:** the report calls fail until midnight UTC (the app keeps using the reports already on the phone and
 carries on; the map and guidance are never affected). Nothing is lost or charged. If it happens often, the Workers paid plan
@@ -108,20 +106,10 @@ can be left out: reports still work.
 
 `node --test server/test/*.test.mjs` (Node 22 or later; it uses Node's own SQLite in place of D1).
 
-## Retiring Mapbox
-
-Once nearly everyone has the MapLibre version (Play Console › Statistics, by app version), remove the Mapbox secrets:
-```
-wrangler secret delete MAPBOX_USER
-wrangler secret delete MAPBOX_SECRET
-```
-then delete the `sk.` token at account.mapbox.com › Tokens. From then on, an old Mapbox version that asks is told to update,
-and the server never contacts Mapbox. `/health` shows `mapbox: not set`, which is expected.
-
 ## Setting it up (once)
 
 1. **Cloudflare**: make a free account at dash.cloudflare.com. Install Wrangler (`npm i -g wrangler`), then `wrangler login`.
-2. **Mapbox** (only while old Mapbox versions of the app are still in use): at account.mapbox.com › Tokens, create a new token with the secret scope `tokens:write` and the public
+2. **Mapbox**: at account.mapbox.com › Tokens, create a new token with the secret scope `tokens:write` and the public
    scopes `styles:read`, `styles:tiles`, `fonts:read`, `datasets:read`, `vision:read`. Copy it (it starts `sk.`).
 3. **TomTom**: your TomTom API key from developer.tomtom.com.
 4. **Google Play**: in Google Cloud, create a service account, download its JSON key, and in Play Console › Users and

@@ -6,7 +6,7 @@ internal object I18nUpToDate {
         "Up to date",
     )
 
-    private val t: Map<String, List<String>> get() = mapOf(
+    private val t: Map<String, List<String>> = mapOf(
         "nl" to listOf("Bijgewerkt"),
         "de" to listOf("Aktuell"),
         "fr" to listOf("À jour"),

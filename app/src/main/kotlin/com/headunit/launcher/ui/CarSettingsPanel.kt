@@ -146,7 +146,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                     else -> {
                         item {
                             val v = prefs.i(PreferenceKeys.CARSCALE, 100).coerceIn(40, 300)
-                            SetStepper("st-scale", L.t("Overall size"), "$v%" + (prefs.i(PreferenceKeys.CARSCALE_MAX, 0).takeIf { it in 40..299 && v > it }?.let { " (" + L.t("Up to {0}% fits this car's screen", it) + ")" } ?: ""), { prefs.put(PreferenceKeys.CARSCALE, (v - 10).coerceAtLeast(40)) }, { prefs.put(PreferenceKeys.CARSCALE, (v + 10).coerceAtMost(300)) })
+                            SetStepper("st-scale", L.t("Overall size"), "$v%" + (prefs.i(PreferenceKeys.CARSCALE_MAX, 0).takeIf { it in 100..299 && v > it }?.let { " (" + L.t("Up to {0}% fits this car's screen", it) + ")" } ?: ""), { prefs.put(PreferenceKeys.CARSCALE, (v - 10).coerceAtLeast(40)) }, { prefs.put(PreferenceKeys.CARSCALE, (v + 10).coerceAtMost(300)) })
                         }
                         item {
                             val opts = listOf("bl" to L.t("Bottom left"), "br" to L.t("Bottom right"), "middle" to L.t("Under turn"), "top" to L.t("Top right"))
@@ -178,6 +178,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetStepper("st-clucard", L.t("Driver's display card"), if (cp == 0) L.t("Top") else if (cp == 100) L.t("Bottom") else "$cp%",
                                 { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp - 10).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp + 10).coerceAtMost(100)) })
                         }
+                        if (cluster) item { SetSwitch("st-clulook", L.t("Same look on the driver's display"), L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"),
+                            prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {
                             SetChoice("st-jz", L.t("Junction zoom"), listOf("-1" to L.t("Further"), "0" to L.t("Usual"), "1" to L.t("Closer"), "2" to L.t("Closest")),

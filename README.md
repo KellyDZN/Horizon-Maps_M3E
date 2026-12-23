@@ -26,7 +26,7 @@ Free sat nav for Android car head units, that also runs on Android Auto. No ads,
 - Junction close-ups at exits and slip roads
 
 ### 🧭 Navigation
-- Routes with live traffic when you add a TomTom key. Without a key you still get offline routes and OpenStreetMap search
+- Routes with live traffic. With both keys added, new routes are asked of TomTom and Mapbox, and the quicker one is offered first
 - Offline maps and offline routing for every country, several areas at once. Big countries can be downloaded a region at a time (a German state, an English county...), and the app suggests the area you're in
 - Lane guidance on the turn card, plus a lane sign over the road at junctions
 - Speed limits, speed cameras, average-speed zones and stop signs, with spoken warnings
@@ -79,18 +79,23 @@ There's no official iPhone version, but **[peterdsp](https://github.com/peterdsp
 
 ---
 
-## 🔑 Your free TomTom key (optional)
+## 🔑 Your free keys: TomTom and Mapbox
 
-The map needs no key. A TomTom key adds online routes, the best address search, live traffic and sharp satellite photos. The app has no keys built in, so nothing goes through a server of mine. You add your own once, in **Settings › Keys & accounts**.
+The app has no keys built in, so nothing goes through a server of mine. You add your own once, in **Settings › Keys & accounts**.
 
-**TomTom**
+**Mapbox** (needed for the map)
+1. Sign up at [account.mapbox.com](https://account.mapbox.com).
+2. Open **Tokens** and tap the **copy button** next to your **Default public token** (it starts `pk.`).
+3. Paste it into the Mapbox box. Don't type it in by hand: one wrong character and Mapbox refuses it (error 401).
+
+**TomTom** (recommended: the best address search, traffic, and a second opinion on routes)
 1. Sign up at [developer.tomtom.com](https://developer.tomtom.com). On a phone, switching the browser to desktop view helps.
 2. Open your dashboard and copy your API key (the default one is fine, with Routing and Search ticked).
 3. Paste it into the TomTom box.
 
 **Good to know**
-- **Without a key** you still get the map, offline routes (download an area first), OpenStreetMap search and free satellite photos.
-- **Cost:** TomTom has a free allowance that one person's driving won't use up.
+- **Put both in.** Search is best with both, and new routes are compared between them.
+- **Cost:** both have free allowances that one person's driving won't use up. Mapbox may ask for card details when you sign up, but you're only charged if you go over the free allowance.
 - **One key on several devices** (phone and head unit) is fine.
 - **Lorry drivers:** add the TomTom key. It's the only online service that checks every measurement (length, axle weight and hazardous goods as well as height and weight).
 
@@ -102,11 +107,10 @@ No account, no ads and no tracking. The only Horizon Nav server is the one for r
 
 | Service | What it gets | What for |
 |---|---|---|
-| OpenFreeMap | The area of the map you're looking at (and your IP address, as with any website) | Map tiles, fonts and symbols |
-| EOX | The area of satellite photo you're looking at | Free satellite photos (when no TomTom key is set) |
-| TomTom (with your key) | Your position and destination | Routes, search, traffic, satellite photos, speed limits |
+| Mapbox | Your position and destination | The map, routes, search, traffic, speed limits |
+| TomTom (with your key) | Your position and destination | Routes, search, traffic, speed limits |
 | OpenStreetMap services (Overpass, Nominatim, Photon) | The area around you | Speed cameras, number-plate cameras, speed limits, lorry height and weight limits, traffic lights, search, and the "Near you" area suggestion |
-| Open-Meteo, RainViewer | Your rough position (for electric cars also about 100 points along your route) | Weather and the rain radar (only when Live weather is switched on); for electric cars also the temperature and hills for the battery estimate |
+| Open-Meteo, RainViewer | Your rough position | Weather and the rain radar (only when switched on) |
 | Fuel price services (UK, France, Austria, Germany) | The area you're searching | Fuel prices |
 | GitHub | Nothing about you | Checking for and downloading updates |
 | ntfy.sh | The place you send, under your pairing code | "Send to car" from your phone (only if you pair a phone) |
@@ -125,9 +129,10 @@ No account, no ads and no tracking. The only Horizon Nav server is the one for r
 ## 🛠️ Troubleshooting
 
 - **The APK download stops at 100% and never finishes:** this is the browser, not the app. Try another browser, or once it's installed, update from inside the app (Settings › About & backup).
-- **Blank map:** the free map needs internet. Check you have signal, or download an area for offline use. TomTom features need your key in Settings › Keys & accounts.
+- **Blank or black map:** check both keys are in Settings › Keys & accounts.
+- **Mapbox "401":** the token isn't being accepted. Copy it again with the copy button. The app tells you what Mapbox says is wrong with it.
 - **"No signal" all the time, even though there is signal:** check the head unit's **date and time**. When they're wrong, every secure connection fails and looks like no signal.
-- **Laggy on a slower head unit:** in Settings, turn off Shadows and Trees in parks, and lower the Map sharpness.
+- **Laggy on a slower head unit:** in Settings, set Map detail to Lite or Lightest and lower the frame rate.
 - **Phone getting hot or the battery draining on Android Auto:** set the frame rate to Auto (60 uses a lot of battery). The app also draws fewer frames by itself when the phone gets warm.
 - **Driver's display shows only the app icon:** your car's Android Auto may not offer that screen to navigation apps. If it does but causes trouble, turn it off in Android Auto's Settings › Map on the driver's display.
 - **An area says it "hasn't been built yet":** that region's pack isn't ready. Pick the whole country for now, or try again later.

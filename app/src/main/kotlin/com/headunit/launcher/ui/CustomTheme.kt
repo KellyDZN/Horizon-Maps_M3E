@@ -93,13 +93,12 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
     SGroup(L.t("Custom colours"), footer = L.t("Changes show on the preview at the top as you make them, and are only kept when you press Save. A part you haven't changed keeps the colour of the theme it starts from. At night the light darkens the colours you pick, as it does every theme.")) {
         // what it starts from
         SItem(L.t("Starts from"), L.t("The theme your colours go on top of"))
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((id, label) in listOf("horizon" to L.t("Horizon"), "twilight" to L.t("Twilight"), "mono" to L.t("Mono"), "ember" to L.t("Ember"), "arctic" to L.t("Arctic"))) {
-                val sel = base == id || (id == "horizon" && base == "mapbox")
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((id, label) in listOf("mapbox" to L.t("Mapbox"), "horizon" to L.t("Horizon"), "twilight" to L.t("Twilight"), "mono" to L.t("Mono"), "ember" to L.t("Ember"), "arctic" to L.t("Arctic"))) {
+                val sel = base == id
                 Box(
-                    Modifier.clip(RoundedCornerShape(15.dp)).background(if (sel) c.accent.copy(alpha = 0.22f) else c.tile)
-                        .border(1.dp, if (sel) c.accent else Color.Transparent, RoundedCornerShape(15.dp))
+                    Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.accent.copy(alpha = 0.22f) else c.tile)
+                        .border(1.dp, if (sel) c.accent else Color.Transparent, RoundedCornerShape(50))
                         .pressClick { base = id }.padding(horizontal = 12.dp, vertical = 7.dp),
                 ) { Text(label, color = c.text, fontSize = 13.sp) }
             }
@@ -109,7 +108,7 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
             for ((n, label) in listOf(false to L.t("Day colours"), true to L.t("Night colours"))) {
                 val sel = night == n
                 Box(
-                    Modifier.clip(RoundedCornerShape(15.dp)).background(if (sel) c.accent else c.tile)
+                    Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.accent else c.tile)
                         .pressClick { PreviewLight.mode = if (n) "night" else "day"; open = null }.padding(horizontal = 18.dp, vertical = 9.dp),
                 ) { Text(label, color = if (sel) Color.White else c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
@@ -125,7 +124,7 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
         }
         // route line width (draft too: shown when the slider is let go, as it loads the map again)
         var wv by remember(width) { mutableStateOf(width.toFloat()) }
-        SRow(Modifier.padding(bottom = 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             SItem(L.t("Route line width"), L.t("Day and night")) {
                 Text("${Math.round(wv)}%", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -133,6 +132,7 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
                 valueRange = 60f..180f, steps = 11,
                 colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile))
         }
+        if (night) SPercent(L.t("Night brightness"), L.t("How bright the whole night map is (for every theme; also in Light & 3D; kept straight away)"), prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
         // save: keeps the changes, and with a name also adds them to Your themes
         var name by remember { mutableStateOf("") }
         SFieldItem(L.t("Name (optional)"), name, L.t("Give it a name to also keep it under Your themes"), placeholder = L.t("My theme")) { name = it }

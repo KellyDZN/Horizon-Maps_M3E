@@ -50,9 +50,10 @@ class FiddlyMathTest {
     @Test fun carAsksForNothingExtra() {
         Vehicle.lorry = false
         assertEquals("", Vehicle.tomtom())
+        assertEquals("", Vehicle.mapbox())
     }
 
-    @Test fun lorryAsksTomTomForItsSize() {
+    @Test fun lorryAsksTomTomAndMapboxForItsSize() {
         Vehicle.lorry = true; Vehicle.heightCm = 420; Vehicle.weightT10 = 440; Vehicle.axleT10 = 115
         val tt = Vehicle.tomtom()
         assertTrue(tt.contains("travelMode=truck"))
@@ -62,6 +63,9 @@ class FiddlyMathTest {
         assertTrue(!tt.contains("vehicleLoadType"))
         Vehicle.hazmat = true
         assertTrue(Vehicle.tomtom().contains("vehicleLoadType=otherHazmatGeneral"))
+        val mb = Vehicle.mapbox()
+        assertTrue(mb.contains("max_height=4.20"))
+        assertTrue(mb.contains("max_weight=44.00"))
     }
 
     @Test fun lorryHeightInFeetToo() {

@@ -7,7 +7,7 @@ internal object I18nRouteColour {
         "Blue (default)",
     )
 
-    private val t: Map<String, List<String>> get() = mapOf(
+    private val t: Map<String, List<String>> = mapOf(
         "nl" to listOf("Kleur van de routelijn", "Blauw (standaard)"),
         "de" to listOf("Farbe der Routenlinie", "Blau (Standard)"),
         "fr" to listOf("Couleur de la ligne d'itinéraire", "Bleu (par défaut)"),

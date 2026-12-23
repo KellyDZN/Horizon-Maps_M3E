@@ -1,8 +1,10 @@
 package com.headunit.launcher
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
 class I18nCoreCoverageTest {
     private val coreKeys = listOf(
         "Offline maps", "Download", "Delete", "Edit", "Done", "Yes", "No",
@@ -11,7 +13,8 @@ class I18nCoreCoverageTest {
         "Low bridge", "Weight limit", "Width limit", "Length limit",
         "Fuel prices", "Avoid toll roads", "Avoid motorways", "Avoid ferries",
         "Add stop", "Save place", "Search for a place", "Map style", "Satellite",
-        "Horizon Nav keeps closing while it starts",
+        "This head unit can't draw the Mapbox map", "Horizon Nav keeps closing while it starts",
+        "Horizon Nav needs OpenGL ES 3.0 graphics, and this unit has version {0}. Versions of Horizon Nav from before the Mapbox map work on older graphics, if you still have one.",
         "Horizon Nav froze or closed unexpectedly. To be safe, the map now draws in a gentler way, at 30 frames a second, without the heaviest 3D extras. If it happens again, please send a feedback report from Settings > About & backup",
         "Horizon Nav froze or closed again, so the map is now on Lite with a lower sharpness. Please send a feedback report from Settings > About & backup so this unit can be fixed",
         "Horizon Nav keeps freezing or closing, so the map is now on its lightest setting. Please send a feedback report from Settings > About & backup so this unit can be fixed",
@@ -26,6 +29,7 @@ class I18nCoreCoverageTest {
         "Starting…",
         "Saving {0}% · {1} MB",
         "Saved: {0}",
+        "Too big for Mapbox's offline limit: try a smaller distance, or delete a saved area",
         "Stopped",
         "Couldn't save the map",
         "Pack ready",
@@ -68,6 +72,8 @@ class I18nCoreCoverageTest {
         "Sound: all",
         "Sound: alerts only",
         "Sound: off",
+        "TomTom turned down the key for its map, so Mapbox's map is showing",
+        "Add a TomTom key in Settings > Keys & accounts for TomTom's map. Showing Mapbox's map",
         "Checking…",
         "Couldn't check: no connection",
         "You have the latest version",
@@ -76,6 +82,7 @@ class I18nCoreCoverageTest {
         "No signal: showing saved places and offline towns",
         "No signal. Download the offline pack or place names in Settings > Offline maps to search with no signal",
         "Search failed: weak or no signal",
+        "Mapbox returned no turn instructions for this route",
         "This key returned no turn instructions. Check it has TomTom Routing API access",
         "Alternative routes on",
         "Alternative routes off",
@@ -94,6 +101,7 @@ class I18nCoreCoverageTest {
         "{0} report saved here", "Entering {0}", "Emergency: {0} · {1} {2}",
         "Typical car limits (urban / rural / motorway): {0}. Emergency: {1}. Follow local signs; limits can vary by road, conditions and vehicle.",
     )
+
     @Test fun incompleteLanguagePacksTranslateCoreInterfaceActions() {
         try {
             for (code in listOf("ca", "ko", "ta", "te")) {
@@ -112,6 +120,8 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
+
     @Test fun firstStageThreeAuditBatchHasTranslatedLabelsAndPreservesPlaceholders() {
         val expected = mapOf(
             "nl" to listOf("Stops", "+ Stop", "Version"),
@@ -137,6 +147,8 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
+
     @Test fun secondStageThreeAuditBatchHasTranslatedLabelsAndPreservesPlaceholders() {
         val expected = mapOf(
             "pt" to listOf("Auto", "Hatchback"),
@@ -162,6 +174,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun navigationNotificationLabelsAreTranslatedInEveryShortPack() {
         try {
             for (code in listOf("ca", "ko", "ta", "te")) {
@@ -177,6 +190,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun androidAutoReportsAndBorderNotificationsAreLocalisedInEveryShortPack() {
         try {
             for (code in listOf("ca", "ko", "ta", "te")) {
@@ -193,6 +207,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun weatherFuelZonesAndBillingLabelsExistInEveryShortPack() {
         val packs = listOf("ca" to I18nCa.rows(), "ko" to I18nKo.rows(), "ta" to I18nTa.rows(), "te" to I18nTe.rows())
         for ((code, rows) in packs) {
@@ -208,6 +223,7 @@ class I18nCoreCoverageTest {
             }
         }
     }
+
     @Test fun eachShortPackHasUniqueKeysAndPreservesTemplatePlaceholders() {
         val packs = listOf("ca" to I18nCa.rows(), "ko" to I18nKo.rows(), "ta" to I18nTa.rows(), "te" to I18nTe.rows())
         val placeholder = Regex("""\{\d+}""")
@@ -219,6 +235,7 @@ class I18nCoreCoverageTest {
             }
         }
     }
+
     @Test fun supplementalShortPackLabelsAreTranslated() {
         try {
             for (code in listOf("ca", "ko", "ta", "te")) {
@@ -238,6 +255,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun offlinePickerGroupsExistInEveryShortPack() {
         val packs = listOf("ca" to I18nCa.rows(), "ko" to I18nKo.rows(), "ta" to I18nTa.rows(), "te" to I18nTe.rows())
         val keys = listOf("UK & Ireland", "Europe", "United States", "Canada",
@@ -270,6 +288,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun arrivalAndDistanceTemplatesKeepTheirDynamicValues() {
         try {
             for (code in listOf("ca", "ko", "ta", "te")) {
@@ -283,6 +302,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun thirdStageThreeAuditBatchHasCorrectAutomaticLabelsAndPreservesPlaceholders() {
         val expected = mapOf(
             "da" to "Automatisk",
@@ -311,11 +331,13 @@ class I18nCoreCoverageTest {
         assertEquals("Škola", I18nAuditBatch3.rows("sr").toMap()["School"])
         assertEquals("Veb-sajt", I18nAuditBatch3.rows("sr").toMap()["Website"])
     }
+
     @Test fun everySupportedLanguageIsRegisteredAndAllTemplatesKeepTheirPlaceholders() {
         val expectedCodes = L.supported.map { it.first }.filterNot { it == "en" }.toSet()
         val translations = L.auditSnapshot()
         assertEquals("Every non-English language option must have a translation table",
             expectedCodes, translations.keys)
+
         val placeholder = Regex("""\{\d+}""")
         for ((code, rows) in translations) {
             assertTrue("$code has an empty translation table", rows.isNotEmpty())
@@ -328,6 +350,8 @@ class I18nCoreCoverageTest {
             }
         }
     }
+
+
     @Test fun essentialActionsAndPlaceLabelsAreTranslatedInEveryShortPack() {
         val keys = listOf("Save", "Next", "Open", "Share", "Location", "Traffic",
             "Clear", "Remove", "Rename", "Update")
@@ -342,6 +366,7 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
     @Test fun routeGuidanceAndFasterRouteMessagesAreTranslatedInEveryShortPack() {
         val keys = listOf(
             "arrive, destination on the left", "arrive, destination on the right",
@@ -371,6 +396,8 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
+
     @Test fun settingsAndroidAutoAndOfflineLabelsAreTranslatedInEveryShortPack() {
         val keys = listOf(
             "Sound",
@@ -417,6 +444,8 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
+
     @Test fun crashRecoveryAndUpdaterMessagesAreTranslatedInEveryShortPack() {
         val keys = listOf(
             "Horizon Nav froze or closed unexpectedly. To be safe, the map now draws in a gentler way, at 30 frames a second, without the heaviest 3D extras. If it happens again, please send a feedback report from Settings > About & backup",
@@ -465,4 +494,6 @@ class I18nCoreCoverageTest {
             L.set("en")
         }
     }
+
+
 }

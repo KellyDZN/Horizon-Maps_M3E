@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.headunit.launcher.AlertInfo
 import com.headunit.launcher.NavEngine
 
-internal fun alertColor(kind: String): Color = when (kind) {
+private fun alertColor(kind: String): Color = when (kind) {
     "camera", "limit", "avg", "wrongway" -> Bad
     "plan" -> NavBlue
     "rain" -> NavBlue
@@ -121,7 +121,7 @@ private fun alertIcon(a: AlertInfo): ImageVector {
 
 /** A road-sign style badge for an alert: speed-limit roundel, warning triangle, or a coloured disc. */
 @Composable
-fun AlertSign(a: AlertInfo, size: Dp, onStrip: Boolean = false) {
+fun AlertSign(a: AlertInfo, size: Dp) {
     val col = alertColor(a.kind)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         when (a.kind) {
@@ -239,8 +239,7 @@ fun AlertSign(a: AlertInfo, size: Dp, onStrip: Boolean = false) {
                 Icon(alertIcon(a), null, tint = Color.Black, modifier = Modifier.size(size * 0.40f).offset(y = size * 0.10f))
             }
             else -> {
-                // ([onStrip]: on a strip of the warning's own colour, where a picture in that colour couldn't be seen)
-                Box(Modifier.fillMaxSize().clip(CircleShape).background(if (onStrip) Color(0xFF14161D) else col.copy(alpha = 0.18f)).border(2.dp, if (onStrip) Color(0xFF14161D) else col, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(col.copy(alpha = 0.18f)).border(2.dp, col, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(alertIcon(a), null, tint = col, modifier = Modifier.size(size * 0.54f))
                 }
             }
@@ -254,11 +253,10 @@ fun AlertBanner(a: AlertInfo, modifier: Modifier = Modifier, compact: Boolean = 
     val col = alertColor(a.kind)
     val prog = remember(a) { Animatable(1f) }
     LaunchedEffect(a) { prog.animateTo(0f, tween(a.ms.toInt().coerceAtLeast(500), easing = LinearEasing)) }
-    val dock = LocalVw.current.dock
-    val shape = RoundedCornerShape(if (compact) 18.dp else if (dock) 30.dp else 24.dp)
+    val shape = RoundedCornerShape(if (compact) 18.dp else 24.dp)
     Column(
         modifier.widthIn(max = if (compact) 330.dp else 420.dp).width(IntrinsicSize.Max).shadow(if (compact) 8.dp else 14.dp, shape).clip(shape)
-            .background(if (dock) Color(0xFF14161D) else Color(0xF2121922)).then(if (dock) Modifier else Modifier.border(if (compact) 1.dp else 1.5.dp, col.copy(alpha = 0.7f), shape)),
+            .background(Color(0xF2121922)).border(if (compact) 1.dp else 1.5.dp, col.copy(alpha = 0.7f), shape),
     ) {
         Row(Modifier.padding(start = if (compact) 8.dp else 12.dp, end = if (compact) 12.dp else 18.dp,
             top = if (compact) 6.dp else 10.dp, bottom = if (compact) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -408,7 +406,7 @@ private fun LimitBoard(n: Int, canada: Boolean, over: Boolean, estimated: Boolea
 
 /** The two buttons on another driver's report: Still there (green) and Gone. */
 @Composable
-internal fun VoteButtons(id: String, car: Boolean, onVote: (String, Boolean) -> Unit) {
+private fun VoteButtons(id: String, car: Boolean, onVote: (String, Boolean) -> Unit) {
     val h = if (car) 56.dp else 64.dp
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (still in listOf(true, false)) {

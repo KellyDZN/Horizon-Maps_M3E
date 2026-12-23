@@ -110,7 +110,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.headunit.launcher.Geo
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.Place
-import com.headunit.launcher.setApiKey
+import com.headunit.launcher.setMapboxToken
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
@@ -149,14 +149,11 @@ private fun barColor(kind: String): Color = when (kind) {
  * average speed checks, stops and zones, and an arrow that moves along it as you drive (start on the left, destination on the right).
  */
 @Composable
-fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = false, line: Boolean = false, expressive: Boolean = false) {
+fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = false, expressive: Boolean = false) {
     val r = engine.route ?: return
     val c = LocalVw.current
     val len = max(1.0, r.len)
-    // after a wrong turn or a faster route, the new route starts at the car: the part of the trip already driven stays grey on
-    // the left and the new route fills the rest, so the arrow carries on instead of going back to the start (yurividal, #638)
-    val base = engine.routeFracBase.coerceIn(0f, 0.99f)
-    val target = (base + (1f - base) * (engine.barProgress / len).coerceIn(0.0, 1.0).toFloat()).coerceIn(0f, 1f)
+    val target = (engine.barProgress / len).coerceIn(0.0, 1.0).toFloat()
     // progress arrives about once a second; the arrow glides between updates (only the drawing is redone, nothing is recomposed)
     val frac by androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "barArrow")
     val bins = 120
@@ -188,35 +185,8 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     // [thin]: the slimmer bar on the car screen (smaller markers, a thinner track and a smaller arrow)
     // (the locator is drawn large for the map; shrunk to the arrow's size in halves here, once, so its edges stay smooth: shrunk in
     // one go while drawing, from 384 px to about 60, it came out jagged)
-    // [line]: the Horizon theme's, just a thin line with the map's own arrow where you are, and no markers
-    if (line) {
-        val rest = c.tile
-        val px = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }
-        val me = remember(theme, px, c.dark, engine.map.locatorNight) { shrinkSmooth(engine.map.locatorBitmap(), px).asImageBitmap() }
-        Canvas(modifier.height(28.dp)) {
-            val th = 6.dp.toPx(); val y0 = (size.height - th) / 2f; val bw = size.width / bins
-            val ends = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y0, size.width, y0 + th, CornerRadius(th / 2f))) }
-            clipPath(ends) {
-                drawRect(rest, Offset(0f, y0), Size(size.width, th))
-                drawRect(accent, Offset(0f, y0), Size(size.width * frac, th))
-                for (b in 0 until bins) {
-                    val at = (b + 0.5f) / bins
-                    if (at <= frac || at < base) continue
-                    val v = smooth[(((at - base) / (1f - base)) * bins).toInt().coerceIn(0, bins - 1)]
-                    // (clear road stays the plain colour of the line, so slow traffic stands out)
-                    if (v > 0.35f) drawRect(if (v <= 1f) Warn else androidx.compose.ui.graphics.lerp(Warn, Bad, (v - 1f).coerceAtMost(1f)), Offset(b * bw, y0), Size(bw + 0.6f, th))
-                }
-            }
-            val x = (frac * size.width).coerceIn(px / 2f, size.width - px / 2f)
-            rotate(90f, Offset(x, size.height / 2f)) {
-                drawImage(me, dstOffset = androidx.compose.ui.unit.IntOffset((x - px / 2f).toInt(), ((size.height - px) / 2f).toInt()),
-                    dstSize = androidx.compose.ui.unit.IntSize(px, px), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-            }
-        }
-        return
-    }
     val arrowPx = with(androidx.compose.ui.platform.LocalDensity.current) { (if (thin) 22.dp else 32.dp).roundToPx() }
-    val locator = remember(theme, arrowPx, engine.map.locatorNight) { shrinkSmooth(engine.map.locatorBitmap(), arrowPx).asImageBitmap() }
+    val locator = remember(theme, arrowPx) { shrinkSmooth(engine.map.locatorBitmap(), arrowPx).asImageBitmap() }
     val dot = if (thin) 16.dp else if (expressive) 24.dp else 20.dp
     BoxWithConstraints(modifier.height(if (thin) 34.dp else 48.dp)) {
         val w = maxWidth
@@ -234,9 +204,7 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
             clipPath(ends) {
                 for (b in 0 until bins) {
                     val done = (b + 1f) / bins <= frac
-                    // (this bin's place on the current route: the bins are laid out on the route's own length)
-                    val rb = if (base <= 0f) b else ((((b + 0.5f) / bins - base) / (1f - base)) * bins).toInt().coerceIn(0, bins - 1)
-                    val v = if ((b + 0.5f) / bins < base) 0f else smooth[rb]
+                    val v = smooth[b]
                     val col = if (v <= 1f) androidx.compose.ui.graphics.lerp(accent, Warn, v) else androidx.compose.ui.graphics.lerp(Warn, Bad, (v - 1f).coerceAtMost(1f))
                     drawRect(if (done) (if (expressive) c.line else Color(0xFF8A8F99)) else col, Offset(b * bw, y0), Size(bw + 0.6f, th))
                 }
@@ -256,7 +224,7 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
         // markers above the track (ones that would sit on top of each other are left out)
         var lastX = -100f
         for (e in engine.barEvents.sortedBy { it.off }) {
-            val f = base + (1f - base) * (e.off / len).coerceIn(0.0, 1.0).toFloat()
+            val f = (e.off / len).coerceIn(0.0, 1.0).toFloat()
             val x = w.value * f
             if (x - lastX < 22f) continue
             lastX = x
@@ -341,7 +309,7 @@ fun ServicesCard(engine: NavEngine, modifier: Modifier = Modifier) {
     val list = engine.servicesAhead
     if (list.isEmpty() || engine.avgInfo != null || !engine.prefs.b(PreferenceKeys.SERVICESCARD, true)) return
     val c = LocalVw.current
-    val shape = Look.card(20.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(modifier.fillMaxWidth().panel(6.dp, shape, c.surface).padding(horizontal = 14.dp, vertical = 8.dp)) {
         // only the next services (the one after it is shown once you've passed this one)
         list.take(1).forEachIndexed { i, s ->
@@ -362,13 +330,12 @@ fun ServicesCard(engine: NavEngine, modifier: Modifier = Modifier) {
 }
 
 /** About a mile from the end: car parks close to your destination, with how far each is to walk. Tap one to drive there instead. */
-/** [rows]: at most this many of the car parks (the nearest first), where the screen has no room for them all. */
 @Composable
-fun ParkingCard(engine: NavEngine, modifier: Modifier = Modifier, rows: Int = 9) {
-    val list = engine.parkingNear.let { if (it.size > rows) it.take(rows) else it }
+fun ParkingCard(engine: NavEngine, modifier: Modifier = Modifier) {
+    val list = engine.parkingNear
     if (list.isEmpty()) return
     val c = LocalVw.current
-    val shape = Look.card(20.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(modifier.fillMaxWidth().panel(6.dp, shape, c.surface).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(L.t("Parking near {0}", engine.dest?.name ?: "your destination"), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -834,7 +801,7 @@ fun AppUpdateCard(engine: NavEngine) {
         if (UpdateNotesCache.notes.containsKey(u.version)) return@LaunchedEffect
         val n = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.headunit.launcher.Updater.notesUpTo(u.version)
+                com.headunit.launcher.Updater.installedReleaseNotes(u.version, com.headunit.launcher.BuildConfig.VERSION_NAME, null)
             }
         } catch (e: Exception) { "" }
         if (n.isNotBlank()) { UpdateNotesCache.notes[u.version] = n; notes = n }
@@ -999,19 +966,33 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
     }
 }
 
-/** A route asked for with no TomTom key and nothing downloaded (the GitHub version): what the key gives, and a box to paste it in. */
+/**
+ * Shown once after updating from a Horizon Nav from before the Mapbox map: what the Mapbox key adds, and a box to paste it in
+ * (filled in already if one was saved before). Skipping it is fine: it can be added later in Settings › Keys & accounts.
+ */
 @Composable
-fun TomTomKeyDialog(prefs: com.headunit.launcher.Prefs, onClose: () -> Unit) {
+fun MapboxKeyDialog(prefs: com.headunit.launcher.Prefs, refused: Boolean = false, why: String = "", onClose: () -> Unit) {
     val c = LocalVw.current
-    var k by remember { mutableStateOf(prefs.s(PreferenceKeys.API_KEY, "")) }
-    Dialog(onDismissRequest = onClose) {
+    var k by remember { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
+    Dialog(onDismissRequest = {}) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).padding(22.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LookDialogTitle(L.t("Add your API key"), Icons.Rounded.Map, tint = c.accent)
-            Text(L.t("Online routes need your API key. Until then, routes come from your downloaded pack."), color = c.text, fontSize = 15.sp)
-            Text(L.t("1. Go to developer.tomtom.com and sign up or log in\n2. Open your Dashboard (Keys) and copy your API key\n3. Paste it here"), color = c.sub, fontSize = 13.sp)
-            SField(k, { k = it }, placeholder = L.t("API key"), width = 500.dp, fill = true)
-            LookDialogButtons(L.t("Save"), { prefs.setApiKey(k.trim()); onClose() }, enabled = k.isNotBlank(), others = listOf(L.t("Later") to onClose))
+            LookDialogTitle(if (refused) L.t("Mapbox turned down your key") else L.t("Add your Mapbox key"), Icons.Rounded.Map, tint = if (refused) Warn else c.accent)
+            if (refused) Text(why.ifBlank { L.t("Mapbox answered \"401\" for the key you saved, so the map can't load. Make a fresh one at account.mapbox.com › Tokens › ") +
+                L.t("Create a token: name it Horizon Nav, leave the public scopes ticked and the secret ones unticked, then paste it below.") }, color = Warn, fontSize = 14.sp)
+            Text(L.t("Horizon Nav now draws its map with Mapbox. Your free Mapbox key adds the 3D map with buildings, trees and lane markings, ") +
+                L.t("live traffic on your route, and better search and speed limits."), color = c.text, fontSize = 15.sp)
+            Text(L.t("Get it at account.mapbox.com › Tokens: copy the Default public token (it starts pk.)."), color = c.sub, fontSize = 13.sp)
+            SField(k, { k = it }, placeholder = L.t("Mapbox access token (pk.…)"), width = 500.dp, fill = true)
+            val t = com.headunit.launcher.MapboxRest.clean(k)
+            when {
+                t.startsWith("sk.") -> Text(L.t("That's a secret token: use the public one (pk.) here."), color = Warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                t.isNotEmpty() && !com.headunit.launcher.MapboxRest.looksValid(t) -> Text(L.t("That doesn't look like a whole token yet: it's a long code starting pk."), color = Warn, fontSize = 13.sp)
+                t.isNotEmpty() && !com.headunit.launcher.MapboxRest.looksWhole(t) -> Text(L.t("Part of that token looks missing or mistyped. Copy it again with the copy button at account.mapbox.com › Tokens."), color = Warn, fontSize = 13.sp)
+                t.isEmpty() -> Text(L.t("Without it the map stays blank, but routes and search still work from your offline pack."), color = c.sub, fontSize = 13.sp)
+            }
+            LookDialogButtons(L.t("Save"), { if (t.isNotEmpty() && !t.startsWith("sk.")) { prefs.setMapboxToken(t); onClose() } },
+                enabled = t.isNotEmpty() && !t.startsWith("sk."), others = listOf(L.t("Later") to onClose))
         }
     }
 }
@@ -1030,7 +1011,7 @@ fun RoundaboutView(engine: NavEngine, t: com.headunit.launcher.TurnInfo, modifie
     fun rel(b: Double) = ((b - t.rbIn) % 360.0 + 360.0) % 360.0
     val exitA = rel(t.rbOut)
     val others = t.rbExits.map { rel(it) }.filter { a -> Math.abs(((a - exitA + 540.0) % 360.0) - 180.0) > 20.0 && Math.abs(((a - 180.0 + 540.0) % 360.0) - 180.0) > 20.0 }
-    val shape = Look.card(20.dp)
+    val shape = RoundedCornerShape(20.dp)
     Box(modifier.size(132.dp).panel(6.dp, shape, c.surface).border(1.dp, c.line, shape).padding(8.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height

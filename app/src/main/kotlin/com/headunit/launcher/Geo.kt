@@ -11,6 +11,7 @@ import kotlin.math.*
 data class LL(val lat: Double, val lon: Double)
 data class Step(val off: Double, val maneuver: String, val street: String, val msg: String, val roundExit: Int = 0, val exitNo: String = "", val sign: String = "",
     /** Mapbox's picture of this junction (a motorway junction with the lanes marked), when there is one; "" otherwise. */
+    val junctionPic: String = "",
     /** At a roundabout: the way you're heading as you come onto it, the way you leave it, and the other roads off it (degrees; -1 unknown). */
     val rbIn: Double = -1.0, val rbOut: Double = -1.0, val rbExits: List<Double> = emptyList(),
     /** Mapbox marks traffic lights / a stop sign at this junction ([lights], [stopSign]), and how many lights it marks on the way to it
@@ -81,10 +82,8 @@ class Route(
     /** Metres of it on small roads (residential streets, lanes, service roads), from Mapbox's junction data; -1 when not known
      *  (TomTom and offline routes). For Prefer main roads (#402). */
     @Volatile var minorM: Double = -1.0
-    /** The route uses toll roads (Mapbox's junction data, TomTom's toll sections); false when it doesn't or isn't known (offline routes). */
+    /** The route uses toll roads (from Mapbox's junction data); false when it doesn't or isn't known (TomTom and offline routes). */
     @Volatile var toll: Boolean = false
-    /** The countries (two letters) it pays a toll in, when that was asked for (Avoid tolls only in). */
-    @Volatile var tollIn: Set<String> = emptySet()
     /** The toll-free route offered next to a quicker one that has tolls (Settings › Routes › Offer a route without tolls): labelled "No tolls". */
     @Volatile var noToll: Boolean = false
     /** Picked first for keeping to main roads (Prefer main roads): labelled "Main roads" on the route choice. */
@@ -96,7 +95,7 @@ class Route(
     fun withTime(secs: Double): Route {
         val n = Route(pts, cum, steps, len, secs, 0.0, lanes, sev)
         n.delays = delays; n.segmentTimes = segmentTimes.copyOf(); n.tunnels = tunnels; n.limits = limits; n.incidents = incidents; n.lorry = lorry; n.from = from; n.simpler = simpler
-        n.minorM = minorM; n.mainRoads = mainRoads; n.toll = toll; n.tollIn = tollIn; n.noToll = noToll
+        n.minorM = minorM; n.mainRoads = mainRoads; n.toll = toll; n.noToll = noToll
         n.baseTime = if (baseTime > 0) baseTime else time
         return n
     }
@@ -136,9 +135,6 @@ object Geo {
         val x = cos(rad(a.lat)) * sin(rad(b.lat)) - sin(rad(a.lat)) * cos(rad(b.lat)) * cos(rad(b.lon - a.lon))
         return (deg(atan2(y, x)) + 360.0) % 360.0
     }
-
-    /** The distance to a turn or a camera on the screen: "Now" once you're on top of it (within about 50 ft), not "20 ft". */
-    fun fmtNear(m: Double, imperial: Boolean): String = if (m < 15.0) L.t("Now") else fmtDist(m, imperial)
 
     fun fmtDist(m: Double, imperial: Boolean): String {
         if (imperial) {
@@ -355,15 +351,14 @@ object TomTomRest {
         else -> com.headunit.launcher.L.locale.toLanguageTag()
     }
 
-    /** [typed]: searched while typing, when OpenStreetMap's Nominatim isn't asked (its rules don't allow that). */
-    fun geocode(key: String, country: String, q: String, near: LL?, typed: Boolean = false): List<Place> {
+    fun geocode(key: String, country: String, q: String, near: LL?): List<Place> {
         val lang = searchLang()
-        val first = geocodeIn(key, country, q, near, lang, typed)
+        val first = geocodeIn(key, country, q, near, lang)
         // (a language TomTom turned down, or nothing found: once more in English, as it always was)
-        return if (lang != "en-GB" && first.isEmpty()) geocodeIn(key, country, q, near, "en-GB", typed) else first
+        return if (lang != "en-GB" && first.isEmpty()) geocodeIn(key, country, q, near, "en-GB") else first
     }
 
-    private fun geocodeIn(key: String, country: String, q: String, near: LL?, lang: String, typed: Boolean): List<Place> {
+    private fun geocodeIn(key: String, country: String, q: String, near: LL?, lang: String): List<Place> {
         val k = URLEncoder.encode(key, "UTF-8")
         val enc = URLEncoder.encode(q, "UTF-8").replace("+", "%20")
         val cc = country.trim().uppercase()
@@ -377,15 +372,7 @@ object TomTomRest {
             if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
             // (a language this search turns down: the same search in English)
             val res = try { JSONObject(get(url)) } catch (e: Exception) { if (lang == "en-GB") throw e; JSONObject(get(url.replace("&language=$lang", "&language=en-GB"))) }
-            val got = res.optJSONArray("results") ?: JSONArray()
-            parsePlaces(got, q, out)
-            // (a shop or place whose nearest match is a long way off: asked again for round here only, and those put first. The list holds
-            // 15, and well-known ones further away could fill it, leaving out the one down the road, Jazz30-06 #709)
-            if (NearSearch.wanted(near, out, got.optJSONObject(0)?.optString("type") == "POI")) try {
-                val by = ArrayList<Place>()
-                parsePlaces(JSONObject(get("$url&radius=${NearSearch.RADIUS_M}")).optJSONArray("results") ?: JSONArray(), q, by)
-                NearSearch.merge(by, out)
-            } catch (e: Exception) { }
+            parsePlaces(res.optJSONArray("results") ?: JSONArray(), q, out)
         } catch (e: Exception) { classicErr = e }
         // 1b. the same fuzzy search on TomTom's newer Orbis service: some newer keys are only given the Orbis APIs, and with the
         // classic search refused, names and businesses were never found, only addresses and postcodes (Reddit)
@@ -406,8 +393,7 @@ object TomTomRest {
             parsePlaces(JSONObject(get(url)).optJSONArray("results") ?: JSONArray(), q, out)
         } catch (e: Exception) { }
         // 3. Nominatim
-        if (out.size < 8 && !typed) try {
-            OsmSearch.nominatimTurn()
+        if (out.size < 8) try {
             var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&q=$enc"
             if (near != null) url += "&viewbox=${near.lon - 0.5},${near.lat + 0.35},${near.lon + 0.5},${near.lat - 0.35}"
             if (cc.isNotEmpty()) url += "&countrycodes=${cc.lowercase()}"
@@ -434,10 +420,6 @@ object TomTomRest {
     @Volatile var avoidRects: List<Pair<LL, LL>> = emptyList()
     /** True when the last request had to drop the areas to avoid to find a route at all. */
     @Volatile var avoidDropped = false
-    /** Also ask for a toll-free route when the best one has tolls, as a further choice (Settings › Routes › Offer a route without tolls). */
-    @Volatile var offerNoToll = false
-    /** Settings › Routes › Avoid tolls only in: a route that would pay one in these countries (two letters) is planned without toll roads. */
-    @Volatile var tollCountries: Set<String> = emptySet()
 
     private fun post(url0: String, body: String, connectMs: Int, readMs: Int): String =
         Http.text(url0, "POST", body, "application/json", connectMs = connectMs, readMs = readMs, what = "TomTom", tomtomPlus = true, errors = { code, text -> httpError(code, text) })
@@ -455,8 +437,6 @@ object TomTomRest {
     /** TomTom answers the request for tunnel sections (if it ever refuses them, they're not asked for again, and that refusal isn't taken
      *  for one of the speed limits, which would have stopped those being asked for too). */
     @Volatile private var tunnelSecOk = true
-    /** TomTom answers the request for toll sections (which mark a route as having tolls); not asked again once refused. */
-    @Volatile private var tollSecOk = true
 
     /**
      * TomTom's live traffic along a road already chosen (another service's route): TomTom is given the line itself and times
@@ -489,52 +469,19 @@ object TomTomRest {
     fun routes(key: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long = 0L, via: List<LL> = emptyList(), headingDeg: Double = -1.0, quick: Boolean = false): List<Route> {
         val rects = avoidRects
         avoidDropped = false
-        departApplied = false
-        // (the toll-free route is timed for the same moment as the others, and offered only when it was: from each request's own
-        // answer, not departApplied, which another route request running at the same time can change)
-        fun ask(body: String?): List<Route> {
-            val (got, dep) = routesWith(key, from, to, alternatives, departAtMs, via, headingDeg, quick, body)
-            departApplied = dep
-            return withNoToll(got, !quick) {
-                val (free, freeDep) = routesWith(key, from, to, false, if (dep) departAtMs else 0L, via, headingDeg, quick, body, noToll = true)
-                if (freeDep == dep) free else emptyList()
-            }
-        }
-        if (rects.isEmpty()) return ask(null)
-        return try { ask(avoidBody(rects)) }
+        if (rects.isEmpty()) return routesWith(key, from, to, alternatives, departAtMs, via, headingDeg, quick, null)
+        return try { routesWith(key, from, to, alternatives, departAtMs, via, headingDeg, quick, avoidBody(rects)) }
         catch (e: IOException) {
             val m = e.message ?: ""
             // no way round the areas (or the request was refused): route normally and say so
             if (m == "no signal" || m.startsWith("too many") || m.startsWith("TomTom didn't accept") || m.startsWith("This TomTom key")) throw e
-            val r = ask(null)
+            val r = routesWith(key, from, to, alternatives, departAtMs, via, headingDeg, quick, null)
             avoidDropped = true
             r
         }
     }
 
-    /**
-     * The best route has tolls: a toll-free one is asked for too and offered second (Settings › Routes › Offer a route without
-     * tolls). Not when rerouting ([offer] false). Its answer is checked for tolls too, as TomTom's avoid is
-     * only a preference, and has to be timed the same way (both for the departure time, or both for now). Any failure of the extra
-     * request leaves the routes as they were.
-     */
-    private fun withNoToll(got: List<Route>, offer: Boolean, ask: () -> List<Route>): List<Route> {
-        val top = got.firstOrNull() ?: return got
-        // (a toll in a country picked to avoid them in: the toll-free route in its place, on a reroute too)
-        val cc = tollCountries
-        if (top.tollIn.any { it in cc }) {
-            val free = try { ask().firstOrNull() } catch (e: Exception) { null }
-            return if (free != null && free.tollIn.none { it in cc }) listOf(free) else got
-        }
-        if (!offer || !offerNoToll || !top.toll) return got
-        val free = try { ask().firstOrNull() } catch (e: Exception) { null } ?: return got
-        if (!TollPolicy.worthOffering(top.len, top.time, free.len, free.time, free.toll)) return got
-        free.noToll = true
-        return (listOf(top, free) + got.drop(1)).take(3)
-    }
-
-    private fun routesWith(key: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean, avoidJson: String?,
-                           noToll: Boolean = false): Pair<List<Route>, Boolean> {
+    private fun routesWith(key: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean, avoidJson: String?): List<Route> {
         val k = URLEncoder.encode(key, "UTF-8")
         val loc = (listOf(from) + via + listOf(to)).joinToString(":") { "${it.lat},${it.lon}" }
         val n = if (alternatives) 2 else 0
@@ -546,9 +493,7 @@ object TomTomRest {
         val lang = "&language=" + URLEncoder.encode(when (L.lang) { "ja", "ur", "kn", "mr", "uk", "vi", "ml", "ta", "te", "mk", "sq" -> "en-GB"; "bs" -> "hr-HR"; "nb" -> "no-NO"; "esar", "esmx" -> "es-MX"; "zh" -> "zh-TW"; "zhhk" -> "zh-HK"; "zhs" -> "zh-CN"; else -> L.locale.toLanguageTag() }, "UTF-8")
         // The classic routing API is tried first: it returns turn-by-turn instructions, roundabout exits and lane data.
         // The newer Orbis routing API does not return any guidance, so it is only a fallback for the line itself.
-        // ([noToll]: the toll-free route asked for alongside one with tolls)
-        val avoids = if (noToll && "tollRoads" !in avoid) avoid + "tollRoads" else avoid
-        val prefs = avoids.joinToString("") { "&avoid=$it" } + (if (routeType != "fastest") "&routeType=$routeType" else "")
+        val prefs = avoid.joinToString("") { "&avoid=$it" } + (if (routeType != "fastest") "&routeType=$routeType" else "")
         // the direction you are travelling stops the route sending you the wrong way down the road you are on (used when rerouting)
         val hd = if (headingDeg >= 0) "&vehicleHeading=${headingDeg.toInt() % 360}" else ""
         val classic = "$CLASSIC/$loc/json?key=$k&maxAlternatives=$n&traffic=true&routeRepresentation=polyline&instructionsType=text$prefs$hd${Vehicle.tomtom()}"
@@ -573,8 +518,7 @@ object TomTomRest {
         attempts += classic
         // the Orbis fallback cannot take areas to avoid, so it is only used for ordinary requests
         // (nor a lorry's size: a lorry gets no route rather than a car's one under a low bridge)
-        // (nor for the toll-free route: it can't be told to keep off toll roads, so its route could have them)
-        if (avoidJson == null && !Vehicle.lorry && !noToll) {
+        if (avoidJson == null && !Vehicle.lorry) {
             if (dep.isNotEmpty()) attempts += "$base$dep&sectionType=traffic"
             attempts += "$base&traffic=live&sectionType=traffic"
             attempts += base
@@ -588,44 +532,18 @@ object TomTomRest {
             attempts.clear(); attempts.addAll(withLimits)
         }
         if (!tunnelSecOk) attempts.removeAll { it.contains("sectionType=tunnel") }
-        // the toll sections (usage-based tolls and vignettes), so a route with tolls is known and a toll-free one can be offered:
-        // only when that's on and not rerouting, each request with lanes tried first with them. Refused, and then
-        // taken without them, they're not asked again (a refusal can also mean no route at all, which says nothing about them)
-        val tollQ = "&sectionType=toll&sectionType=tollVignette" + (if (tollCountries.isEmpty()) "" else "&sectionType=country")
-        if (tollSecOk && ((offerNoToll && !quick) || tollCountries.isNotEmpty())) {
-            val withTolls = ArrayList<String>()
-            for (u in attempts) { if (u.contains("sectionType=lanes")) withTolls += u + tollQ; withTolls += u }
-            attempts.clear(); attempts.addAll(withTolls)
-        }
-        // (the toll-free route: only requests that bring the toll sections, so its answer is known to have none, and two tries at
-        // most, as it's asked for after the routes are already found)
-        if (noToll) {
-            val withTolls = attempts.filter { it.endsWith(tollQ) }.take(2)
-            if (withTolls.isEmpty()) return emptyList<Route>() to false
-            attempts.clear(); attempts.addAll(withTolls)
-        }
-        // (the toll-free route, asked for after the routes are already found, waits less)
-        val connectMs = if (quick || noToll) 8000 else 15000
-        val readMs = if (quick) 12000 else if (noToll) 15000 else 25000
         var body: String? = null
         var last: IOException? = null
-        var refused: String? = null
-        var tollRefused = false
-        var applied = false
+        departApplied = false
         for ((idx, u) in attempts.withIndex()) {
             try {
-                body = if (avoidJson != null && u.startsWith(CLASSIC)) post(u, avoidJson, connectMs, readMs)
-                else get(u, connectMs, readMs)
-                tollRefused = refused == u + tollQ
-                applied = departAtMs > 0 && u.contains("departAt="); break
+                body = if (avoidJson != null && u.startsWith(CLASSIC)) post(u, avoidJson, if (quick) 8000 else 15000, if (quick) 12000 else 25000)
+                else get(u, if (quick) 8000 else 15000, if (quick) 12000 else 25000)
+                departApplied = departAtMs > 0 && u.contains("departAt="); break
             }
             catch (e: IOException) {
                 last = e
                 val m = e.message ?: ""
-                refused = if (m.startsWith("HTTP 400")) u else null
-                if (noToll && !m.startsWith("HTTP 400")) break
-                // (a request with the toll sections refused: the same one without them comes next and tells whether it was them)
-                if (u.endsWith(tollQ)) { if (!m.startsWith("HTTP") || m.startsWith("HTTP 401") || m.startsWith("HTTP 403") || m.startsWith("HTTP 429")) break; continue }
                 if (m.startsWith("HTTP 400") && u.contains("sectionType=tunnel")) tunnelSecOk = false
                 else if (m.startsWith("HTTP 400") && u.contains("sectionType=speedLimit")) speedSecOk = false
                 // no signal, a bad key or too many requests: trying the other request variants cannot help (and only uses up the quota)
@@ -642,16 +560,13 @@ object TomTomRest {
             throw IOException(if (explained) m else if (!m.startsWith("HTTP")) "no signal" else if (m.startsWith("HTTP 429")) "too many requests, try again in a moment" else m.ifBlank { "Routing failed" })
         }
         val arr = JSONObject(body).optJSONArray("routes") ?: JSONArray()
-        val got = (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
-        // (refused with the toll sections and then a route without them: this server won't give them)
-        if (tollRefused && got.isNotEmpty()) tollSecOk = false
-        return got to applied
+        return (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
     }
 
     /** What to ask TomTom's search for each kind of place. */
     private fun poiQuery(kind: String) = when (kind) {
         "fuel" -> "petrol station"; "charging" -> "electric vehicle station"; "parking" -> "parking"
-        "food" -> "restaurant"; "coffee" -> "cafe"; "groceries" -> "supermarket"; "toilets" -> "toilet"; "services" -> "rest area"; else -> kind
+        "food" -> "restaurant"; "coffee" -> "cafe"; "toilets" -> "toilet"; "services" -> "rest area"; else -> kind
     }
 
     private fun poiResult(x: JSONObject, kind: String, from: LL): Nearby? {
@@ -660,7 +575,6 @@ object TomTomRest {
         val poi = x.optJSONObject("poi")
         val addr = x.optJSONObject("address")
         val name = poi?.optString("name")?.takeIf { it.isNotBlank() } ?: Overpass.kindLabel(kind)
-        if (kind == "parking" && !PublicParking.nameOk(name)) return null
         val extra = ArrayList<String>()
         poi?.optJSONArray("brands")?.optJSONObject(0)?.optString("name")?.takeIf { it.isNotBlank() && !name.contains(it, true) }?.let { extra += it }
         poi?.optJSONArray("categories")?.optString(0)?.takeIf { it.isNotBlank() && kind in setOf("food", "coffee") }?.let { extra += it.replaceFirstChar { c -> c.uppercase() } }
@@ -828,8 +742,7 @@ object TomTomRest {
                     2, 3, 4, 5, 10, 11, 14 -> "danger"
                     else -> pr.optString("iconCategory").let { if (it.isNotEmpty() && !it[0].isDigit()) it else "other" }
                 }
-                // (a closure whose description says it's only a lane)
-                out += Incident(pr.optString("id"), if (cat == "roadClosed" && ev.contains("lane", true)) "laneClosed" else cat, ev, pr.optInt("delay", pr.optInt("delayInSeconds", 0)), pts, pr.optInt("magnitudeOfDelay", 0).coerceIn(0, 3))
+                out += Incident(pr.optString("id"), cat, ev, pr.optInt("delay", pr.optInt("delayInSeconds", 0)), pts, pr.optInt("magnitudeOfDelay", 0).coerceIn(0, 3))
             } catch (e: Exception) { /* skip bad entry */ }
         }
         return out
@@ -983,18 +896,8 @@ object TomTomRest {
             tunnelSecs.sortBy { it.first }
         } catch (e: Exception) { /* tunnels are optional */ }
         val s = r.optJSONObject("summary")
-        // toll roads on the way (TomTom's toll and vignette sections, when they were asked for): for Offer a route without tolls
-        val toll = try {
-            val secs = r.optJSONArray("sections") ?: JSONArray()
-            (0 until secs.length()).any { TollPolicy.isTollSection(secs.optJSONObject(it)?.optString("sectionType").orEmpty()) }
-        } catch (e: Exception) { false }
-        val tollIn = if (!toll || tollCountries.isEmpty()) emptySet() else try {
-            val secs = r.optJSONArray("sections") ?: JSONArray()
-            TollPolicy.countries((0 until secs.length()).mapNotNull { secs.optJSONObject(it) }.map {
-                TollPolicy.Sec(it.optString("sectionType"), it.optInt("startPointIndex", -1), it.optInt("endPointIndex", -1), it.optString("countryCode")) })
-        } catch (e: Exception) { emptySet() }
         val len = s?.optDouble("lengthInMeters", 0.0)?.takeIf { it > 0 } ?: cum.lastOrNull() ?: 0.0
-        return Route(pts, cum, steps, len, s?.optDouble("travelTimeInSeconds", 0.0) ?: 0.0, s?.optDouble("trafficDelayInSeconds", 0.0) ?: 0.0, laneSecs, sev).also { it.tunnels = tunnelSecs; it.delays = delays; it.limits = limits; it.toll = toll; it.tollIn = tollIn }
+        return Route(pts, cum, steps, len, s?.optDouble("travelTimeInSeconds", 0.0) ?: 0.0, s?.optDouble("trafficDelayInSeconds", 0.0) ?: 0.0, laneSecs, sev).also { it.tunnels = tunnelSecs; it.delays = delays; it.limits = limits }
     }
 }
 
@@ -1124,7 +1027,7 @@ object OsmSearch {
             if (near != null) url += String.format(java.util.Locale.US, "&lat=%.5f&lon=%.5f", near.lat, near.lon)
             val arr = JSONObject(get(url)).optJSONArray("features") ?: JSONArray()
             anyOk = true
-            fun add(arr: JSONArray, out: MutableList<Place>) { for (i in 0 until arr.length()) {
+            for (i in 0 until arr.length()) {
                 val f = arr.optJSONObject(i) ?: continue
                 val pr = f.optJSONObject("properties") ?: continue
                 if (cc.isNotEmpty() && !pr.optString("countrycode").equals(cc, true)) continue
@@ -1136,18 +1039,14 @@ object OsmSearch {
                     pr.optString("county").takeIf { pr.optString("city").isBlank() } ?: "").filter { it.isNotBlank() }.joinToString(", ")
                 val p = Place(name, sub, LL(co.getDouble(1), co.getDouble(0)))
                 if (out.none { it.name == p.name && Geo.dist(it.pos, p.pos) < 60 }) out += p
-            } }
-            add(arr, out)
-            // (the nearest one is a long way off: asked again for round here only, see TomTom's search. Not for a town or country)
-            val key = arr.optJSONObject(0)?.optJSONObject("properties")?.optString("osm_key").orEmpty()
-            if (NearSearch.wanted(near, out, key.isNotEmpty() && key != "place" && key != "boundary")) try {
-                val by = ArrayList<Place>()
-                add(JSONObject(get(url + "&bbox=" + NearSearch.box(near!!))).optJSONArray("features") ?: JSONArray(), by)
-                NearSearch.merge(by, out)
-            } catch (e: Exception) { }
+            }
         } catch (e: Exception) { refused(e) }
         if (out.size < 5 && !typed) try {
-            nominatimTurn()
+            synchronized(this) {
+                val wait = lastNominatim + 1100L - System.currentTimeMillis()
+                if (wait > 0) Thread.sleep(wait)
+                lastNominatim = System.currentTimeMillis()
+            }
             var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&q=$enc"
             if (near != null) url += "&viewbox=${near.lon - 0.5},${near.lat + 0.35},${near.lon + 0.5},${near.lat - 0.35}"
             if (cc.isNotEmpty()) url += "&countrycodes=${cc.lowercase()}"
@@ -1163,13 +1062,6 @@ object OsmSearch {
         // neither could be reached: say so (the caller shows the saved and downloaded places instead)
         if (!anyOk) throw IOException("no signal")
         return out
-    }
-
-    /** Waits for its turn: Nominatim allows one request a second. Background threads only. */
-    fun nominatimTurn() = synchronized(this) {
-        val wait = lastNominatim + 1100L - System.currentTimeMillis()
-        if (wait > 0) Thread.sleep(wait)
-        lastNominatim = System.currentTimeMillis()
     }
 
     private fun refused(e: Exception) {

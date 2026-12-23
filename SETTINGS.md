@@ -43,23 +43,26 @@ The things most people look for first.
 **Colours and lettering**
 - The map's colour theme: pick one from the pictures, or make your own under *Custom colours*.
 - **Car's lighting colour**: the map, mostly at night, takes a hint of your car's interior lighting colour. **How strong** sets how much.
+- **Font**: the lettering for road and place names.
 
 **Custom colours / Your themes**
 - Build your own theme: **Starts from** (the theme your colours go on top of), colours for the map's parts, **Route line width**, **Night brightness**, and a **Name** to keep it under *Your themes*.
 
 **The map**
-- **Map source**: *OpenStreetMap* (the free map, drawn in Horizon colours) or *TomTom* (TomTom's map in Horizon colours, needs a TomTom key).
+- **Map source**: *Mapbox* (the 3D map), *TomTom* (TomTom's map in Horizon colours, needs a TomTom key) or *OpenStreetMap*. All need the Mapbox token, as Mapbox's engine draws them.
+- **Map detail**: *Full 3D* (buildings, landmarks, trees and shadows), *Lite* (flat buildings, no landmarks or shadows) or *Lightest* (Mapbox's simpler 2D map, for slow head units).
 - **Satellite** (not in the free Google Play edition): satellite pictures instead of the drawn map.
 - **Default zoom**: your zoom when not on a route. Or zoom with + and − on the map and tap *Make this my default*.
 - **Auto zoom**: zooms out at speed and in at junctions. Off keeps one steady zoom, which + and − still change.
 - **Footpaths and trails**: turn off for a cleaner driving map.
-- **HD roads**: lane markings, turn arrows and 3D overpasses where the map has them. *Automatic* is on in the UK only, as in some countries they hide ordinary streets.
+- **HD roads**: lane markings, turn arrows and 3D overpasses where Mapbox has them (Full 3D). *Automatic* is on in the UK only, as in some countries they hide ordinary streets.
 
 ## Light & 3D
 *Light, shadows, map view, 3D, sky*
 
 **Light**
-- **Moonlight at night**: a low blue moonlight with long soft shadows. **Moon strength** sets how strongly it lights walls and casts shadows.
+- **Night brightness**: how bright the whole night map is. 100% is Mapbox's own night light.
+- **Moonlight at night**: a low blue moonlight with long soft shadows, in place of Mapbox's flat night light. **Moon strength** sets how strongly it lights walls and casts shadows.
 - **Shadows**: buildings and trees cast shadows. Off is also lighter work for a slow head unit.
 - **Sun in its real place**: light and shadows come from where the sun really is right now (and the moon at night).
 
@@ -74,6 +77,7 @@ The things most people look for first.
 - **Hill shading**: soft shading on hillsides, even on a flat map. Lighter work than 3D hills.
 - **3D buildings**, **Detailed building fronts** (windows, doors and shopfronts, mostly city centres), **3D landmarks** (well-known buildings, bridges and stadiums), **3D hills and valleys** (real terrain, harder work for a slow head unit), **Trees in parks**.
 - **Keep the road ahead clear**: 3D trees and landmarks are left out round your arrow and along the road just ahead, so they never hide it.
+- **Tap to highlight**: tap a building to light it up; tap a shop or place, then hold on it to go there.
 
 - **Night sky in 3D**: twinkling stars above the horizon after dark.
 
@@ -85,6 +89,7 @@ The things most people look for first.
 - **Fog and mist on the map**: a pale wash and a thick haze in fog or mist. Off shows them as a plain overcast day.
 - **Haze towards the horizon**: the sky matches the weather (grey when overcast, thicker in rain).
 - **Weather advice**: a quiet note in heavy rain, snow, fog or ice when you're near the limit.
+- **Overcast light**: a greyer, softer daylight with no hard shadows when it's raining or snowing.
 - **Weather on the route**: the forecast along your route, for when you'll be there.
 - **Rain radar layer**: live radar from RainViewer, under the route.
 
@@ -146,11 +151,11 @@ The things most people look for first.
 **Choosing a route**
 - **Eco routes**: fuel-efficient instead of fastest.
 - **Prefer simpler routes**: a route only a minute or so slower with far fewer turns is picked first (labelled *Simplest*).
-- **Prefer main roads**: keeps to main roads rather than residential streets and lanes, even if a few minutes slower (labelled *Main roads*). Offline car routes favour bigger roads.
+- **Prefer main roads**: keeps to main roads rather than residential streets and lanes, even if a few minutes slower (labelled *Main roads*). Online it picks from the routes Mapbox offers (not TomTom's); offline car routes favour bigger roads.
 - **Offer faster routes**: tells you when a faster route turns up on the way.
 - **Keep other routes on the map**: grey lines with +/− minutes you can tap any time. Off shows a *Faster route found* card instead.
 - **Suggest where you're going**: guesses your destination, with the live journey time, including home and work at your usual times.
-- **Arrive on your side of the road**: brings you to the kerb side of your destination, so you don't cross the traffic (offline routes).
+- **Arrive on your side of the road**: brings you to the kerb side of your destination, so you don't cross the traffic (Mapbox and offline routes).
 
 **Starting a route**
 - **Auto-start route countdown** and **Auto-start countdown**: start navigation by itself after a countdown.
@@ -168,6 +173,7 @@ The things most people look for first.
 - **Next turn on the turn card**: the turn after the next one, only when it comes straight after, or all the time. **Shown as** picks where.
 
 **Lanes and junctions**
+- **Junction pictures**: Mapbox's pictures of motorway junctions in the last kilometre, where Mapbox has them and offers them to your account.
 - **Lanes on the map**: your lanes lit on the road.
 - **Zoom in on lanes before a junction**.
 - **Junction close-up**: at slip roads, exits, forks and lane splits the view moves closer and a little flatter for the last 200 m.
@@ -316,8 +322,8 @@ The things most people look for first.
 ## Offline maps
 *Maps, routes and town names with no signal*
 
-**Map with no signal**
-- **Around home**: saves the map within a set distance of Home.
+**Mapbox map with no signal**
+- **Around home**: saves the 3D map within a set distance of Home.
 - **Save the map for this route**, **Save every route's map** (in the background when a route starts), and **Save routes** on Wi-Fi only or always.
 
 **Downloaded areas / Add an area**
@@ -326,7 +332,7 @@ The things most people look for first.
 
 **Without signal**
 - **Offline mode**: nothing goes online (no traffic, weather or online search). Routes, search, limits and cameras come from your downloaded pack.
-- **Which map to draw**: *Auto* keeps the stored map and uses the downloaded pack's map only where there is nothing stored.
+- **Which map to draw**: *Auto* keeps Mapbox's stored map and uses the downloaded pack's map only where Mapbox has nothing.
 - **Towns and villages**: place names for searching offline.
 
 ## Screen & sizes
@@ -339,6 +345,7 @@ The things most people look for first.
 - **Keep the screen on**, and **Keep the screen on without a route** (on a phone it otherwise stays on only while you navigate).
 - **Glass panels**: see-through cards tinted by the map. Off (the default) gives solid cards.
 - **New portrait layout**: on an upright screen with no route, just the search bar at the top and your places, music and notices in a sheet along the bottom.
+- **Mapbox logo position**: which corner Mapbox's required logo goes in.
 
 **Sizes**
 - **Automatically scale UI**: sizes everything from the screen's size and shape. Or set **Text and button size** yourself.
@@ -378,7 +385,7 @@ The things most people look for first.
 ## Performance
 *Smoothness on slower head units, demo*
 
-**Slow head unit? Try these**: jumps to the settings that help most, such as *Shadows*.
+**Slow head unit? Try these** (Mapbox map): jumps to *Map detail*, *Shadows* and *3D hills and valleys*, the three settings that help most.
 
 - **Map sharpness**: *Full*, *Balanced*, *Light* or *Lowest*. Lower draws fewer pixels, for a slow head unit.
 - **Frame rate**: *Auto* starts at 30 and steps down when the head unit can't keep up, so the map moves evenly.
@@ -392,7 +399,8 @@ The things most people look for first.
 
 - **Search results**, and **Search as I type** (off waits until you press the search key).
 - **Met Office API key**: optional, UK weather (free plan: 360 requests a day). **Test Met Office** checks it.
-- **API key**: needed for online routes, accurate address search, live traffic and sharp satellite. It is a free TomTom key: developer.tomtom.com.
+- **TomTom API key**: optional. The most accurate address search, and a backup for routes and traffic. Free from developer.tomtom.com.
+- **Mapbox access token**: a public token starting `pk.` (never `sk.`). If the map reports 401, copy an active token from account.mapbox.com with styles:read and fonts:read.
 - **Routes, search and traffic** › **Use**: which service, or *Auto*.
 
 ## About & backup

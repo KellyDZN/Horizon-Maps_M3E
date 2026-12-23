@@ -222,7 +222,7 @@ fun Pill(
 }
 
 @Composable
-fun MapHost(map: MapBinding, modifier: Modifier = Modifier, cornerDp: Int = 0, hidden: Boolean = false) {
+fun MapHost(map: MapBinding, modifier: Modifier = Modifier, cornerDp: Int = 0) {
     val dens by androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalDensity.current.density)
     val tint = LocalVw.current.mapTint
     // (kept inside its own edges: the arrow picture laid over the map could hang over the top, which showed in the camera strip
@@ -246,8 +246,7 @@ fun MapHost(map: MapBinding, modifier: Modifier = Modifier, cornerDp: Int = 0, h
                 }
                 (map.mapView.parent as? ViewGroup)?.removeView(map.mapView)
                 addView(map.mapView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                // (hidden: the beam, the 3D locator and the road name go over the map shown in its place instead, see MapLibreEngine)
-                if (!hidden) {                // the headlight beam, then the 3D locator, sit just above the map (moved to the car's spot on screen as the camera moves)
+                // the headlight beam, then the 3D locator, sit just above the map (moved to the car's spot on screen as the camera moves)
                 (map.beamView.parent as? ViewGroup)?.removeView(map.beamView)
                 addView(map.beamView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 (map.roadView.parent as? ViewGroup)?.removeView(map.roadView)
@@ -255,7 +254,6 @@ fun MapHost(map: MapBinding, modifier: Modifier = Modifier, cornerDp: Int = 0, h
                 (map.locatorView.parent as? ViewGroup)?.removeView(map.locatorView)
                 addView(map.locatorView, FrameLayout.LayoutParams(1, 1))
                 post { map.placeLocator() }
-                }
                 // The map is moved between this screen and the small preview in Settings. Now and then the map engine missed the
                 // new size while it was being moved and kept drawing at the old one: only the top of the screen showed the map,
                 // the rest stayed black until the app was restarted (GitHub). So once the move has settled, and whenever this
@@ -278,13 +276,11 @@ fun MapHost(map: MapBinding, modifier: Modifier = Modifier, cornerDp: Int = 0, h
                 })
             }
         },
-        // (hidden: another map shows in its place. It keeps its size, so the camera it works out still fits the screen, but draws nothing)
-        update = { it.invalidateOutline(); it.visibility = if (hidden) android.view.View.INVISIBLE else android.view.View.VISIBLE },
+        update = { it.invalidateOutline() },
         onRelease = { it.removeAllViews() },
     )
-    androidx.compose.runtime.DisposableEffect(hidden) { map.hideDrawing(hidden); onDispose { if (hidden) map.hideDrawing(false) } }
     // colour wash so the map matches the chosen look; touches pass straight through to the map
-    if (tint.alpha > 0f && !hidden) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(cornerDp.dp)).background(tint))
+    if (tint.alpha > 0f) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(cornerDp.dp)).background(tint))
     }
 }
 
@@ -460,16 +456,10 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawManeuver(maneuver: Stri
     }
     // an ordinary turn: the road you leave faded behind it (straight on, or the other branch at a fork), then the arrow,
     // which bends in a curve rather than a sharp corner, with a notched head
-    val back = !(u.startsWith("KEEP_") || u.contains("FORK")) && kotlin.math.abs(angle) > 110f
-    val r = Math.toRadians((if (back) (if (angle > 0f) 130f else -130f) else angle).toDouble())
+    val r = Math.toRadians(angle.toDouble())
     val ux = sin(r).toFloat(); val uy = -cos(r).toFloat()
     val by = 30f
     val keep = u.startsWith("KEEP_") || u.contains("FORK")
-    // (a sharp turn points back down beside its own stem: from the usual turn point its head landed on the stem and the two ran into
-    // one blot, so it turns higher up, with a longer arm, and the stem moves over to make room)
-    val jx = if (back) (if (angle > 0f) 14f else 34f) else 24f
-    val jy = if (back) 15f else by
-    val arm = if (back) 21f else 11f
     // The faint roads: at a fork, the branch not taken; at any other turn, only the roads that really meet the junction (from the
     // route data), so a T-junction has no road straight on (mjdshibly #237). Not known: none, rather than a guess.
     // The arrow itself is drawn at a set angle for its kind of turn (a right turn straight across, 90 degrees), but the roads come
@@ -487,8 +477,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawManeuver(maneuver: Stri
             val a = Math.toRadians(d)
             val sx = sin(a).toFloat(); val sy = -cos(a).toFloat()
             // (from the turn point outwards, about as long as the arrow's own arm)
-            val far = if (back) 10f else 21f
-            drawLine(color, p(jx, jy), p(jx + sx * far, jy + sy * far), sw, StrokeCap.Round)
+            drawLine(color, p(24f, by), p(24f + sx * 21f, by + sy * 21f), sw, StrokeCap.Round)
         }
         if (keep) {
             val o = Math.toRadians((if (angle < 0f) 30.0 else -30.0))
@@ -500,18 +489,18 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawManeuver(maneuver: Stri
             }, color, style = stroke)
         }
     }
-    val ex = jx + ux * arm; val ey = jy + uy * arm
+    val ex = 24f + ux * 11f; val ey = by + uy * 11f
     val shaft = Path().apply {
-        moveTo(jx * s, 45 * s)
-        if (kotlin.math.abs(angle) < 1f) lineTo(jx * s, ey * s)
+        moveTo(24 * s, 45 * s)
+        if (kotlin.math.abs(angle) < 1f) lineTo(24 * s, ey * s)
         else {
-            lineTo(jx * s, (jy + 4f) * s)
-            quadraticTo(jx * s, jy * s, (jx + ux * 4f) * s, (jy + uy * 4f) * s)
+            lineTo(24 * s, (by + 4f) * s)
+            quadraticTo(24 * s, by * s, (24f + ux * 4f) * s, (by + uy * 4f) * s)
             lineTo(ex * s, ey * s)
         }
     }
     drawPath(shaft, color, style = stroke)
-    if (back) notched(ex, ey, ux, uy, wing = 8.5f) else notched(ex, ey, ux, uy)
+    notched(ex, ey, ux, uy)
 }
 
 /** Returns a function that opens the system speech recogniser and passes back the first result. */
@@ -544,9 +533,9 @@ fun rememberVoiceInput(prompt: String, onResult: (String) -> Unit): () -> Unit {
 @Composable
 fun Modifier.floating(radius: Dp = 24.dp): Modifier {
     val c = LocalVw.current
-    val shape = if (c.dock && radius < 40.dp) RoundedCornerShape(30.dp) else RoundedCornerShape(radius)
+    val shape = RoundedCornerShape(radius)
     // (the Horizon theme: flat, with a soft shadow and no outline, as every card on the map)
-    if (c.rich || c.dock) return this.panel(if (c.dock) 10.dp else 6.dp, shape, c.surface)
+    if (c.rich) return this.panel(6.dp, shape, c.surface)
     return (if (c.surface.alpha >= 0.99f) this.shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this).clip(shape).background(c.surface).border(1.dp, if (c.surface.alpha < 0.9f) c.line else c.line.copy(alpha = 0.07f), shape)
 }
 

@@ -2,12 +2,6 @@ package com.headunit.launcher.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +18,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,21 +44,10 @@ object Look {
     val GAP = 14.dp
     /** The round ✕ (and any round header button). */
     val HEAD_BTN = 44.dp
-    private val panel0 = RoundedCornerShape(PANEL)
-    private val sheet0 = RoundedCornerShape(topStart = PANEL, topEnd = PANEL)
-    private val card0 = RoundedCornerShape(CARD)
-    private val tile0 = RoundedCornerShape(TILE)
-    // (Horizon: rounder)
-    private val dockSheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
-    private val dockCard = RoundedCornerShape(30.dp)
-    private val dockTile = RoundedCornerShape(18.dp)
-    val PanelShape: RoundedCornerShape @Composable @ReadOnlyComposable get() = if (LocalVw.current.dock) dockCard else panel0
-    val SheetShape: RoundedCornerShape @Composable @ReadOnlyComposable get() = if (LocalVw.current.dock) dockSheet else sheet0
-    val CardShape: RoundedCornerShape @Composable @ReadOnlyComposable get() = if (LocalVw.current.dock) dockCard else card0
-    val TileShape: RoundedCornerShape @Composable @ReadOnlyComposable get() = if (LocalVw.current.dock) dockTile else tile0
-    /** A card with corners of its own size: [r] as before, or the Horizon theme's. */
-    @Composable @ReadOnlyComposable
-    fun card(r: androidx.compose.ui.unit.Dp): RoundedCornerShape = if (LocalVw.current.dock) dockCard else RoundedCornerShape(r)
+    val PanelShape = RoundedCornerShape(PANEL)
+    val SheetShape = RoundedCornerShape(topStart = PANEL, topEnd = PANEL)
+    val CardShape = RoundedCornerShape(CARD)
+    val TileShape = RoundedCornerShape(TILE)
 
     /** Text sizes: only these (big number, title, panel title, body, small line, the smallest anything may be). */
     val T_HUGE = 40.sp
@@ -179,11 +161,3 @@ internal fun LookDialogButtons(primary: String, onPrimary: () -> Unit, enabled: 
         for ((t, go) in others) LookTextButton(t, go)
     }
 }
-
-/**
- * The room under what's in a panel along the bottom edge of the screen: [min], or the phone's own navigation strip where that is
- * taller. (Not both, which made the panel taller than it needs to be.)
- */
-@Composable
-internal fun Modifier.footRoom(min: androidx.compose.ui.unit.Dp): Modifier =
-    windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).union(WindowInsets(bottom = min)))

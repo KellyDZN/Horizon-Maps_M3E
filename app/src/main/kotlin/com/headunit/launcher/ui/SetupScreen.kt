@@ -63,6 +63,7 @@ import com.headunit.launcher.OfflineRouter
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.mapSource
+import com.headunit.launcher.setMapboxToken
 import com.headunit.launcher.setApiKey
 import kotlinx.coroutines.delay
 
@@ -70,7 +71,7 @@ private class SetupStep(val title: String, val sub: String, val icon: ImageVecto
 
 private val setupSteps = listOf(
     SetupStep(L.t("Welcome to Horizon Nav"), L.t("A few quick steps and you're ready to drive"), Icons.Rounded.Navigation),
-    SetupStep(L.t("Your API key"), L.t("For routes, search, live traffic and satellite"), Icons.Rounded.VpnKey),
+    SetupStep(L.t("Map keys"), L.t("Mapbox for the map and routes, TomTom for search"), Icons.Rounded.VpnKey),
     SetupStep(L.t("Home and work"), L.t("One tap to either from the map"), Icons.Rounded.Home),
     SetupStep(L.t("Offline pack"), L.t("Routes and search with no signal"), Icons.Rounded.CloudDownload),
     SetupStep(L.t("Permissions"), L.t("Your position and the guidance notification"), Icons.Rounded.Shield),
@@ -157,7 +158,7 @@ private fun SetupPoint(text: String) {
 @Composable
 private fun WelcomeStep() {
     val c = LocalVw.current
-    Text(L.t("Horizon Nav is built for the car: big, clear guidance on a free 3D map, with live traffic, UK speed limits and cameras, and routes and search that keep working with no signal."), color = c.text, fontSize = 16.sp)
+    Text(L.t("Horizon Nav is built for the car: big, clear guidance on Mapbox's 3D map, with live traffic, UK speed limits and cameras, and routes and search that keep working with no signal."), color = c.text, fontSize = 16.sp)
     SetupPoint(L.t("Live traffic and faster routes as you drive"))
     SetupPoint(L.t("Lane guidance, junction signs and speed warnings"))
     SetupPoint(L.t("Offline routes and search for when signal drops"))
@@ -167,13 +168,26 @@ private fun WelcomeStep() {
 @Composable
 private fun KeyStep(prefs: Prefs, engine: NavEngine) {
     val c = LocalVw.current
-    // (the GitHub version: the map is free, so only the TomTom key)
-    Text(L.t("Horizon Nav's map is free and needs no key. For online routes, the most accurate address search, live traffic and sharp satellite photos, add your own API key."), color = c.text, fontSize = 15.sp)
+    Text(L.t("Horizon Nav uses Mapbox for the map, live traffic, search and routes. It needs your own free Mapbox access token, so the map runs on your Mapbox account (it's free for personal use)."), color = c.text, fontSize = 15.sp)
+    Text(L.t("1. Go to account.mapbox.com and sign up or log in\n2. Open Tokens and copy your Default public token (it starts pk.)\n3. Paste it here"), color = c.sub, fontSize = 14.sp)
+    var k by remember { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
+    SField(k, { k = it; prefs.setMapboxToken(it) }, placeholder = L.t("Mapbox access token (pk.…)"), width = 560.dp, fill = true)
+    val t = k.trim()
+    when {
+        t.isEmpty() -> Text(L.t("Without a token the map stays blank; routes can still come from the offline pack."), color = c.sub, fontSize = 13.sp)
+        t.startsWith("sk.") -> Text(L.t("That's a secret token: use the public one (pk.) here."), color = Warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        !com.headunit.launcher.MapboxRest.looksValid(t) -> Text(L.t("That doesn't look like a whole token yet: it's a long code starting pk."), color = Warn, fontSize = 13.sp)
+        !com.headunit.launcher.MapboxRest.looksWhole(com.headunit.launcher.MapboxRest.clean(t)) -> Text(L.t("Part of that token looks missing or mistyped. Copy it again with the copy button at account.mapbox.com › Tokens."), color = Warn, fontSize = 13.sp)
+        else -> SetupPoint(L.t("Token added: the map shows as soon as you finish setup"))
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(L.t("TomTom key"), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Text(L.t("Address search uses TomTom, as Horizon Nav always has: it finds house numbers, postcodes and businesses most accurately. TomTom is also the backup for routes and traffic. The key is free."), color = c.text, fontSize = 15.sp)
     Text(L.t("1. Go to developer.tomtom.com and sign up or log in\n2. Open your Dashboard (Keys) and copy your API key\n3. Paste it here"), color = c.sub, fontSize = 14.sp)
     var tk by remember { mutableStateOf(prefs.s(PreferenceKeys.API_KEY, "")) }
-    SField(tk, { tk = it; prefs.setApiKey(it) }, placeholder = L.t("API key"), width = 560.dp, fill = true)
-    if (tk.isBlank()) Text(L.t("Without it, routes come only from your downloaded offline pack, and search uses OpenStreetMap. You can add it later in Settings › Keys & accounts."), color = c.sub, fontSize = 13.sp)
-    else SetupPoint(L.t("API key added"))
+    SField(tk, { tk = it; prefs.setApiKey(it) }, placeholder = L.t("TomTom API key"), width = 560.dp, fill = true)
+    if (tk.isBlank()) Text(L.t("Without it, search uses Mapbox and OpenStreetMap instead, which miss more house numbers. You can add it later in Settings › Keys & accounts."), color = c.sub, fontSize = 13.sp)
+    else SetupPoint(L.t("TomTom key added: search uses TomTom"))
 }
 
 /** Horizon Maps on Play: Plus (opens the subscribe screen) or the free OpenStreetMap version (a country pack, next steps). */

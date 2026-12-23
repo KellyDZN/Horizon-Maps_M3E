@@ -152,19 +152,8 @@ object OfflineRouter {
 
     /** Fetches one file of the pack. Returns false if the server does not have it. A file already here with the same size is kept, so an interrupted download can be repeated cheaply. */
     private fun fetch(d: File, base: String, name: String, progress: (String) -> Unit): Boolean {
-        var c = URL("$base/$name").openConnection() as HttpURLConnection
+        val c = URL("$base/$name").openConnection() as HttpURLConnection
         c.connectTimeout = 20000; c.readTimeout = 60000; c.instanceFollowRedirects = true
-        // (a busy server is not the same as a file it doesn't have: taken that way, a big area's last pieces were left out and it was
-        // joined short, a broken map. It's asked again twice, then the download stops with an error and can be repeated)
-        var tries = 0
-        while (c.responseCode == 429 || c.responseCode >= 500) {
-            val code = c.responseCode
-            c.disconnect()
-            if (++tries > 2) throw java.io.IOException("$name: server busy ($code)")
-            Thread.sleep(3000L * tries)
-            c = URL("$base/$name").openConnection() as HttpURLConnection
-            c.connectTimeout = 20000; c.readTimeout = 60000; c.instanceFollowRedirects = true
-        }
         if (c.responseCode !in 200..299) { c.disconnect(); return false }
         val total = c.contentLengthLong
         val dst = File(d, name)
@@ -185,8 +174,7 @@ object OfflineRouter {
                 }
             }
         }
-        dst.delete()
-        if (!tmp.renameTo(dst)) throw java.io.IOException("$name: could not be saved")
+        dst.delete(); tmp.renameTo(dst)
         return true
     }
 
@@ -232,24 +220,17 @@ object OfflineRouter {
         val d = packDir(ctx, id).also { it.mkdirs() }
         // updating the area in use: let go of its routing file while it's replaced
         if (d.path == dir(ctx).path) closeEngine()
-        OfflineSearchDb.closeAll()
         File(d, "bounds.txt").delete(); boundsCache.remove(id); invalidate()
         for (name in listOf("valhalla.json", "admins.sqlite")) if (!fetch(d, base, name, progress)) throw java.io.IOException(L.t("Required offline map file {0} could not be downloaded", name))
         if (!fetchJoined(d, base, "tiles.tar", progress)) throw java.io.IOException(L.t("Required offline map file {0} could not be downloaded", "tiles.tar"))
-        // the offline search files, from the app's own storage, for the same area (named like its pack: "pack-france"). When they all
-        // arrive, the older search lists aren't downloaded, and any from before are removed: they would only take up space
-        val searchFiles = SearchFiles.download(d, base.substringAfterLast('/'), progress)
-        if (searchFiles) SearchFiles.removeOldLists(d)
-        else if (!fetchJoined(d, base, "places.tsv", progress)) progress(L.t("No places.tsv: streets and shops will not be searchable offline"))
+        if (!fetchJoined(d, base, "places.tsv", progress)) progress(L.t("No places.tsv: streets and shops will not be searchable offline"))
         if (fetchJoined(d, base, "fonts.zip", progress)) OfflineMap.unpackFonts(File(d, "fonts.zip"), File(d, "fonts"))
         if (!fetchJoined(d, base, "map.pmtiles", progress)) progress(L.t("No map.pmtiles in this pack"))
-        if (!searchFiles) {
-            // (the England & Wales pack's postcodes from Ordnance Survey are built in the same separate release as its speed limits)
-            if (!(extras != base && fetchJoined(d, extras, "postcodes.tsv", progress)) && !fetchJoined(d, base, "postcodes.tsv", progress))
-                progress(L.t("No postcodes.tsv in this pack"))
-            if (!fetchJoined(d, base, "addresses.tsv", progress)) progress(L.t("No addresses.tsv: house numbers will not be searchable offline"))
-            if (fetchJoined(d, base, "names.idx", progress)) progress(L.t("Search index ready"))
-        }
+        // (the England & Wales pack's postcodes from Ordnance Survey are built in the same separate release as its speed limits)
+        if (!(extras != base && fetchJoined(d, extras, "postcodes.tsv", progress)) && !fetchJoined(d, base, "postcodes.tsv", progress))
+            progress(L.t("No postcodes.tsv in this pack"))
+        if (!fetchJoined(d, base, "addresses.tsv", progress)) progress(L.t("No addresses.tsv: house numbers will not be searchable offline"))
+        if (fetchJoined(d, base, "names.idx", progress)) progress(L.t("Search index ready"))
         if (!fetchJoined(d, base, "lamps.tsv", progress)) progress(L.t("No lamps.tsv: night map will use estimated lamps"))
         if (!fetchJoined(d, base, "signals.tsv", progress)) progress(L.t("No signals.tsv: traffic lights will be fetched online instead"))
         // speed limits and cameras (added to packs later, so they may live in a separate release for the older UK packs)
@@ -351,14 +332,14 @@ object OfflineRouter {
     /** Removes the whole pack (routing data, map, search list, fonts) and frees the space. */
     @Synchronized
     fun deleteAll(ctx: Context) {
-        closeEngine(); OfflineSearchDb.closeAll()
+        closeEngine()
         dir(ctx).deleteRecursively(); invalidate()
     }
 
     /** Removes one downloaded area and frees its space; another area (if any) takes over. */
     @Synchronized
     fun deleteArea(ctx: Context, id: String) {
-        closeEngine(); OfflineSearchDb.closeAll()
+        closeEngine()
         packDir(ctx, id).deleteRecursively(); boundsCache.remove(id); invalidate()
         if (active == id) setActive(ctx, installedIds(ctx).firstOrNull())
     }
@@ -799,8 +780,6 @@ object OfflineRouter {
     }
 
     /** Areas the offline route must keep out of, as closed rings (clean air zones, a road you asked to avoid). */
-    /** Settings › Routes › Arrive on your side of the road. */
-    @Volatile var curbSide = true
     @Volatile var exclude: List<List<LL>> = emptyList()
 
     /**
@@ -1051,7 +1030,7 @@ object OfflineRouter {
         locs.put(JSONObject().put("lat", from.lat).put("lon", from.lon).apply { if (headingDeg >= 0) { put("heading", headingDeg.toInt()); put("heading_tolerance", 60) } })
         for (v in via) locs.put(JSONObject().put("lat", v.lat).put("lon", v.lon).put("type", "through"))
         // arrive on your side of the road (Settings > Routes)
-        locs.put(JSONObject().put("lat", to.lat).put("lon", to.lon).apply { if (curbSide) put("preferred_side", "same") })
+        locs.put(JSONObject().put("lat", to.lat).put("lon", to.lon).apply { if (MapboxRest.curbSide) put("preferred_side", "same") })
         val req = JSONObject().put("locations", locs)
             .put("directions_options", JSONObject().put("units", "kilometers").put("language", "en-GB"))
         // a car, or a lorry with its size and weight (Valhalla's truck mode)
