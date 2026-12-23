@@ -36,6 +36,8 @@ concurrency:
 
 jobs:
   build:
+    # (needs the original project's signing secrets; forks use build-fork.yml)
+    if: github.repository == 'benbishop028-arch/Horizon-Maps'
     runs-on: ubuntu-24.04
 
     steps:

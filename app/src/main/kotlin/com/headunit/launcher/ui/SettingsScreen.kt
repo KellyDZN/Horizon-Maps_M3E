@@ -231,7 +231,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                     if (query.isEmpty()) Text(L.t("Search settings"), color = c.sub, fontSize = 16.sp)
                     androidx.compose.foundation.text.BasicTextField(
                         value = query, onValueChange = { query = it; highlight = null }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = c.text, fontSize = 16.sp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, color = c.text, fontSize = 16.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),

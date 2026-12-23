@@ -71,7 +71,9 @@ android {
     productFlavors {
         create("public") {
             dimension = "key"
-            applicationIdSuffix = ".public"
+            // (this fork: its own ID, so it installs beside the original)
+            applicationIdSuffix = ".m3e"
+            resValue("string", "app_name", "Horizon M3E")
             // No TomTom key is ever built into the app: anyone can pull it out of a shared APK and run up the bill on it.
             // People paste their own in Settings > Data (or the app uses Mapbox).
             buildConfigField("String", "TOMTOM_API_KEY", "\"\"")
@@ -81,7 +83,8 @@ android {
             // the APK file the updater looks for in that release
             buildConfigField("String", "UPDATE_APK", "\"HorizonNav-public.apk\"")
             // the GitHub edition updates itself from GitHub
-            buildConfigField("Boolean", "SELF_UPDATE", "true")
+            // (off in this fork: the update address above is the original app's)
+            buildConfigField("Boolean", "SELF_UPDATE", "false")
             buildConfigField("String", "STORE", "\"github\"")
             // (the GitHub edition has no subscription: people use their own keys)
             buildConfigField("String", "KEY_SERVER", "\"\"")

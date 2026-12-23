@@ -2173,7 +2173,7 @@ private fun SpeedRing(engine: NavEngine, show: Boolean, k: Double) {
             // the number sits exactly in the middle of the ring; the unit goes in the gap at the bottom of the arc
             val num = "${Math.round(sp * k)}"
             Text(num, color = speedTint(engine) ?: c.text, fontSize = if (num.length >= 3) 27.sp else 33.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false), lineHeight = 33.sp,
+                style = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false), lineHeight = 33.sp,
                     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
             Text(if (engine.imperial) "mph" else "km/h", color = c.sub, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp))
         }
@@ -2448,7 +2448,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
     val showNext = open || tall || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)
     val showChips = open || tall || prefs.b(PreferenceKeys.SHEET_CHIPS, false)
     val showFuel = open || tall || prefs.b(PreferenceKeys.SHEET_FUEL, false)
-    val shape = Look.SheetShape
+    val shape = ExpressiveSheetShape
     val dc = delayTint(e.delayMin, c.surface)
     val shareCtx = androidx.compose.ui.platform.LocalContext.current
     val canShare = (engine.fix?.speed ?: 0.0) < 2.0
@@ -2472,28 +2472,11 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
         // (well in from the screen's edges: 22 dp each side)
         FasterStrip(engine, Modifier.fillMaxWidth(), edge = 22.dp, readable = true)
         // the route bar stays on the slim sheet, as its thinner version (the same markers for traffic, cameras, services and stops)
-        if (engine.showRouteBar && (showBarFull || showBarThin)) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 2.dp), thin = !showBarFull)
+        if (engine.showRouteBar && (showBarFull || showBarThin)) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 2.dp), thin = !showBarFull, expressive = true)
         // the next stop (#437): here too, as a phone held upright shows this sheet rather than the trip card
         if (showNext) NextStopLine(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = if (short) 2.dp else 8.dp, bottom = if (short) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            // (the figures take what room is left and are clipped if the screen is too narrow or its text too large, so the buttons
-            // after them are never pushed off the edge: End went missing that way on a wide, large-text screen, GitHub #341)
-            Row(Modifier.weight(1f).clipToBounds(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ImmStat(Geo.fmtDur(e.secs), if (e.delayMin >= 1) L.t("+{0} min", e.delayMin) else L.t("time left"), dc, compact = true, readable = true)
-                ImmStat(e.arrive, L.t("arrival"), c.text, readable = true)
-                ImmStat(Geo.fmtDist(e.dist, engine.imperial), L.t("to go"), c.text, compact = true, readable = true)
-            }
-        }
-        // the four things you do on the way, as one row of same-size tiles (fuel on the way, a stop, the sound in words, end)
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = if (short) 8.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val tileH = Modifier.weight(1f).then(if (short) Modifier.height(52.dp) else Modifier)
-            LookAction(Icons.Rounded.LocalGasStation, L.t("Fuel"), tileH, tint = Warn) { touched++; engine.nearbySort = "detour"; engine.loadNearby("fuel", false); setOpen(false) }
-            LookAction(Icons.Rounded.AddLocationAlt, if (engine.via.isEmpty()) L.t("Add stop") else L.t("Stops"), tileH) { engine.stopsEditor = true; setOpen(false) }
-            val sm = engine.soundMode
-            LookAction(soundIcon(sm), listOf(L.t("Sound on"), L.t("Alerts only"), L.t("Muted"))[sm], tileH, tint = if (sm == 2) Bad else c.accent) { touched++; engine.cycleSound() }
-            LookAction(Icons.Rounded.Close, L.t("End"), tileH, fill = Bad) { engine.endRoute() }
-        }
+        ExpressiveTrip(engine, Geo.fmtDur(e.secs), if (e.delayMin >= 1) L.t("+{0} min", e.delayMin) else L.t("time left"), dc,
+            e.arrive, Geo.fmtDist(e.dist, engine.imperial), short, onTap = { touched++ }, close = { setOpen(false) })
         // what the trip has cost so far (#316)
         if (showFuel) LiveFuelLine(engine, Modifier.padding(start = 22.dp, end = 18.dp, bottom = 10.dp))
         if (showChips) SheetChips(engine)

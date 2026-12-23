@@ -391,7 +391,7 @@ private fun LimitBoard(n: Int, canada: Boolean, over: Boolean, estimated: Boolea
         // words overflow the board and squashed it; no extra space above and below the letters either)
         val dens = androidx.compose.ui.platform.LocalDensity.current
         fun sz(f: Float) = with(dens) { (size * f).toSp() }
-        val tight = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        val tight = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both))
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
             val head = sz(0.12f)

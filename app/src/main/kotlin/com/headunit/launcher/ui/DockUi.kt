@@ -374,7 +374,7 @@ internal fun DockTrip(engine: NavEngine, portrait: Boolean, roomy: Boolean, open
     val prefs = engine.prefs
     // (folds again by itself after a while, so the map isn't left covered while you drive)
     LaunchedEffect(open) { if (open) { delay(15_000L); setOpen(false) } }
-    TextSides { Column(Modifier.fillMaxWidth().panel(12.dp, if (portrait) Look.SheetShape else Look.CardShape, c.surface)
+    TextSides { Column(Modifier.fillMaxWidth().panel(12.dp, if (portrait) ExpressiveSheetShape else Look.CardShape, c.surface)
         .then(if (portrait) Modifier.pointerInput(Unit) {
             var dragged = 0f
             detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (dragged < -40f) setOpen(true) else if (dragged > 40f) setOpen(false) }) { ch, dy: Float -> ch.consume(); dragged += dy }
@@ -398,10 +398,14 @@ internal fun DockTrip(engine: NavEngine, portrait: Boolean, roomy: Boolean, open
         }
         // (Settings › Full-size route bar: the one with its cameras, stops and services marked on it)
         if (engine.showRouteBar) {
-            if (prefs.b(PreferenceKeys.SHEET_BAR_FULL, false)) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (portrait) 0.dp else 10.dp))
+            if (portrait) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp), thin = !(open || prefs.b(PreferenceKeys.SHEET_BAR_FULL, false)), expressive = true)
+            else if (prefs.b(PreferenceKeys.SHEET_BAR_FULL, false)) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (portrait) 0.dp else 10.dp))
             else RouteBar(engine, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (portrait) 0.dp else 9.dp), line = true)
         }
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = if (engine.showRouteBar) 5.dp else if (portrait) 0.dp else 14.dp)) {
+        if (portrait) ExpressiveTrip(engine, Geo.fmtDur(e.secs), if (e.delayMin >= 1) L.t("+{0} min traffic", e.delayMin) else L.t("time left"), delayTint(e.delayMin, c.surface),
+            e.arrive, Geo.fmtDist(e.dist, engine.imperial), short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 640,
+            onTap = { }, close = { setOpen(false) })
+        else Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = if (engine.showRouteBar) 5.dp else if (portrait) 0.dp else 14.dp)) {
             DockTripFigures(e.arrive, Geo.fmtDur(e.secs), Geo.fmtDist(e.dist, engine.imperial), e.delayMin, engine.via.isNotEmpty(), { setOpen(false); engine.stopsEditor = true }) { engine.endRoute() }
         }
         val more = roomy || open

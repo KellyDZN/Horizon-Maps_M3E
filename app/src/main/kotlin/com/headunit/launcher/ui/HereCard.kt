@@ -214,7 +214,7 @@ internal fun HereCardView(engine: NavEngine, h: NavEngine.HereCard, maxH: androi
                     Spacer(Modifier.width(8.dp))
                     androidx.compose.foundation.text.BasicTextField(
                         value = cur, onValueChange = { naming = it.take(40) }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = c.text, fontSize = 15.sp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, color = c.text, fontSize = 15.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),

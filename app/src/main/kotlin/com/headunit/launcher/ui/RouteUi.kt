@@ -149,7 +149,7 @@ private fun barColor(kind: String): Color = when (kind) {
  * average speed checks, stops and zones, and an arrow that moves along it as you drive (start on the left, destination on the right).
  */
 @Composable
-fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = false, line: Boolean = false) {
+fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = false, line: Boolean = false, expressive: Boolean = false) {
     val r = engine.route ?: return
     val c = LocalVw.current
     val len = max(1.0, r.len)
@@ -217,16 +217,16 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     }
     val arrowPx = with(androidx.compose.ui.platform.LocalDensity.current) { (if (thin) 22.dp else 32.dp).roundToPx() }
     val locator = remember(theme, arrowPx, engine.map.locatorNight) { shrinkSmooth(engine.map.locatorBitmap(), arrowPx).asImageBitmap() }
-    val dot = if (thin) 16.dp else 20.dp
+    val dot = if (thin) 16.dp else if (expressive) 24.dp else 20.dp
     BoxWithConstraints(modifier.height(if (thin) 34.dp else 48.dp)) {
         val w = maxWidth
         // the track, with the part already driven greyed out, and the arrow
         Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (thin) 18.dp else 26.dp)) {
             // (thicker, so the traffic colours can be told apart: the thin bar was hard to read, GitHub #336)
-            val th = (if (thin) 6.dp else 11.dp).toPx()
+            val th = (if (thin) (if (expressive) 8.dp else 6.dp) else if (expressive) 16.dp else 11.dp).toPx()
             val y0 = (size.height - th) / 2f
             val bw = size.width / bins
-            drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(0f, y0 - 1.5f), Size(size.width, th + 3f), CornerRadius(th))
+            if (!expressive) drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(0f, y0 - 1.5f), Size(size.width, th + 3f), CornerRadius(th))
             // the coloured bar has round ends (it used to be square inside the rounded dark track)
             val ends = androidx.compose.ui.graphics.Path().apply {
                 addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y0, size.width, y0 + th, CornerRadius(th / 2f)))
@@ -238,7 +238,7 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
                     val rb = if (base <= 0f) b else ((((b + 0.5f) / bins - base) / (1f - base)) * bins).toInt().coerceIn(0, bins - 1)
                     val v = if ((b + 0.5f) / bins < base) 0f else smooth[rb]
                     val col = if (v <= 1f) androidx.compose.ui.graphics.lerp(accent, Warn, v) else androidx.compose.ui.graphics.lerp(Warn, Bad, (v - 1f).coerceAtMost(1f))
-                    drawRect(if (done) Color(0xFF8A8F99) else col, Offset(b * bw, y0), Size(bw + 0.6f, th))
+                    drawRect(if (done) (if (expressive) c.line else Color(0xFF8A8F99)) else col, Offset(b * bw, y0), Size(bw + 0.6f, th))
                 }
             }
             // the arrow: the map's own locator, shrunk and turned to point along the bar

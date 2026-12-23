@@ -1249,7 +1249,7 @@ private fun CarStat(value: String, label: String, color: Color, modifier: Modifi
     val c = LocalVw.current
     Column(modifier) {
         // ([fit]: shrinks a little, down to 15sp, to fit a narrow share of the card, before it would ever be cut short)
-        if (fit) androidx.compose.foundation.text.BasicText(value, style = androidx.compose.ui.text.TextStyle(color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+        if (fit) androidx.compose.foundation.text.BasicText(value, style = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold),
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 15.sp, maxFontSize = 22.sp, stepSize = 1.sp))
         else Text(value, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)

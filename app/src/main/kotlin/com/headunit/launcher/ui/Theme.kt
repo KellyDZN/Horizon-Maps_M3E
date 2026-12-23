@@ -180,7 +180,7 @@ fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
     }
     val scheme = if (dark) darkColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
     else lightColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
-    CompositionLocalProvider(LocalVw provides v) { MaterialTheme(colorScheme = scheme, content = content) }
+    CompositionLocalProvider(LocalVw provides v) { MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content) }
 }
 
 val NavBlue = Color(0xFF4DA3FF)
