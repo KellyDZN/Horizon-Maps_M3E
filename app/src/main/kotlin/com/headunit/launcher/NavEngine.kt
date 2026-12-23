@@ -66,6 +66,22 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private val routeStats = RouteStats()
     private var statsStops = 0
     private var statsRoute: Route? = null
+    private val rides by lazy { RideStore(ctx.filesDir) }
+    private var rideSavedAt = 0L
+    private var rideWasRunning = false
+
+    /** The pause button of the trip display. */
+    fun toggleTripPause() {
+        tripValues = routeStats.setPaused(!routeStats.values.paused, android.os.SystemClock.elapsedRealtimeNanos())
+        saveRide()
+    }
+
+    /** Keeps the drive in the history (from time to time while driving, and when it stops or ends). */
+    private fun saveRide() {
+        val r = routeStats.ride(dest?.name ?: "") ?: return
+        rideSavedAt = System.currentTimeMillis()
+        scope.launch(Dispatchers.IO) { try { rides.save(r) } catch (e: Exception) { } }
+    }
     var northUp by mutableStateOf(false)
     /** The way the map is turned (0 = north at the top), for the compass button. */
     var compassDeg by mutableStateOf(0.0)
@@ -1800,8 +1816,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // through onPosition(), which would compete with the simulated vehicle.
         if (simMode != 0) return
         // (only while navigating: a route that's only being looked at doesn't count; standing still adds nothing)
+        // (another destination or none: the drive so far is kept first)
+        if (route == null) saveRide()
         tripValues = routeStats.add(if (route != null) dest?.pos else null, !previewing, cur, speed,
-            if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, l.elapsedRealtimeNanos)
+            if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, l.elapsedRealtimeNanos, System.currentTimeMillis())
+        if ((rideWasRunning && !tripValues.running) || (tripValues.running && System.currentTimeMillis() - rideSavedAt > 30_000L)) saveRide()
+        rideWasRunning = tripValues.running
         if (prev != null && speed > 0.8) {
             val d = Geo.dist(prev, cur)
             if (d in 3.0..200.0) { tripDist += d; tripMoving += 1.0 }
@@ -4172,7 +4192,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     fun endRoute() {
         voiceHold = false
-        routeStats.reset(); tripValues = TripValues()
+        saveRide(); routeStats.reset(); tripValues = TripValues()
         resetTripMode()
         // (what ended a trip under way, for the problem report: a route that ends by itself, as on carlb051's Home button, #226)
         if (route != null && !previewing) try { RouteEnds.note(ctx, if (isCar) "car" else "phone", dest?.let { d ->

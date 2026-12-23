@@ -2,6 +2,16 @@ package com.headunit.launcher.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,8 +61,34 @@ internal fun TripHud(engine: NavEngine, style: String, size: Float, modifier: Mo
     val k = if (engine.imperial) 2.23694 else 3.6
     val d = LocalDensity.current
     // sized like the speedometer, by its size setting alone: a bigger text size would spill out of the ring
+    // tapped: the figures fold away for the pause button and the time counted; tapped again, they come back
+    var controls by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalDensity provides Density(d.density * size, 1f)) {
-        Box(modifier) { if (style == "c") TripPills(v, k) else TripRing(v, k) }
+        Box(modifier.width(104.dp).height(tripHudHeight(style)).clickable(remember { MutableInteractionSource() }, null) { controls = !controls }) {
+            if (controls) Controls(v, style) { engine.toggleTripPause() } else if (style == "c") TripPills(v, k) else TripRing(v, k)
+            // green: counting; red: waiting, on a break or paused
+            val c = LocalVw.current
+            Box(Modifier.align(Alignment.TopEnd).padding(if (style == "c") 0.dp else 8.dp).size(13.dp).background(c.surface, CircleShape)
+                .padding(2.5.dp).background(if (v.running) Good else Bad, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun Controls(v: TripValues, style: String, onPause: () -> Unit) {
+    val c = LocalVw.current
+    val shape = if (style == "c") RoundedCornerShape(28.dp) else CircleShape
+    Column(Modifier.width(104.dp).height(tripHudHeight(style)).panel(10.dp, shape, c.surface),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        val s = v.seconds
+        Figure(if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60), 18.sp, c.text)
+        // play while paused, pause otherwise; a pill while it's held, so the state reads at a glance
+        Box(Modifier.padding(top = 8.dp).size(if (v.paused) 64.dp else 52.dp, 52.dp)
+            .clip(RoundedCornerShape(if (v.paused) 18.dp else 26.dp)).background(c.accent).clickable(onClick = onPause),
+            contentAlignment = Alignment.Center) {
+            Icon(if (v.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, L.t(if (v.paused) "Play" else "Pause"),
+                Modifier.size(30.dp), tint = c.surface.copy(alpha = 1f))
+        }
     }
 }
 
