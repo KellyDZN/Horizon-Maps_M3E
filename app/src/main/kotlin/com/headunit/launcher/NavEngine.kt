@@ -60,6 +60,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var reportCard by mutableStateOf<Report?>(null)
     var busy by mutableStateOf(false)
     var previewing by mutableStateOf(false)
+    /** The moving average on the route being driven, in m/s (null until there's enough to go on). Shown above the speedometer. */
+    var routeAvg by mutableStateOf<Double?>(null)
+        private set
+    private val routeAverage = RouteAverage()
     var northUp by mutableStateOf(false)
     /** The way the map is turned (0 = north at the top), for the compass button. */
     var compassDeg by mutableStateOf(0.0)
@@ -1793,6 +1797,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // Keep collecting genuine GPS while the demo owns the displayed position. Do not feed it
         // through onPosition(), which would compete with the simulated vehicle.
         if (simMode != 0) return
+        // (only while navigating: a route that's only being looked at doesn't count; standing still adds nothing)
+        routeAvg = routeAverage.add(if (route != null) dest?.pos else null, !previewing, cur, speed,
+            if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, l.elapsedRealtimeNanos)
         if (prev != null && speed > 0.8) {
             val d = Geo.dist(prev, cur)
             if (d in 3.0..200.0) { tripDist += d; tripMoving += 1.0 }
@@ -4163,6 +4170,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     fun endRoute() {
         voiceHold = false
+        routeAverage.reset(); routeAvg = null
         resetTripMode()
         // (what ended a trip under way, for the problem report: a route that ends by itself, as on carlb051's Home button, #226)
         if (route != null && !previewing) try { RouteEnds.note(ctx, if (isCar) "car" else "phone", dest?.let { d ->

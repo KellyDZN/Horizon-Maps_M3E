@@ -1636,6 +1636,47 @@ private fun ImmCompass(engine: NavEngine) {
 /** Speed limit sign beside a large readout of your current speed. */
 @Composable
 internal fun ImmSpeed(engine: NavEngine) {
+    // the route's average sits above the speedometer, inside the same block, so everything that keeps clear of the speedometer
+    // keeps clear of it too. Not on the car screen.
+    if (shownCar(engine) || !engine.prefs.b(PreferenceKeys.AVG_PILL, true)) { SpeedAndExtras(engine); return }
+    val atTop = LocalSpeedAtTop.current
+    val ring = engine.prefs.b(PreferenceKeys.SPEEDRING, true)
+    val ringSign = ring && shownLimit(engine) != null && engine.prefs.b(PreferenceKeys.MAPSPEED, true)
+    // (with the ring, the limit sign pokes past it, above or below: the wider gap, grown with the speedometer size, keeps the two apart)
+    val size = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
+    // over the speedometer itself: the ring's middle, or its side of the speed and sign standing next to each other
+    val over = if (ring) Alignment.CenterHorizontally else if (engine.mirrored) Alignment.End else Alignment.Start
+    Column(horizontalAlignment = over, verticalArrangement = Arrangement.spacedBy(if (ringSign) 26.dp * maxOf(size, 1f) else 8.dp)) {
+        if (!atTop) RouteAveragePill(engine)
+        SpeedAndExtras(engine)
+        if (atTop) RouteAveragePill(engine)
+    }
+}
+
+/** "Ø 47": the moving average of this route. Room for three figures, so it doesn't change width as they do. */
+@Composable
+private fun RouteAveragePill(engine: NavEngine) {
+    // (read here, so only the pill redraws as the average changes)
+    val avg = engine.routeAvg ?: return
+    if (engine.route == null || engine.previewing) return
+    val c = LocalVw.current
+    val base = LocalDensity.current
+    val size = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
+    CompositionLocalProvider(LocalDensity provides Density(base.density * size, base.fontScale)) {
+        Row(Modifier.panel(6.dp, RoundedCornerShape(50), c.surface).padding(start = 3.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.size(24.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                Text("Ø", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+            Text("${Math.round(avg * if (engine.imperial) 2.23694 else 3.6)}", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), modifier = Modifier.widthIn(min = 36.dp))
+        }
+    }
+}
+
+@Composable
+private fun SpeedAndExtras(engine: NavEngine) {
     // a clock with the speedometer (Settings › While driving › Clock on the map): on the side away from the screen edge it sits against, so
     // it never pushes the speedometer off the screen. Not on the car screen, which has its own clock (bijindas)
     if (!shownCar(engine) && engine.prefs.b(PreferenceKeys.CLOCK_MAP, false)) {

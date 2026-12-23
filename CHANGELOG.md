@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Average speed on the route: a small pill above the speedometer shows your moving average (stops don't count). Switch it off under Speed display
 - Rounded font and a new trip sheet: Google Sans Flex Rounded throughout the app and as a map font, and on an upright screen the time, arrival, distance and buttons in a Material 3 Expressive style
 - Keep my zoom while driving: a new switch in Settings > Map style (off by default). On, the zoom you choose with pinch, + or − stays while you drive, and Re-centre only puts the car back in the middle instead of resetting the zoom (thanks to mrumruf, #623)
 - Albanian: Shqip is now a language you can choose in Settings, with the core wording (turn instructions, the main screens, alerts, distances); anything not translated yet shows in English, and it's chosen by itself on an Albanian phone (thanks to rasp8957, #614)

@@ -1086,6 +1086,7 @@ object I18nEsMx {
         "Your speed next to the limit" to "Tu velocidad junto al límite",
         "Speedometer ring" to "Anillo del velocímetro",
         "Big speed limit sign" to "Cartel de límite grande",
+        "Average speed" to "Velocidad promedio",
         "Swaps them round: the limit sign big, your speed small beside it" to "Los intercambia: el cartel de límite grande y tu velocidad chica al lado",
         "Fills towards the limit, turning amber then red" to "Se llena hacia el límite, ámbar y luego rojo",
         "Speed limit and speedometer size" to "Tamaño del límite y del velocímetro",

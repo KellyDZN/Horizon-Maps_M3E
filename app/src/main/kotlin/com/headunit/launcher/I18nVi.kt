@@ -1085,6 +1085,7 @@ object I18nVi {
         "Your speed next to the limit" to "Tốc độ của bạn cạnh giới hạn",
         "Speedometer ring" to "Vòng đồng hồ tốc độ",
         "Big speed limit sign" to "Biển giới hạn tốc độ lớn",
+        "Average speed" to "Tốc độ trung bình",
         "Swaps them round: the limit sign big, your speed small beside it" to "Đổi chỗ: biển giới hạn lớn, tốc độ của bạn nhỏ bên cạnh",
         "Fills towards the limit, turning amber then red" to "Đầy dần về phía giới hạn, chuyển sang cam rồi đỏ",
         "Speed limit and speedometer size" to "Kích thước giới hạn tốc độ và đồng hồ tốc độ",

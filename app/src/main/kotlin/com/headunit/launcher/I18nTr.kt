@@ -1085,6 +1085,7 @@ object I18nTr {
         "Your speed next to the limit" to "Sınırın yanında hızınız",
         "Speedometer ring" to "Hız göstergesi halkası",
         "Big speed limit sign" to "Büyük hız sınırı işareti",
+        "Average speed" to "Ortalama hız",
         "Swaps them round: the limit sign big, your speed small beside it" to "Yerlerini değiştirir: hız sınırı işareti büyük, hızınız yanında küçük",
         "Fills towards the limit, turning amber then red" to "Sınıra doğru dolar, önce turuncu sonra kırmızı olur",
         "Speed limit and speedometer size" to "Hız sınırı ve hız göstergesi boyutu",

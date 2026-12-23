@@ -1085,6 +1085,7 @@ object I18nUr {
         "Your speed next to the limit" to "حد کے ساتھ آپ کی رفتار",
         "Speedometer ring" to "سپیڈومیٹر رنگ",
         "Big speed limit sign" to "رفتار کی حد کا بڑا نشان",
+        "Average speed" to "اوسط رفتار",
         "Swaps them round: the limit sign big, your speed small beside it" to "دونوں کی جگہ بدل دیتا ہے: حد کا نشان بڑا، آپ کی رفتار اس کے ساتھ چھوٹی",
         "Fills towards the limit, turning amber then red" to "حد کی طرف بھرتی ہے، پہلے نارنجی پھر سرخ ہوتی ہے",
         "Speed limit and speedometer size" to "رفتار کی حد اور سپیڈومیٹر کا سائز",

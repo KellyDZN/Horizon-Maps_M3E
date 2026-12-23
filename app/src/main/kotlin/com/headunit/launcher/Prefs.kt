@@ -85,6 +85,7 @@ internal object PreferenceKeys {
     const val MAP_COLOURS = "mapcolours"
     /** The map's lettering: "" = Mapbox's own (DIN Pro), or one of Mapbox's fonts (karthikeyansr: easier to read). */
     const val MAP_FONT = "mapfont"
+    const val AVG_PILL = "avgpill"
     /** The Google Play testers invitation (GitHub edition): "never", or when to show it next (milliseconds); "" = not shown yet. */
     const val PLAY_INVITE = "playinvite"
     /** Your own places in the row next to Home and Work (the starred ones). */

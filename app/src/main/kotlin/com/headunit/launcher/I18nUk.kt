@@ -1085,6 +1085,7 @@ object I18nUk {
         "Your speed next to the limit" to "Ваша швидкість поруч з обмеженням",
         "Speedometer ring" to "Кільце спідометра",
         "Big speed limit sign" to "Великий знак обмеження швидкості",
+        "Average speed" to "Середня швидкість",
         "Swaps them round: the limit sign big, your speed small beside it" to "Міняє їх місцями: знак обмеження великий, ваша швидкість маленька поруч",
         "Fills towards the limit, turning amber then red" to "Заповнюється до обмеження, стаючи жовтим, потім червоним",
         "Speed limit and speedometer size" to "Розмір знака обмеження й спідометра",

@@ -1085,6 +1085,7 @@ object I18nRo {
         "Your speed next to the limit" to "Viteza dvs. lângă limită",
         "Speedometer ring" to "Inelul vitezometrului",
         "Big speed limit sign" to "Indicator de limită mare",
+        "Average speed" to "Viteză medie",
         "Swaps them round: the limit sign big, your speed small beside it" to "Le inversează: indicatorul de limită mare, viteza dvs. mică alături",
         "Fills towards the limit, turning amber then red" to "Se umple spre limită, devenind portocaliu, apoi roșu",
         "Speed limit and speedometer size" to "Dimensiunea limitei de viteză și a vitezometrului",

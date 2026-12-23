@@ -1085,6 +1085,7 @@ object I18nE {
         "Your speed next to the limit" to listOf("Vaša hitrost poleg omejitve"),
         "Speedometer ring" to listOf("Obroč merilnika hitrosti"),
         "Big speed limit sign" to listOf("Velik znak omejitve hitrosti"),
+        "Average speed" to listOf("Povprečna hitrost"),
         "Swaps them round: the limit sign big, your speed small beside it" to listOf("Zamenja ju: znak omejitve velik, vaša hitrost majhna ob njem"),
         "Fills towards the limit, turning amber then red" to listOf("Polni se proti omejitvi in postane oranžen, nato rdeč"),
         "Speed limit and speedometer size" to listOf("Velikost omejitve hitrosti in merilnika hitrosti"),
