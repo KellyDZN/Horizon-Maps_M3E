@@ -1085,7 +1085,7 @@ object I18nKn {
         "Your speed next to the limit" to "ಮಿತಿಯ ಪಕ್ಕ ನಿಮ್ಮ ವೇಗ",
         "Speedometer ring" to "ಸ್ಪೀಡೋಮೀಟರ್ ಉಂಗುರ",
         "Big speed limit sign" to "ದೊಡ್ಡ ವೇಗ ಮಿತಿ ಫಲಕ",
-        "Average speed" to "ಸರಾಸರಿ ವೇಗ",
+        "Trip values" to "ಪ್ರಯಾಣದ ಮೌಲ್ಯಗಳು",
         "Swaps them round: the limit sign big, your speed small beside it" to "ಅವುಗಳನ್ನು ಅದಲು ಬದಲು ಮಾಡುತ್ತದೆ: ಮಿತಿ ಫಲಕ ದೊಡ್ಡದು, ನಿಮ್ಮ ವೇಗ ಪಕ್ಕದಲ್ಲಿ ಚಿಕ್ಕದು",
         "Fills towards the limit, turning amber then red" to "ಮಿತಿಯ ಕಡೆಗೆ ತುಂಬುತ್ತದೆ, ಕಿತ್ತಳೆ ನಂತರ ಕೆಂಪಾಗುತ್ತದೆ",
         "Speed limit and speedometer size" to "ವೇಗ ಮಿತಿ ಮತ್ತು ಸ್ಪೀಡೋಮೀಟರ್ ಗಾತ್ರ",

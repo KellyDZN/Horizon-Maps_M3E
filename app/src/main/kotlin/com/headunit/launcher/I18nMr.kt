@@ -1085,7 +1085,7 @@ object I18nMr {
         "Your speed next to the limit" to "मर्यादेशेजारी तुमचा वेग",
         "Speedometer ring" to "स्पीडोमीटर कडे",
         "Big speed limit sign" to "मोठा वेगमर्यादा फलक",
-        "Average speed" to "सरासरी वेग",
+        "Trip values" to "प्रवासाची माहिती",
         "Swaps them round: the limit sign big, your speed small beside it" to "दोघांची जागा बदलते: मर्यादा फलक मोठा, तुमचा वेग शेजारी लहान",
         "Fills towards the limit, turning amber then red" to "मर्यादेकडे भरते, नारिंगी मग लाल होते",
         "Speed limit and speedometer size" to "वेगमर्यादा आणि स्पीडोमीटरचा आकार",

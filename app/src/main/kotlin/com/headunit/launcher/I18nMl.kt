@@ -1094,7 +1094,7 @@ object I18nMl {
         "Your speed next to the limit" to "പരിധിക്ക് അടുത്ത് നിങ്ങളുടെ വേഗം",
         "Speedometer ring" to "സ്പീഡോമീറ്റർ വളയം",
         "Big speed limit sign" to "വലിയ വേഗപരിധി ബോർഡ്",
-        "Average speed" to "ശരാശരി വേഗത",
+        "Trip values" to "യാത്രാ വിവരങ്ങൾ",
         "Swaps them round: the limit sign big, your speed small beside it" to "അവയെ പരസ്പരം മാറ്റുന്നു: പരിധി ബോർഡ് വലുത്, നിങ്ങളുടെ വേഗം അതിനടുത്ത് ചെറുത്",
         "Fills towards the limit, turning amber then red" to "പരിധിയിലേക്ക് നിറയുന്നു, ഓറഞ്ചും പിന്നെ ചുവപ്പുമാകുന്നു",
         "Speed limit and speedometer size" to "വേഗപരിധിയുടെയും സ്പീഡോമീറ്ററിന്റെയും വലുപ്പം",

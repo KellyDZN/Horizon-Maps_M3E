@@ -1085,7 +1085,7 @@ object I18nFi {
         "Your speed next to the limit" to "Nopeutesi rajoituksen vieressä",
         "Speedometer ring" to "Nopeusmittarin rengas",
         "Big speed limit sign" to "Iso nopeusrajoitusmerkki",
-        "Average speed" to "Keskinopeus",
+        "Trip values" to "Matkan arvot",
         "Swaps them round: the limit sign big, your speed small beside it" to "Vaihtaa ne päittäin: rajoitusmerkki isona, oma nopeutesi pienenä sen vieressä",
         "Fills towards the limit, turning amber then red" to "Täyttyy kohti rajoitusta, muuttuu oranssiksi ja sitten punaiseksi",
         "Speed limit and speedometer size" to "Nopeusrajoituksen ja nopeusmittarin koko",

@@ -1085,7 +1085,7 @@ object I18nEl {
         "Your speed next to the limit" to "Η ταχύτητά σας δίπλα στο όριο",
         "Speedometer ring" to "Δακτύλιος ταχύμετρου",
         "Big speed limit sign" to "Μεγάλη πινακίδα ορίου ταχύτητας",
-        "Average speed" to "Μέση ταχύτητα",
+        "Trip values" to "Στοιχεία διαδρομής",
         "Swaps them round: the limit sign big, your speed small beside it" to "Τα αντιστρέφει: η πινακίδα ορίου μεγάλη, η ταχύτητά σας μικρή δίπλα της",
         "Fills towards the limit, turning amber then red" to "Γεμίζει προς το όριο, γίνεται πορτοκαλί και μετά κόκκινος",
         "Speed limit and speedometer size" to "Μέγεθος ορίου ταχύτητας και ταχύμετρου",

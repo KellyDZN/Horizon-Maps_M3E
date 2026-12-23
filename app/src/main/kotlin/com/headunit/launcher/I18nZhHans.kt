@@ -1085,7 +1085,7 @@ object I18nZhHans {
         "Your speed next to the limit" to "您的速度显示在限速旁",
         "Speedometer ring" to "速度表圆环",
         "Big speed limit sign" to "大号限速标志",
-        "Average speed" to "平均速度",
+        "Trip values" to "行程数据",
         "Swaps them round: the limit sign big, your speed small beside it" to "互换位置：限速标志放大，您的车速缩小在旁边",
         "Fills towards the limit, turning amber then red" to "朝限速方向填充，变为橙色然后红色",
         "Speed limit and speedometer size" to "限速和速度表大小",

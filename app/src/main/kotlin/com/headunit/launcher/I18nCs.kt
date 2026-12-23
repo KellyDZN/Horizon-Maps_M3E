@@ -1085,7 +1085,7 @@ object I18nCs {
         "Your speed next to the limit" to "Vaše rychlost vedle limitu",
         "Speedometer ring" to "Kruh tachometru",
         "Big speed limit sign" to "Velká značka omezení rychlosti",
-        "Average speed" to "Průměrná rychlost",
+        "Trip values" to "Údaje o jízdě",
         "Swaps them round: the limit sign big, your speed small beside it" to "Prohodí je: značka omezení velká, vaše rychlost malá vedle ní",
         "Fills towards the limit, turning amber then red" to "Plní se k limitu, zbarví se oranžově a pak červeně",
         "Speed limit and speedometer size" to "Velikost limitu a tachometru",

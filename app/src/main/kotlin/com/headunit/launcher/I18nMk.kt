@@ -1088,7 +1088,7 @@ object I18nMk {
         "Your speed next to the limit" to "Вашата брзина до ограничувањето",
         "Speedometer ring" to "Прстен на брзиномерот",
         "Big speed limit sign" to "Голем знак за ограничување",
-        "Average speed" to "Просечна брзина",
+        "Trip values" to "Податоци за патувањето",
         "Swaps them round: the limit sign big, your speed small beside it" to "Ги заменува: знакот за ограничување голем, вашата брзина мала до него",
         "Fills towards the limit, turning amber then red" to "Се полни кон ограничувањето, станувајќи портокалов па црвен",
         "Speed limit and speedometer size" to "Големина на ограничувањето и брзиномерот",

@@ -1085,7 +1085,7 @@ object I18nNb {
         "Your speed next to the limit" to "Farten din ved siden av grensen",
         "Speedometer ring" to "Speedometerring",
         "Big speed limit sign" to "Stort fartsgrenseskilt",
-        "Average speed" to "Gjennomsnittsfart",
+        "Trip values" to "Turverdier",
         "Swaps them round: the limit sign big, your speed small beside it" to "Bytter dem om: fartsgrenseskiltet stort, farten din liten ved siden av",
         "Fills towards the limit, turning amber then red" to "Fylles mot grensen, blir oransje og så rød",
         "Speed limit and speedometer size" to "Størrelse på fartsgrense og speedometer",

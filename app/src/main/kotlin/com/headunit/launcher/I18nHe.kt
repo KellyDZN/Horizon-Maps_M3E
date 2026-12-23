@@ -1085,7 +1085,7 @@ object I18nHe {
         "Your speed next to the limit" to "המהירות שלך ליד המגבלה",
         "Speedometer ring" to "טבעת מד המהירות",
         "Big speed limit sign" to "שלט מהירות מותרת גדול",
-        "Average speed" to "מהירות ממוצעת",
+        "Trip values" to "נתוני הנסיעה",
         "Swaps them round: the limit sign big, your speed small beside it" to "מחליף ביניהם: שלט המהירות המותרת גדול, המהירות שלך קטנה לידו",
         "Fills towards the limit, turning amber then red" to "מתמלאת לכיוון המגבלה, הופכת לכתומה ואז לאדומה",
         "Speed limit and speedometer size" to "גודל מגבלת המהירות ומד המהירות",

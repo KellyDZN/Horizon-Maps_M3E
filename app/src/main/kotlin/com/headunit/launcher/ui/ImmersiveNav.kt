@@ -367,6 +367,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         var mediaHPx by remember { mutableStateOf(0) }
         // where the speedometer starts (in pixels), so zoom only moves beside the panel when it would really touch it
         var speedTopPx by remember { mutableStateOf(-1) }
+        // where the map buttons are, so the trip display never runs into them
+        var railRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         // the map buttons' width down the speed's side (for the speed display set to Middle or Top, which sits just inside them)
         var buttonsWPx by remember { mutableStateOf(0) }
         // Settings > Screen & sizes > Speed position: bottom (as it always was), middle or top of the side away from the cards.
@@ -376,6 +378,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val tripH = with(dens) { tripPx.toDp() }
         val screenH = maxHeight
         val screenW = maxWidth
+        // the trip display (average, top speed, minutes): upright route screen only. The buttons move up to make room for it
+        val hudStyle = engine.prefs.s(PreferenceKeys.TRIP_HUD, "a")
+        val hudSize = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
+        val hudReservePx = if (narrow && routing && hudStyle != "off") with(dens) { (tripHudHeight(hudStyle) * hudSize + 8.dp).toPx() } else 0f
         // Other routes on a phone held upright (smikkelvriend): the routes come up as a panel along the bottom, the turn card goes
         // to one line, and the speed, Re-centre and trip card step aside, so the map between shows the routes clearly
         val altSheet = narrow && !previewing && engine.altListOpen && engine.route != null
@@ -828,7 +834,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 } else if (!railBelow) 16.dp else with(LocalDensity.current) {
                     val gapTop = turnBottomPx - boxTopPx + 10.dp.toPx()
                     val tripTop = boxH - tripPx - 16.dp.toPx()
-                    val gapBottom = (if (speedTopPx > 0) minOf(tripTop, speedTopPx.toFloat()) else tripTop) - 10.dp.toPx()
+                    val gapBottom = minOf(if (speedTopPx > 0) minOf(tripTop, speedTopPx.toFloat()) else tripTop, boxH - tripPx - hudReservePx) - 10.dp.toPx()
                     if (railReach) {
                         // (its bottom just above the speed, where a thumb reaches; the panel is drawn at 90% of its size, from its top)
                         (gapBottom - railHPx * 0.9f).coerceAtLeast(gapTop).coerceAtLeast(16.dp.toPx()).toDp()
@@ -837,13 +843,13 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         (mid - railHPx / 2f).coerceAtMost(gapBottom - railHPx).coerceAtLeast(gapTop).coerceAtLeast(16.dp.toPx()).toDp()
                     }
                 }
-                if (settingsAbove) Column(Modifier.align(side(Alignment.TopEnd)).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = railTop).onGloballyPositioned { report(2, it.boundsInParent()); buttonsWPx = it.size.width; railHPx = it.size.height }.graphicsLayer {
+                if (settingsAbove) Column(Modifier.align(side(Alignment.TopEnd)).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = railTop).onGloballyPositioned { report(2, it.boundsInParent()); railRect = it.boundsInParent(); buttonsWPx = it.size.width; railHPx = it.size.height }.graphicsLayer {
                      if (routeSheet || sheetMode) { scaleX = 0.90f; scaleY = 0.90f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) }
                  }, verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = if (mir) Alignment.Start else Alignment.End) {
                     settings(); panelAndZoom()
                 }
                 // (the same with no Settings button above the panel: the panel itself goes under the turn card, Duddon Close)
-                else Row(Modifier.align(side(if (landReach) Alignment.BottomEnd else Alignment.TopEnd)).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = if (landReach) 0.dp else railTop).onGloballyPositioned { report(2, it.boundsInParent()); buttonsWPx = it.size.width; railHPx = it.size.height }.graphicsLayer {
+                else Row(Modifier.align(side(if (landReach) Alignment.BottomEnd else Alignment.TopEnd)).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = if (landReach) 0.dp else railTop).onGloballyPositioned { report(2, it.boundsInParent()); railRect = it.boundsInParent(); buttonsWPx = it.size.width; railHPx = it.size.height }.graphicsLayer {
                      if (routeSheet || sheetMode) { scaleX = 0.90f; scaleY = 0.90f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) }
                  }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     if (mir) { panelAndZoom(); settings() } else { settings(); panelAndZoom() }
@@ -924,9 +930,31 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val speedSize = 1f
             CompositionLocalProvider(LocalDensity provides Density(baseSpeedDensity.density * speedSize, baseSpeedDensity.fontScale)) { ImmSpeed(engine) }
         }
+        // ---- the trip display, in the bottom corner across from the speedometer
+        var hudW = 0
+        if (routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walkUp && !sheetOpenUp && tripPx > 0 &&
+            engine.arrival == null && engine.here == null && engine.chain == null && !engine.itineraryOpen && !engine.altListOpen && engine.nearbyKind == null) {
+            val onLeft = speedAtEff != "left"
+            val high = tripHudHeight(hudStyle)
+            var size = hudSize
+            with(dens) {
+                // (no wider than what's left beside the speedometer, and no taller than what's left under the buttons)
+                if (speedWPx > 0) size = minOf(size, (boxW - speedWPx - 48.dp.toPx()) / 104.dp.toPx())
+                val x0 = if (onLeft) 16.dp.toPx() else boxW - 16.dp.toPx() - 104.dp.toPx() * size
+                val x1 = x0 + 104.dp.toPx() * size
+                if (buttonsWPx > 0 && railRect.left < x1 && railRect.right > x0)
+                    size = minOf(size, (boxH - tripPx - 16.dp.toPx() - (railRect.top + railRect.height * 0.9f)) / high.toPx())
+            }
+            // (smaller than this it can't be read: better left out than drawn over the buttons)
+            if (size >= 0.6f) {
+                hudW = (104 * size).toInt()
+                TripHud(engine, hudStyle, size, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
+                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp))
+            }
+        }
         // (for the road name pill along the bottom: how much room the speedometer takes in its corner, #421)
         val speedCorner = if (!previewing && !altFocus && !hudOff && !walkUp && (routeSheet || speedOnCardSide || (speedPos != "top" && speedPos != "middle")))
-            with(dens) { speedWPx.toDp() }.value.toInt() else 0
+            maxOf(with(dens) { speedWPx.toDp() }.value.toInt(), hudW) else hudW
         androidx.compose.runtime.SideEffect { if (engine.speedCornerDp != speedCorner) engine.speedCornerDp = speedCorner }
 
         // ---- the report menu: slides up from the bottom on an upright phone, in the middle of the screen otherwise, over a dimmed map
@@ -1636,47 +1664,6 @@ private fun ImmCompass(engine: NavEngine) {
 /** Speed limit sign beside a large readout of your current speed. */
 @Composable
 internal fun ImmSpeed(engine: NavEngine) {
-    // the route's average sits above the speedometer, inside the same block, so everything that keeps clear of the speedometer
-    // keeps clear of it too. Not on the car screen.
-    if (shownCar(engine) || !engine.prefs.b(PreferenceKeys.AVG_PILL, true)) { SpeedAndExtras(engine); return }
-    val atTop = LocalSpeedAtTop.current
-    val ring = engine.prefs.b(PreferenceKeys.SPEEDRING, true)
-    val ringSign = ring && shownLimit(engine) != null && engine.prefs.b(PreferenceKeys.MAPSPEED, true)
-    // (with the ring, the limit sign pokes past it, above or below: the wider gap, grown with the speedometer size, keeps the two apart)
-    val size = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
-    // over the speedometer itself: the ring's middle, or its side of the speed and sign standing next to each other
-    val over = if (ring) Alignment.CenterHorizontally else if (engine.mirrored) Alignment.End else Alignment.Start
-    Column(horizontalAlignment = over, verticalArrangement = Arrangement.spacedBy(if (ringSign) 26.dp * maxOf(size, 1f) else 8.dp)) {
-        if (!atTop) RouteAveragePill(engine)
-        SpeedAndExtras(engine)
-        if (atTop) RouteAveragePill(engine)
-    }
-}
-
-/** "Ø 47": the moving average of this route. Room for three figures, so it doesn't change width as they do. */
-@Composable
-private fun RouteAveragePill(engine: NavEngine) {
-    // (read here, so only the pill redraws as the average changes)
-    val avg = engine.routeAvg ?: return
-    if (engine.route == null || engine.previewing) return
-    val c = LocalVw.current
-    val base = LocalDensity.current
-    val size = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
-    CompositionLocalProvider(LocalDensity provides Density(base.density * size, base.fontScale)) {
-        Row(Modifier.panel(6.dp, RoundedCornerShape(50), c.surface).padding(start = 3.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Box(Modifier.size(24.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                Text("Ø", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            }
-            Text("${Math.round(avg * if (engine.imperial) 2.23694 else 3.6)}", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
-                maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), modifier = Modifier.widthIn(min = 36.dp))
-        }
-    }
-}
-
-@Composable
-private fun SpeedAndExtras(engine: NavEngine) {
     // a clock with the speedometer (Settings › While driving › Clock on the map): on the side away from the screen edge it sits against, so
     // it never pushes the speedometer off the screen. Not on the car screen, which has its own clock (bijindas)
     if (!shownCar(engine) && engine.prefs.b(PreferenceKeys.CLOCK_MAP, false)) {

@@ -1085,7 +1085,7 @@ object I18nD {
         "Your speed next to the limit" to listOf("Скоростта ви до ограничението"),
         "Speedometer ring" to listOf("Пръстен на скоростомера"),
         "Big speed limit sign" to listOf("Голям знак за ограничение"),
-        "Average speed" to listOf("Средна скорост"),
+        "Trip values" to listOf("Данни за пътуването"),
         "Swaps them round: the limit sign big, your speed small beside it" to listOf("Разменя ги: знакът за ограничение голям, скоростта ви малка до него"),
         "Fills towards the limit, turning amber then red" to listOf("Запълва се към ограничението, става жълт, после червен"),
         "Speed limit and speedometer size" to listOf("Размер на ограничението и скоростомера"),

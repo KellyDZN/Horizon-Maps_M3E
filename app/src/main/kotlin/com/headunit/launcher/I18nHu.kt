@@ -1085,7 +1085,7 @@ object I18nHu {
         "Your speed next to the limit" to "Az Ön sebessége a korlátozás mellett",
         "Speedometer ring" to "Sebességmérő gyűrű",
         "Big speed limit sign" to "Nagy sebességkorlátozó tábla",
-        "Average speed" to "Átlagsebesség",
+        "Trip values" to "Útadatok",
         "Swaps them round: the limit sign big, your speed small beside it" to "Felcseréli őket: a korlátozó tábla nagy, a sebessége kicsi mellette",
         "Fills towards the limit, turning amber then red" to "A korlátozás felé telik, narancssárga, majd piros lesz",
         "Speed limit and speedometer size" to "Sebességkorlátozás és sebességmérő mérete",

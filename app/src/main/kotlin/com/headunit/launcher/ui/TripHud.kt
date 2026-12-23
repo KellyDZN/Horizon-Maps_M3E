@@ -1,0 +1,144 @@
+package com.headunit.launcher.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.headunit.launcher.L
+import com.headunit.launcher.NavEngine
+import com.headunit.launcher.TripValues
+
+/** How tall the trip display is at 100%, per design. */
+internal fun tripHudHeight(style: String): Dp = if (style == "c") 115.dp else 104.dp
+
+/**
+ * The trip display across from the speedometer: the route's moving average, top speed and minutes gained or lost.
+ * Design A is a twin of the speedometer ring (full at the planned average); design C is three stacked pills.
+ */
+@Composable
+internal fun TripHud(engine: NavEngine, style: String, size: Float, modifier: Modifier) {
+    // (read here, so only this redraws as the figures change)
+    val v = engine.tripValues
+    val k = if (engine.imperial) 2.23694 else 3.6
+    val d = LocalDensity.current
+    // sized like the speedometer, by its size setting alone: a bigger text size would spill out of the ring
+    CompositionLocalProvider(LocalDensity provides Density(d.density * size, 1f)) {
+        Box(modifier) { if (style == "c") TripPills(v, k) else TripRing(v, k) }
+    }
+}
+
+private fun num(v: Double?, k: Double) = if (v == null) "–" else "${Math.round(v * k)}"
+
+@Composable
+private fun Figure(text: String, size: TextUnit, color: Color, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.ExtraBold) {
+    Text(text, color = color, maxLines = 1, softWrap = false, modifier = modifier,
+        style = TextStyle(fontFamily = AppFont, fontSize = size, fontWeight = weight, fontFeatureSettings = "tnum"))
+}
+
+@Composable
+private fun TripRing(v: TripValues, k: Double) {
+    val c = LocalVw.current
+    val avg = v.avg; val plan = v.plan
+    val frac = if (avg != null && plan != null && plan > 0) (avg / plan).toFloat().coerceIn(0f, 1f) else 0f
+    val arc = if (frac >= 1f) Good else c.accent
+    Box(Modifier.size(104.dp)) {
+        Box(Modifier.size(104.dp).panel(10.dp, CircleShape, c.surface)) {
+            Canvas(Modifier.size(104.dp)) {
+                val sw = 7.dp.toPx(); val inset = sw / 2 + 4.dp.toPx()
+                val tl = Offset(inset, inset); val sz = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+                val cap = Stroke(width = sw, cap = StrokeCap.Round)
+                drawArc(c.tile, 135f, 270f, false, tl, sz, style = cap)
+                if (frac > 0.005f) drawArc(arc, 135f, 270f * frac, false, tl, sz, style = cap)
+            }
+        }
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+            Figure("Ø", 13.sp, c.accent)
+            Figure(num(avg, k), 28.sp, c.text)
+            Figure("max " + num(v.max, k), 12.sp, c.sub, weight = FontWeight.Bold)
+        }
+        Delta(v.gained, Modifier.align(Alignment.BottomCenter).width(80.dp).height(25.dp), CircleShape, 13.sp)
+    }
+}
+
+@Composable
+private fun TripPills(v: TripValues, k: Double) {
+    val c = LocalVw.current
+    val first = RoundedCornerShape(19.dp, 19.dp, 6.dp, 6.dp)
+    val middle = RoundedCornerShape(6.dp)
+    val lastShape = RoundedCornerShape(6.dp, 6.dp, 19.dp, 19.dp)
+    Column(Modifier.width(104.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ValuePill("Ø", 16.sp, c.accent, num(v.avg, k), first)
+        ValuePill("MAX", 11.sp, Color(0xFFFFB74D), num(v.max, k), middle)
+        Delta(v.gained, Modifier.width(104.dp).height(37.dp), lastShape, 15.sp)
+    }
+}
+
+@Composable
+private fun ValuePill(label: String, labelSize: TextUnit, labelColor: Color, value: String, shape: RoundedCornerShape) {
+    val c = LocalVw.current
+    Row(Modifier.width(104.dp).height(37.dp).panel(6.dp, shape, c.surface).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) { Figure(label, labelSize, labelColor) }
+        Box(Modifier.width(54.dp), contentAlignment = Alignment.Center) { Figure(value, 22.sp, c.text) }
+    }
+}
+
+/** Minutes gained (green, arrows to the right) or lost (red, arrows to the left) against the arrival planned at the start. */
+@Composable
+private fun Delta(minutes: Int, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, textSize: TextUnit) {
+    val c = LocalVw.current
+    val fg = if (minutes > 0) Good else if (minutes < 0) Bad else c.sub
+    val bg = if (minutes == 0) c.tile else fg.copy(alpha = 0.22f).compositeOver(c.surface)
+    val m = Math.abs(minutes)
+    val text = if (m < 60) L.t("{0} min", m) else "%d:%02d h".format(m / 60, m % 60)
+    Row(modifier.clip(shape).background(bg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (minutes < 0) Arrows(fg, false)
+        Figure(text, textSize, fg, Modifier.padding(horizontal = 4.dp))
+        if (minutes > 0) Arrows(fg, true)
+    }
+}
+
+@Composable
+private fun Arrows(color: Color, right: Boolean) {
+    Canvas(Modifier.size(16.dp, 10.dp)) {
+        val w = 3.5.dp.toPx(); val h = this.size.height
+        for (i in 0..2) {
+            val x = i * 5.dp.toPx() + 1.dp.toPx()
+            val tip = if (right) x + w else x
+            val tail = if (right) x else x + w
+            // fading towards the back, so they read as moving
+            val a = 0.4f + 0.3f * (if (right) i else 2 - i)
+            drawLine(color.copy(alpha = a), Offset(tail, 0f), Offset(tip, h / 2), 2.dp.toPx(), StrokeCap.Round)
+            drawLine(color.copy(alpha = a), Offset(tip, h / 2), Offset(tail, h), 2.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}

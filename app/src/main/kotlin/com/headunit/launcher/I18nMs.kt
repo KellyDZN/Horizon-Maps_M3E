@@ -1085,7 +1085,7 @@ object I18nMs {
         "Your speed next to the limit" to "Laju anda di sebelah had",
         "Speedometer ring" to "Gelang meter laju",
         "Big speed limit sign" to "Papan had laju besar",
-        "Average speed" to "Kelajuan purata",
+        "Trip values" to "Nilai perjalanan",
         "Swaps them round: the limit sign big, your speed small beside it" to "Menukar kedudukan: papan had laju besar, kelajuan anda kecil di sebelahnya",
         "Fills towards the limit, turning amber then red" to "Terisi ke arah had, bertukar jingga kemudian merah",
         "Speed limit and speedometer size" to "Saiz had laju dan meter laju",

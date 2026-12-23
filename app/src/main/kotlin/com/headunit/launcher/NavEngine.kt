@@ -60,10 +60,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var reportCard by mutableStateOf<Report?>(null)
     var busy by mutableStateOf(false)
     var previewing by mutableStateOf(false)
-    /** The moving average on the route being driven, in m/s (null until there's enough to go on). Shown above the speedometer. */
-    var routeAvg by mutableStateOf<Double?>(null)
+    /** The figures of the route being driven, for the trip display beside the map buttons. */
+    var tripValues by mutableStateOf(TripValues())
         private set
-    private val routeAverage = RouteAverage()
+    private val routeStats = RouteStats()
+    private var statsStops = 0
+    private var statsRoute: Route? = null
     var northUp by mutableStateOf(false)
     /** The way the map is turned (0 = north at the top), for the compass button. */
     var compassDeg by mutableStateOf(0.0)
@@ -1798,7 +1800,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // through onPosition(), which would compete with the simulated vehicle.
         if (simMode != 0) return
         // (only while navigating: a route that's only being looked at doesn't count; standing still adds nothing)
-        routeAvg = routeAverage.add(if (route != null) dest?.pos else null, !previewing, cur, speed,
+        tripValues = routeStats.add(if (route != null) dest?.pos else null, !previewing, cur, speed,
             if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, l.elapsedRealtimeNanos)
         if (prev != null && speed > 0.8) {
             val d = Geo.dist(prev, cur)
@@ -4170,7 +4172,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     fun endRoute() {
         voiceHold = false
-        routeAverage.reset(); routeAvg = null
+        routeStats.reset(); tripValues = TripValues()
         resetTripMode()
         // (what ended a trip under way, for the problem report: a route that ends by itself, as on carlb051's Home button, #226)
         if (route != null && !previewing) try { RouteEnds.note(ctx, if (isCar) "car" else "phone", dest?.let { d ->
@@ -7653,6 +7655,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         for (i in fresh.sev.indices) m[key(fresh.pts[i])] = fresh.sev[i]
         var hit = 0
         val own = ownOf(cur)
+        // the fresh times of the same stretches of road, by their two ends
+        val times = HashMap<Pair<Long, Long>, Double>()
+        if (fresh.segmentTimes.size == fresh.pts.size - 1) for (i in fresh.segmentTimes.indices) times[key(fresh.pts[i]) to key(fresh.pts[i + 1])] = fresh.segmentTimes[i]
         val base = IntArray(cur.sev.size)
         for (i in cur.sev.indices) { val v = m[key(cur.pts[i])]; if (v != null) { base[i] = v; hit++ } else base[i] = own[i] }
         // only trust it when it is the same road: a good share of the points still ahead must line up with the fresh route
@@ -7660,6 +7665,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         var ahead = 0; var match = 0
         for (i in firstAhead until cur.sev.size) { ahead++; if (m.containsKey(key(cur.pts[i]))) match++ }
         if (ahead > 0 && match < ahead * 0.6) return
+        // so the time left grows and shrinks with the traffic too, not only the colours
+        if (times.isNotEmpty() && cur.segmentTimes.size == cur.pts.size - 1) {
+            val t = cur.segmentTimes.copyOf()
+            for (i in firstAhead until t.size) times[key(cur.pts[i]) to key(cur.pts[i + 1])]?.let { t[i] = it }
+            cur.segmentTimes = t
+        }
         // fresh offsets count from where you were when it was asked, so shift them onto the full route
         if (fresh.len > 0) {
             cur.freeFlow = max(0.0, fresh.time - fresh.delay) / fresh.len * cur.len
@@ -7883,7 +7894,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (via.isNotEmpty()) {
                 val near = fix?.let { f -> Geo.dist(f.pos, via[0].pos) < 80 } == true
                 val passed = !busy && stopOffsFor(r, progress).let { o -> o.isNotEmpty() && stopNear.getOrElse(0) { 1e9 } < 400.0 && progress > o[0] + 25.0 }
-                if (near || passed) { toast(L.t("Stop reached: {0}", via[0].name), 3000); via = via.drop(1) }
+                if (near || passed) { toast(L.t("Stop reached: {0}", via[0].name), 3000); via = via.drop(1); statsStops = via.size; routeStats.stopReached() }
             }
             if (via.isEmpty()) checkParking(r, rem)
             curProgress = progress
@@ -7929,6 +7940,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 }
             }
             etaSmoothSecs = secs; etaSmoothAt = nowMs; etaSmoothFor = r
+            // the minutes gained or lost: only while really driving, not while a changed route is still being worked out
+            dest?.pos?.let { to ->
+                if (via.size != statsStops) { statsStops = via.size; routeStats.stopsChanged() }
+                if (!previewing && simMode == 0 && !busy) tripValues = routeStats.eta(to, nowMs, secs, rem, r !== statsRoute).also { statsRoute = r }
+            }
             val arrive = Clock.hm(nowMs + (secs * 1000).toLong())
             eta = EtaInfo(arrive, rem, secs, delayMin)
             // each stop's share of the time left (the same sums, up to where the stop is on the route). While a changed route is

@@ -1085,7 +1085,7 @@ object I18nRu {
         "Your speed next to the limit" to "Ваша скорость рядом с ограничением",
         "Speedometer ring" to "Кольцо спидометра",
         "Big speed limit sign" to "Большой знак ограничения скорости",
-        "Average speed" to "Средняя скорость",
+        "Trip values" to "Данные поездки",
         "Swaps them round: the limit sign big, your speed small beside it" to "Меняет их местами: знак ограничения большой, ваша скорость маленькая рядом",
         "Fills towards the limit, turning amber then red" to "Заполняется до ограничения, становясь жёлтым, затем красным",
         "Speed limit and speedometer size" to "Размер знака ограничения и спидометра",

@@ -1086,7 +1086,7 @@ object I18nHr {
         "Your speed next to the limit" to "Vaša brzina pokraj ograničenja",
         "Speedometer ring" to "Prsten brzinomjera",
         "Big speed limit sign" to "Veliki znak ograničenja brzine",
-        "Average speed" to "Prosječna brzina",
+        "Trip values" to "Vrijednosti vožnje",
         "Swaps them round: the limit sign big, your speed small beside it" to "Zamjenjuje ih: znak ograničenja velik, vaša brzina mala pokraj njega",
         "Fills towards the limit, turning amber then red" to "Puni se prema ograničenju, postaje narančast pa crven",
         "Speed limit and speedometer size" to "Veličina ograničenja i brzinomjera",

@@ -1085,7 +1085,7 @@ object I18nEu {
         "Your speed next to the limit" to "Zure abiadura mugaren ondoan",
         "Speedometer ring" to "Abiadura-neurgailuaren eraztuna",
         "Big speed limit sign" to "Abiadura-mugaren seinale handia",
-        "Average speed" to "Batez besteko abiadura",
+        "Trip values" to "Bidaiaren datuak",
         "Swaps them round: the limit sign big, your speed small beside it" to "Trukatu egiten ditu: muga-seinalea handia, zure abiadura txikia ondoan",
         "Fills towards the limit, turning amber then red" to "Mugaraino betetzen da, laranja eta gero gorri bihurtuz",
         "Speed limit and speedometer size" to "Abiadura-mugaren eta abiadura-neurgailuaren tamaina",
