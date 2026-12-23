@@ -12,7 +12,7 @@ class RideStore(dir: File) {
         val a = JSONArray(file.readText())
         (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
-            Ride(o.getLong("id"), o.optString("to"), o.getLong("s"), o.getDouble("d"), o.getDouble("a"), o.getDouble("v"), o.getInt("g"))
+            Ride(o.getLong("id"), o.optString("to"), o.getLong("s"), o.getDouble("d"), o.getDouble("a"), o.getDouble("v"), o.getInt("g"), o.optDouble("p", 0.0), o.optLong("e"))
         }
     } catch (e: Exception) { emptyList() }
 
@@ -20,7 +20,7 @@ class RideStore(dir: File) {
     @Synchronized fun save(r: Ride) {
         val a = JSONArray()
         (listOf(r) + all().filter { it.id != r.id }).sortedByDescending { it.id }.take(500).forEach {
-            a.put(JSONObject().put("id", it.id).put("to", it.to).put("s", it.seconds).put("d", it.metres).put("a", it.avg).put("v", it.max).put("g", it.gained))
+            a.put(JSONObject().put("id", it.id).put("to", it.to).put("s", it.seconds).put("d", it.metres).put("a", it.avg).put("v", it.max).put("g", it.gained).put("p", it.plan).put("e", it.end))
         }
         // (written beside it and swapped in, so a phone switched off mid-write keeps the old history)
         val tmp = File(file.path + ".tmp")

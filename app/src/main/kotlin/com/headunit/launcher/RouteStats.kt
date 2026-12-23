@@ -7,8 +7,9 @@ package com.headunit.launcher
 data class TripValues(val avg: Double? = null, val max: Double? = null, val plan: Double? = null, val gained: Int = 0,
                       val running: Boolean = false, val paused: Boolean = false, val seconds: Long = 0L)
 
-/** One finished (or running) drive, as kept in the history. [id] is the time it started (ms). */
-data class Ride(val id: Long, val to: String, val seconds: Long, val metres: Double, val avg: Double, val max: Double, val gained: Int)
+/** One finished (or running) drive, as kept in the history. [id] is the time it started and [end] when it was last counting (ms). */
+data class Ride(val id: Long, val to: String, val seconds: Long, val metres: Double, val avg: Double, val max: Double, val gained: Int,
+                val plan: Double = 0.0, val end: Long = 0L)
 
 /**
  * The figures of one route: the moving average, the top speed, and how many minutes the arrival has moved.
@@ -29,6 +30,7 @@ class RouteStats {
     private var running = false
     private var paused = false
     private var startedAt = 0L
+    private var endedAt = 0L
     // how long it has counted; and since when it has been standing, with the figures as they were then
     private var ranNanos = 0L
     private var stillSince = 0L
@@ -49,7 +51,7 @@ class RouteStats {
     fun reset() {
         dest = null; last = null; lastNanos = 0L; lastMoving = false; lastSpeed = 0.0; metres = 0.0; seconds = 0.0; top = 0.0
         running = false; paused = false; startedAt = 0L; ranNanos = 0L; stillSince = 0L; ranAtStill = 0L; gainedAtStill = 0L
-        breakSince = 0L; leftOutMs = 0L
+        breakSince = 0L; leftOutMs = 0L; endedAt = 0L
         baseArrival = 0L; baseAt = 0L; plan = null; gainedMs = 0L; rebase = false; values = TripValues()
     }
 
@@ -102,6 +104,7 @@ class RouteStats {
             else if ((nanos - stillSince) / 1e9 > BREAK_S) { startBreak(stillSince); return publish() }
         } else stillSince = 0L
         ranNanos += step
+        if (speed >= STILL) endedAt = wallMs
         val moving = speed > MOVING && good
         val from = last
         if (from != null) {
@@ -147,7 +150,7 @@ class RouteStats {
     /** This drive for the history, or null while it's too short to be worth keeping. */
     fun ride(to: String): Ride? {
         if (startedAt == 0L || metres < 500.0 || seconds <= 0.0) return null
-        return Ride(startedAt, to, ranNanos / 1_000_000_000L, metres, metres / seconds, top, Math.round(gainedMs / 60_000.0).toInt())
+        return Ride(startedAt, to, ranNanos / 1_000_000_000L, metres, metres / seconds, top, Math.round(gainedMs / 60_000.0).toInt(), plan ?: 0.0, endedAt)
     }
 
     private companion object {
