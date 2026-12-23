@@ -17,11 +17,16 @@ jobs:
           java-version: 17
       - name: Accept the Android licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      # Keeps one signing key between builds, so a new APK installs over the old one.
+      # Keeps one signing key between builds, so a new APK installs over the old one. It is made on the first build and kept
+      # in this repository's Actions cache (never in the code). GitHub drops a cache nobody has used for 7 days.
       - uses: actions/cache@v4
+        id: key
         with:
-          path: ~/.android/debug.keystore
-          key: fork-signing-key-v1
+          path: signing.keystore
+          key: fork-signing-key-v2
+      - name: Make the signing key (first build only)
+        if: steps.key.outputs.cache-hit != 'true'
+        run: keytool -genkeypair -keystore signing.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Horizon M3E"
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.14.4
