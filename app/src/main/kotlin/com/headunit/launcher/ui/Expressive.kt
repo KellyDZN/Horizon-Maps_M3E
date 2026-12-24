@@ -9,6 +9,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -136,5 +139,65 @@ internal fun ExpressiveTrip(engine: NavEngine, time: String, timeLabel: String, 
         ExpressiveAction(soundIcon(sm), listOf(L.t("Sound on"), L.t("Alerts only"), L.t("Muted"))[sm], cell, corner, corner,
             if (sm == 0) c.tile else tint.copy(alpha = 0.22f).compositeOver(c.surface), c.text, iconTint = tint, short = short) { onTap(); engine.cycleSound() }
         ExpressiveAction(Icons.Rounded.Close, L.t("End"), cell.padding(start = 5.dp), big, big, Bad, Color.White, short = short) { engine.endRoute() }
+    }
+}
+
+/**
+ * The slim trip bar: time left, arrival and distance as one connected group, with a round End beside it, all in one row. Fuel,
+ * Add stop and Sound are in [TripActions], shown once the sheet is pulled up.
+ */
+@Composable
+internal fun CompactTrip(engine: NavEngine, time: String, timeLabel: String, timeColor: Color, arrive: String, dist: String) {
+    val big = 26.dp
+    val small = 8.dp
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        CompactStat(time, timeLabel, Modifier.weight(1.1f).fillMaxHeight(), RoundedCornerShape(topStart = big, bottomStart = big, topEnd = small, bottomEnd = small),
+            color = timeColor, tone = timeColor)
+        CompactStat(arrive, L.t("arrival"), Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(small))
+        CompactStat(dist, L.t("to go"), Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(topStart = small, bottomStart = small, topEnd = big, bottomEnd = big))
+        val haptic = LocalHapticFeedback.current
+        Box(Modifier.padding(start = 5.dp).size(54.dp).clip(CircleShape).background(Bad)
+            .clickable(role = Role.Button) {
+                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                engine.endRoute()
+            }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Close, L.t("End"), tint = Color.White, modifier = Modifier.size(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun CompactStat(value: String, label: String, modifier: Modifier, shape: RoundedCornerShape,
+                        color: Color = LocalVw.current.text, tone: Color? = null) {
+    val c = LocalVw.current
+    val fill = if (tone != null) tone.copy(alpha = 0.18f).compositeOver(c.surface) else c.tile
+    Column(modifier.heightIn(min = 54.dp).clip(shape).background(fill).padding(horizontal = 6.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        // (smaller the longer it is, so "1 h 25 min" still fits a narrow phone)
+        val size = if (value.length > 9) 16.sp else if (value.length > 7) 18.sp else 22.sp
+        Text(value, color = color, fontSize = size, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Ellipsis, lineHeight = 26.sp, style = tabular())
+        Text(label, color = if (tone != null) c.text else c.sub, fontSize = legible(12f), fontWeight = FontWeight.Medium, maxLines = 1,
+            softWrap = false, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
+    }
+}
+
+/** Fuel, Add stop and Sound as a connected button group (the pulled-up slim bar). */
+@Composable
+internal fun TripActions(engine: NavEngine, onTap: () -> Unit, close: () -> Unit) {
+    val c = LocalVw.current
+    val big = 28.dp
+    val small = 8.dp
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        val cell = Modifier.weight(1f)
+        if (!engine.hideFuel) ExpressiveAction(Icons.Rounded.LocalGasStation, L.t("Fuel"), cell, big, small, c.tile, c.text, iconTint = Warn) {
+            onTap(); engine.nearbySort = "detour"; engine.loadNearby("fuel", false); close() }
+        ExpressiveAction(Icons.Rounded.AddLocationAlt, if (engine.via.isEmpty()) L.t("Add stop") else L.t("Stops"), cell,
+            if (engine.hideFuel) big else small, small, c.tile, c.text, iconTint = c.accent) { engine.stopsEditor = true; close() }
+        val sm = engine.soundMode
+        val tint = if (sm == 2) Bad else c.accent
+        ExpressiveAction(soundIcon(sm), listOf(L.t("Sound on"), L.t("Alerts only"), L.t("Muted"))[sm], cell, if (sm == 0) small else big, big,
+            if (sm == 0) c.tile else tint.copy(alpha = 0.22f).compositeOver(c.surface), c.text, iconTint = tint) { onTap(); engine.cycleSound() }
     }
 }

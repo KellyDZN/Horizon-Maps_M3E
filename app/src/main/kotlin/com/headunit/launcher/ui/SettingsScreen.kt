@@ -901,7 +901,7 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
     }
     // (the upright screen: a phone held upright, a tablet, a foldable opened out)
     SGroup(L.t("On an upright screen"), footer = L.t("The trip sheet is kept slim to leave the map clear: pull it up for the rest. These keep parts of it showing all the time.")) {
-        SToggle(prefs, L.t("Full-size route bar"), PreferenceKeys.SHEET_BAR_FULL, false)
+        if (prefs.s(PreferenceKeys.TRIP_BAR, "compact") == "original") SToggle(prefs, L.t("Full-size route bar"), PreferenceKeys.SHEET_BAR_FULL, false)
         SToggle(prefs, L.t("Always show the next stop"), PreferenceKeys.SHEET_NEXT_STOP, false)
         SToggle(prefs, L.t("Always show services and weather"), PreferenceKeys.SHEET_CHIPS, false)
         SToggle(prefs, L.t("Always show fuel cost"), PreferenceKeys.SHEET_FUEL, false)
@@ -1511,6 +1511,11 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         }
 
     }
+    SGroup(L.t("HUD")) {
+        SChoice(L.t("Bottom bar while navigating"), listOf("compact" to L.t("Compact"), "original" to L.t("Original")), prefs.s(PreferenceKeys.TRIP_BAR, "compact"),
+            L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)")) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
+        SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
+    }
     SGroup(L.t("Speed display")) {
         SToggle(prefs, L.t("Show speed limits"), PreferenceKeys.SHOW_LIMITS, true, L.t("Off hides the speed limit sign, the warnings for going over it and the limit signs on the map"))
         if (prefs.b(PreferenceKeys.SHOW_LIMITS, true)) {
@@ -1526,7 +1531,6 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
             }
         }
         SToggle(prefs, L.t("Your speed next to the limit"), "mapspeed", true)
-        SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
         SToggle(prefs, L.t("Speedometer ring"), "speedring", true, L.t("Fills towards the limit, turning amber then red"))
         SToggle(prefs, L.t("Big speed limit sign"), PreferenceKeys.SPEED_SWAP, false, L.t("Swaps them round: the limit sign big, your speed small beside it"))
         SSlider(L.t("Speed limit and speedometer size"), prefs.i(PreferenceKeys.SPEED_SIZE, 100).toFloat(), 50f..200f, "%", sub = L.t("On this screen (Android Auto has its own size, under Android Auto)"), steps = 29, reset = 100f) { prefs.put(PreferenceKeys.SPEED_SIZE, it) }

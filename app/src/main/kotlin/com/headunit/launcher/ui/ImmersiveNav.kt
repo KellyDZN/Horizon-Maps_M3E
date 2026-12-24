@@ -2212,9 +2212,12 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
     // weather, the fuel cost, the route bar at full size) shows when the sheet is pulled up, on a tall screen (a tablet, where there's
     // room), or always where Settings › Screen › On an upright screen says so. A short screen (under 640 dp, or a split-screen half)
     // has the figures only. A faster route and arriving show whatever the size: they matter at that moment.
-    val tall = level == com.headunit.launcher.ScreenFit.HeightClass.TALL
     val short = level == com.headunit.launcher.ScreenFit.HeightClass.SHORT
     val prefs = engine.prefs
+    // the slim one-row bar (the default), or the original sheet with its handle and buttons always showing
+    val compact = prefs.s(PreferenceKeys.TRIP_BAR, "compact") != "original"
+    // (the slim bar stays slim on a tall screen too: the extras come with a swipe up, or their own switches)
+    val tall = level == com.headunit.launcher.ScreenFit.HeightClass.TALL && !compact
     val showBarFull = open || tall || prefs.b(PreferenceKeys.SHEET_BAR_FULL, false)
     val showBarThin = !showBarFull && !short
     val showNext = open || tall || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)
@@ -2238,17 +2241,20 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touched++ }
         .navigationBarsPadding()
         .animateContentSize()) {
-        Box(Modifier.fillMaxWidth().height(if (short) 14.dp else 20.dp).clickable { setOpen(!open); touched++ }, contentAlignment = Alignment.Center) {
+        if (!compact) Box(Modifier.fillMaxWidth().height(if (short) 14.dp else 20.dp).clickable { setOpen(!open); touched++ }, contentAlignment = Alignment.Center) {
             LookHandle()
-        }
+        } else Spacer(Modifier.height(if (engine.faster != null) 14.dp else if (short) 8.dp else 12.dp))
         // (well in from the screen's edges: 22 dp each side)
         FasterStrip(engine, Modifier.fillMaxWidth(), edge = 22.dp, readable = true)
         // the route bar stays on the slim sheet, as its thinner version (the same markers for traffic, cameras, services and stops)
-        if (engine.showRouteBar && (showBarFull || showBarThin)) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 2.dp), thin = !showBarFull, expressive = true)
+        if (compact) { if (engine.showRouteBar) RouteBar(engine, Modifier.fillMaxWidth().padding(horizontal = 18.dp), compact = true) }
+        else if (engine.showRouteBar && (showBarFull || showBarThin)) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 2.dp), thin = !showBarFull, expressive = true)
         // the next stop (#437): here too, as a phone held upright shows this sheet rather than the trip card
         if (showNext) NextStopLine(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp))
-        ExpressiveTrip(engine, Geo.fmtDur(e.secs), if (e.delayMin >= 1) L.t("+{0} min", e.delayMin) else L.t("time left"), dc,
-            e.arrive, Geo.fmtDist(e.dist, engine.imperial), short, onTap = { touched++ }, close = { setOpen(false) })
+        val timeLabel = if (e.delayMin >= 1) L.t("+{0} min", e.delayMin) else L.t("time left")
+        if (compact) CompactTrip(engine, Geo.fmtDur(e.secs), timeLabel, dc, e.arrive, Geo.fmtDist(e.dist, engine.imperial))
+        else ExpressiveTrip(engine, Geo.fmtDur(e.secs), timeLabel, dc, e.arrive, Geo.fmtDist(e.dist, engine.imperial),
+            short, onTap = { touched++ }, close = { setOpen(false) })
         // what the trip has cost so far (#316)
         if (showFuel) LiveFuelLine(engine, Modifier.padding(start = 22.dp, end = 18.dp, bottom = 10.dp))
         if (showChips) SheetChips(engine)
@@ -2280,6 +2286,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
             exit = fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
             Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (compact) TripActions(engine, onTap = { touched++ }, close = { setOpen(false) })
                 // the trip's actions, as tiles
                 val evPct = engine.evArrivalPct()
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

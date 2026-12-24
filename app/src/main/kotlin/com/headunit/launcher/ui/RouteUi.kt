@@ -149,7 +149,7 @@ private fun barColor(kind: String): Color = when (kind) {
  * average speed checks, stops and zones, and an arrow that moves along it as you drive (start on the left, destination on the right).
  */
 @Composable
-fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = false, expressive: Boolean = false) {
+fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = false, expressive: Boolean = false, compact: Boolean = false) {
     val r = engine.route ?: return
     val c = LocalVw.current
     val len = max(1.0, r.len)
@@ -188,6 +188,50 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     val arrowPx = with(androidx.compose.ui.platform.LocalDensity.current) { (if (thin) 22.dp else 32.dp).roundToPx() }
     val locator = remember(theme, arrowPx) { shrinkSmooth(engine.map.locatorBitmap(), arrowPx).asImageBitmap() }
     val dot = if (thin) 16.dp else if (expressive) 24.dp else 20.dp
+    if (compact) {
+        // one thick track with everything on it: the driven part dimmed, the markers and the flag, and a white thumb on top
+        val driven = androidx.compose.ui.graphics.lerp(accent, c.surface, 0.6f)
+        val ring = c.surface
+        val mark = 22.dp
+        BoxWithConstraints(modifier.height(30.dp)) {
+            val w = maxWidth
+            Canvas(Modifier.fillMaxSize()) {
+                val th = 14.dp.toPx()
+                val y0 = (size.height - th) / 2f
+                val bw = size.width / bins
+                val ends = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y0, size.width, y0 + th, CornerRadius(th / 2f)))
+                }
+                clipPath(ends) {
+                    for (b in 0 until bins) {
+                        val done = (b + 1f) / bins <= frac
+                        val v = smooth[b]
+                        val col = if (v <= 1f) androidx.compose.ui.graphics.lerp(accent, Warn, v) else androidx.compose.ui.graphics.lerp(Warn, Bad, (v - 1f).coerceAtMost(1f))
+                        drawRect(if (done) driven else col, Offset(b * bw, y0), Size(bw + 0.6f, th))
+                    }
+                }
+            }
+            var lastX = -100f
+            for (e in engine.barEvents.sortedBy { it.off }) {
+                val f = (e.off / len).coerceIn(0.0, 1.0).toFloat()
+                val x = w.value * f
+                if (x - lastX < 24f || x > w.value - 24f) continue
+                lastX = x
+                Box(Modifier.offset(x = (w * f - mark / 2).coerceIn(0.dp, w - mark), y = 4.dp).size(mark).clip(CircleShape).background(Color.White),
+                    contentAlignment = Alignment.Center) { Icon(barIcon(e.kind), null, tint = barColor(e.kind), modifier = Modifier.size(15.dp)) }
+            }
+            Box(Modifier.offset(x = w - mark, y = 4.dp).size(mark).clip(CircleShape).background(Color.White),
+                contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Flag, null, tint = Color(0xFFEA4335), modifier = Modifier.size(15.dp)) }
+            Canvas(Modifier.fillMaxSize()) {
+                val tw = 7.dp.toPx()
+                val x = (frac * size.width).coerceIn(tw, size.width - tw)
+                val o = 2.dp.toPx()
+                drawRoundRect(ring, Offset(x - tw / 2f - o, 0f), Size(tw + o * 2, size.height), CornerRadius(tw))
+                drawRoundRect(Color.White, Offset(x - tw / 2f, o), Size(tw, size.height - o * 2), CornerRadius(tw / 2f))
+            }
+        }
+        return
+    }
     BoxWithConstraints(modifier.height(if (thin) 34.dp else 48.dp)) {
         val w = maxWidth
         // the track, with the part already driven greyed out, and the arrow
