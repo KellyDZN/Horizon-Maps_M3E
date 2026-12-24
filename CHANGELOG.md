@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- New map buttons while navigating (upright screen): above the trip values, folded to the compass and More, opened as a dock (Design 2) or as tiles (Design 4). Choose under Settings, HUD, or keep the original
 - AMOLED theme (Settings, App theme): M3E Extended on pure black, dark by day too, with a fine outline round each card. The map itself stays as it is
 - Compact bar while navigating: on an upright screen the bar along the bottom is about half as tall, with time left, arrival, distance and End in one row and a new route strip. Swipe up for Fuel, Add stop and Sound. Switch back under Settings, HUD
 - New app theme "M3E Extended" (Settings, App theme): Material 3 Expressive shapes and springy buttons in your phone's Material You colours

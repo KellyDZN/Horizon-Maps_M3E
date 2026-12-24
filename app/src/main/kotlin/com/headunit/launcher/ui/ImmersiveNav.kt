@@ -213,7 +213,7 @@ fun ImmersiveNav(engine: NavEngine, onSettings: () -> Unit) {
 // ------------------------------------------------------------------ small building blocks
 
 /** True for buttons inside the grouped column on the right: they sit flat in its one panel instead of each floating on its own. */
-private val LocalInRail = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal val LocalInRail = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
 private fun ImmCircle(onClick: () -> Unit, size: Dp = 52.dp, active: Boolean = false, content: @Composable BoxScope.() -> Unit) {
@@ -748,6 +748,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val railReach = (routeSheet || sheetMode || landReach) && engine.prefs.b(PreferenceKeys.RAIL_REACH, false)
             val railFolds = railReach && (landReach || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT || (routeSheet && hClass != com.headunit.launcher.ScreenFit.HeightClass.TALL))
             var railMore by remember { mutableStateOf(false) }
+            // Settings > HUD > Map buttons while navigating: the dock or the tiles above the trip values, or the usual column
+            var keysOpen by remember { mutableStateOf(false) }
+            val keysStyle = engine.prefs.s(PreferenceKeys.MAP_KEYS, "dock")
+            val newKeys = routeSheet && routing && keysStyle != "stock"
             LaunchedEffect(railMore) { if (railMore) { delay(8_000L); railMore = false } }
             val railFolded = railFolds && !railMore
             val moreBtn = @Composable { ImmIcon(if (railMore) Icons.Rounded.Close else Icons.Rounded.MoreHoriz, { railMore = !railMore }, active = railMore, desc = L.t("More")) }
@@ -782,7 +786,29 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val zoomUnder = narrow || top + railH + 10.dp * mainButtonScale + zoomH + 8.dp <= speedTop
             val perCol = ((speedTop - top - 8.dp) / unit).toInt().coerceAtLeast(3)
             val chunks = if (narrow || shownRail.size <= perCol) listOf(shownRail.toList()) else shownRail.chunked(perCol)
-            CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
+            if (newKeys) {
+                recentreWithZoom = keysOpen
+                // (not measured with the usual buttons: these sit above the trip values, which must not shrink to make way)
+                androidx.compose.runtime.SideEffect {
+                    if (buttonsWPx != 0) buttonsWPx = 0
+                    if (railHPx != 0) railHPx = 0
+                    if (railRect != androidx.compose.ui.geometry.Rect.Zero) railRect = androidx.compose.ui.geometry.Rect.Zero
+                    engine.setPanel(2, 0f, 0f, 0f, 0f)
+                }
+                if (!altFocus) {
+                    val below = with(dens) { hudReservePx.toDp() }
+                    val room = boxH - (turnBottomPx - boxTopPx) - tripPx - hudReservePx - with(dens) { 24.dp.toPx() }
+                    MapKeys(engine, keysStyle == "tiles", keysOpen, { keysOpen = it }, room, away, sheet, cleanView,
+                        onClean = {
+                            cleanView = if (cleanView == 0) 2 else 0
+                            engine.prefs.put(PreferenceKeys.CLEAN_VIEW, cleanView)
+                        },
+                        onOptions = { quickReportOpen = false; sheet = !sheet },
+                        onReport = { sheet = false; quickReportOpen = !quickReportOpen },
+                        modifier = Modifier.align(if (speedAt == "left") Alignment.BottomEnd else Alignment.BottomStart).zIndex(5f)
+                            .padding(start = 16.dp, end = 16.dp, bottom = tripH + below + 8.dp))
+                }
+            } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
                 val rail: @Composable (List<@Composable () -> Unit>) -> Unit = { part ->
                     // (Horizon: each button its own rounded square, stacked with a gap, as in Mapbox's navigation demo)
                     if (c.rich) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { for (item in part) item() }
@@ -1653,7 +1679,7 @@ private fun TripArea(engine: NavEngine, shareEta: () -> Unit, narrow: Boolean = 
 }
 
 @Composable
-private fun ImmCompass(engine: NavEngine) {
+internal fun ImmCompass(engine: NavEngine) {
     val c = LocalVw.current
     Box(
         (if (LocalInRail.current) Modifier.size(52.dp) else Modifier.size(52.dp).panel(6.dp, btnShape(c.rich, 52.dp), c.surface)).pressClick { engine.toggleNorthUp() },

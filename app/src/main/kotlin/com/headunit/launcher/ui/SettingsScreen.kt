@@ -1514,6 +1514,8 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
     SGroup(L.t("HUD")) {
         SChoice(L.t("Bottom bar while navigating"), listOf("compact" to L.t("Compact"), "original" to L.t("Original")), prefs.s(PreferenceKeys.TRIP_BAR, "compact"),
             L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)")) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
+        SChoice(L.t("Map buttons while navigating"), listOf("stock" to L.t("Original"), "dock" to "Design 2", "tiles" to "Design 4"), prefs.s(PreferenceKeys.MAP_KEYS, "dock"),
+            L.t("Above the trip values on an upright screen: the compass and More, opening to all buttons")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
         SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
     }
     SGroup(L.t("Speed display")) {
