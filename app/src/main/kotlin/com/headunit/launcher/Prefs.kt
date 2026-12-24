@@ -595,7 +595,10 @@ internal object AppLook {
     @Volatile var prefs: Prefs? = null
     val rich: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "horizon"
     /** "M3E Extended": Material 3 Expressive shapes and motion, in the phone's own Material You colours. */
-    val m3e: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "m3e"
+    // (AMOLED is M3E Extended on pure black, so everything M3E does applies to it too)
+    val m3e: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic").let { it == "m3e" || it == "amoled" }
+    /** "AMOLED": always dark, with pure black cards and backgrounds. */
+    val amoled: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "amoled"
 }
 
 class Prefs(ctx: Context) {

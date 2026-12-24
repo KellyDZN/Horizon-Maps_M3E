@@ -29,7 +29,12 @@ data class Vw(
     /** App theme › M3E Extended, and what goes with it: text on the accent colour, and the turn card's two colours. */
     val m3e: Boolean = false,
     val onAccent: Color = Color.White,
+    /** App theme › AMOLED: pure black, with a fine outline round each card (see [panel]). */
+    val amoled: Boolean = false,
 )
+
+/** The fine outline that keeps a black card apart from the map (AMOLED). */
+val AmoledEdge = Color(0xFF2C2F3A)
 
 val DarkVw = Vw(true, Color(0xFF08090B), Color(0xFF232326), Color(0xFF303034), Color(0xFFF4F5F7), Color(0xFF9A9AA3), Color(0xFF3FA9F5), Color(0xFF3C3C41), Color(0xFF2A2A2D), Color(0xFF151517))
 val LightVw = Vw(false, Color(0xFFB0B8C8), Color(0xFFE6E9F0), Color(0xFFD9DDE7), Color(0xFF14171C), Color(0xFF59616D), Color(0xFF0B79D0), Color(0xFFBCC2CB), Color(0xFFD9DDE3), Color(0xFFE8EBEF))
@@ -168,6 +173,8 @@ internal var m3eTurnColours by androidx.compose.runtime.mutableStateOf(Color(0xF
 
 @Composable
 fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val amoled = com.headunit.launcher.AppLook.amoled
+    @Suppress("NAME_SHADOWING") val dark = dark || amoled
     // (read here, so every screen under this one is redrawn when the App theme setting changes)
     var v = (if (dark) DarkVw else LightVw).copy(rich = com.headunit.launcher.AppLook.rich)
     // text that sits directly on the background always takes whichever of white or near-black reads best
@@ -200,6 +207,14 @@ fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
         // (both dark enough for the turn card's white writing, by day and by night)
         val top = if (dark) colours.primaryContainer else colours.primary
         m3eTurnColours = top to androidx.compose.ui.graphics.lerp(top, Color.Black, 0.28f)
+    }
+    if (amoled) {
+        val raised = Color(0xFF121318)
+        colours = colours.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color.Black, surfaceContainer = Color(0xFF0C0D11), surfaceContainerHigh = raised,
+            surfaceContainerHighest = raised)
+        v = v.copy(bg = Color.Black, panel = Color(0xFF0C0D11), surface = Color.Black, surface2 = raised, tile = raised,
+            line = AmoledEdge, amoled = true)
     }
     CompositionLocalProvider(LocalVw provides v) { MaterialTheme(colorScheme = colours, typography = AppTypography, content = content) }
 }

@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- AMOLED theme (Settings, App theme): M3E Extended on pure black, dark by day too, with a fine outline round each card. The map itself stays as it is
 - Compact bar while navigating: on an upright screen the bar along the bottom is about half as tall, with time left, arrival, distance and End in one row and a new route strip. Swipe up for Fuel, Add stop and Sound. Switch back under Settings, HUD
 - New app theme "M3E Extended" (Settings, App theme): Material 3 Expressive shapes and springy buttons in your phone's Material You colours
 - Trip values now count by themselves: from above 10 km/h, and breaks of more than two minutes are left out. A green or red dot shows which. Tap the display for a pause button and the time counted. Each drive is saved on the phone

@@ -179,6 +179,8 @@ private val Teal = GmGreen
 internal fun turnCardPair(engine: NavEngine): Pair<Color, Color> {
     val signs = if (engine.prefs.turnCardColour() == "signs")
         com.headunit.launcher.SignColours.card(engine.detectedCountry, engine.onMotorway == true) else null
+    // (AMOLED: a black card with a coloured edge, drawn by the card itself)
+    if (com.headunit.launcher.AppLook.amoled) return Color.Black to Color.Black
     // (M3E Extended follows the wallpaper, unless a colour was picked by hand)
     if (com.headunit.launcher.AppLook.m3e && engine.prefs.turnCardColour() == "signs") return m3eTurnColours
     return when (engine.prefs.turnCardColour()) {
@@ -225,6 +227,7 @@ private fun ImmCircle(onClick: () -> Unit, size: Dp = 52.dp, active: Boolean = f
         val inRail = LocalInRail.current
         Box((if (inRail) Modifier.size(size).padding(3.dp) else Modifier.size(size).shadow(6.dp, shape)).clip(shape)
             .background(if (active) c.accent else if (inRail) c.tile else c.surface)
+            .then(if (c.amoled && !inRail && !active) Modifier.border(1.dp, AmoledEdge, shape) else Modifier)
             .clickable(interactionSource = src, indication = androidx.compose.material3.ripple(), onClick = onClick), contentAlignment = Alignment.Center, content = content)
         return
     }
@@ -2048,6 +2051,8 @@ internal fun ImmTurnCard(
     val signPlaces = remember(t.sign, t.street, ukSign) { if (ukSign) junctionSignPlaces(t.sign, t.street) else "" }
     var placesBelow by remember(signPlaces) { mutableStateOf(false) }
     val rowBg = TealDeep
+    val amoled = LocalVw.current.amoled
+    val edge = LocalVw.current.accent
     Column(
         Modifier.fillMaxWidth()
             // (grows from its top middle, evenly both ways: grown from its left edge, a card the full width of an upright phone went off
@@ -2055,9 +2060,9 @@ internal fun ImmTurnCard(
             .graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) }
             .shadow((if (compact) 5f else 12f + 14f * glow).dp, shape, ambientColor = glowCol, spotColor = glowCol)
             .clip(shape)
-            .background(androidx.compose.ui.graphics.lerp(Teal, Color(0xFF14C9A6), 0.35f * glow))
+            .background(androidx.compose.ui.graphics.lerp(Teal, Color(0xFF14C9A6), if (amoled) 0f else 0.35f * glow))
             // (Horizon: a flat card, as Mapbox's navigation demo has it; the edge only shows as the turn comes up)
-            .border(if (rich) 1.dp else 1.5.dp, Color.White.copy(alpha = (if (rich) 0f else 0.18f) + 0.25f * glow), shape)
+            .border(if (amoled) 2.dp else if (rich) 1.dp else 1.5.dp, if (amoled) edge else Color.White.copy(alpha = (if (rich) 0f else 0.18f) + 0.25f * glow), shape)
             .drawWithContent {
                 drawContent()
                 val pv = pulse.value
@@ -2094,7 +2099,7 @@ internal fun ImmTurnCard(
         val botB = (if (compact) 8.dp else 12.dp) * padK
         val shift = if (hasBelow) 0.dp else ((botB + barSpace - topB) / 2).coerceIn(0.dp, botB)
         Row(Modifier.padding(start = if (compact) 12.dp else 18.dp, end = if (compact) 12.dp else 16.dp, top = topB + shift, bottom = botB - shift), verticalAlignment = Alignment.CenterVertically) {
-            ManeuverArrow(t.maneuver, Geo.maneuverAngle(t.maneuver), Modifier.then(if (com.headunit.launcher.AppLook.m3e) Modifier.clip(RoundedCornerShape(26.dp)).background(Color.White.copy(alpha = 0.18f)).padding(6.dp) else Modifier).size((if (compact) 42.dp else 60.dp) * arrowK), roundaboutExit = t.exit, roundaboutClockwise = engine.roundaboutClockwise, exitAngle = roundaboutTurn(t.rbIn, t.rbOut), exitNumber = t.exit, sides = if (t.maneuver.startsWith("ROUNDABOUT", true)) roundaboutArms(t.rbIn, t.rbOut, t.rbExits) else t.sides)
+            ManeuverArrow(t.maneuver, Geo.maneuverAngle(t.maneuver), Modifier.then(if (com.headunit.launcher.AppLook.m3e) Modifier.clip(RoundedCornerShape(26.dp)).background(if (amoled) edge.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.18f)).padding(6.dp) else Modifier).size((if (compact) 42.dp else 60.dp) * arrowK), roundaboutExit = t.exit, roundaboutClockwise = engine.roundaboutClockwise, exitAngle = roundaboutTurn(t.rbIn, t.rbOut), exitNumber = t.exit, sides = if (t.maneuver.startsWith("ROUNDABOUT", true)) roundaboutArms(t.rbIn, t.rbOut, t.rbExits) else t.sides)
             Column(Modifier.padding(start = if (compact) 9.dp else 16.dp).weight(1f)) {
                 // at traffic lights or a stop sign: that in big ("At the lights"), and the distance moves down beside the road name
                 val lmk = t.landmark.isNotBlank()
