@@ -819,13 +819,13 @@ internal fun NearbyCard(engine: NavEngine, sheet: Boolean = false, screenH: andr
 }
 
 
-private fun laneAngle(d: String): Float = when (d) {
+internal fun laneAngle(d: String): Float = when (d) {
     "SLIGHT_LEFT" -> -45f; "LEFT" -> -90f; "SHARP_LEFT" -> -135f; "LEFT_U_TURN" -> -180f
     "SLIGHT_RIGHT" -> 45f; "RIGHT" -> 90f; "SHARP_RIGHT" -> 135f; "RIGHT_U_TURN" -> 180f
     else -> 0f
 }
 
-private fun laneMatches(dir: String, maneuver: String): Boolean {
+internal fun laneMatches(dir: String, maneuver: String): Boolean {
     val m = maneuver.uppercase()
     return when {
         m.contains("U_TURN") -> dir.endsWith("U_TURN")

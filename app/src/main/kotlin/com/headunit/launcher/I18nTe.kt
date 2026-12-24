@@ -367,5 +367,9 @@ object I18nTe {
         "Download failed" to "డౌన్‌లోడ్ విఫలమైంది",
         "Update download cancelled" to "అప్‌డేట్ డౌన్‌లోడ్ రద్దు చేయబడింది",
         "Couldn't save to Downloads" to "డౌన్‌లోడ్‌లలో సేవ్ చేయలేకపోయాం",
+        "Turn card design" to "మలుపు కార్డ్ డిజైన్",
+        "The next turn, its lanes and the turn list. A, B and D follow the theme's colours" to "తదుపరి మలుపు, దాని లేన్లు, మలుపుల జాబితా. A, B, D థీమ్ రంగులను వాడతాయి",
+        "Music player" to "మ్యూజిక్ ప్లేయర్",
+        "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)" to "నావిగేషన్‌లో మలుపు కార్డ్ కింద కవర్ బటన్. మునుపటిది, పాజ్, తదుపరిది, వాల్యూమ్ కోసం నొక్కండి (నిలువు స్క్రీన్)",
     )
 }

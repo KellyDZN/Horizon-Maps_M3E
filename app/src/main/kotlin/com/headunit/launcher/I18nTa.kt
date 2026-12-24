@@ -367,5 +367,9 @@ object I18nTa {
         "Download failed" to "பதிவிறக்கம் தோல்வியடைந்தது",
         "Update download cancelled" to "புதுப்பிப்பு பதிவிறக்கம் ரத்து செய்யப்பட்டது",
         "Couldn't save to Downloads" to "பதிவிறக்கங்கள் கோப்புறையில் சேமிக்க முடியவில்லை",
+        "Turn card design" to "திருப்ப அட்டை வடிவமைப்பு",
+        "The next turn, its lanes and the turn list. A, B and D follow the theme's colours" to "அடுத்த திருப்பம், அதன் பாதைகள் மற்றும் திருப்பப் பட்டியல். A, B, D தீம் நிறங்களைப் பயன்படுத்தும்",
+        "Music player" to "இசை இயக்கி",
+        "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)" to "வழிசெலுத்தும்போது திருப்ப அட்டைக்குக் கீழே அட்டைப்படப் பொத்தான். முந்தையது, இடைநிறுத்தம், அடுத்தது, ஒலியளவுக்குத் தட்டவும் (செங்குத்துத் திரை)",
     )
 }

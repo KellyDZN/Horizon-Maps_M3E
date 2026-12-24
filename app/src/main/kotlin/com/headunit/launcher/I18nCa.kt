@@ -374,5 +374,9 @@ object I18nCa {
         "Download failed" to "La baixada ha fallat",
         "Update download cancelled" to "S'ha cancel·lat la baixada de l'actualització",
         "Couldn't save to Downloads" to "No s'ha pogut desar a Baixades",
+        "Turn card design" to "Disseny de la targeta de gir",
+        "The next turn, its lanes and the turn list. A, B and D follow the theme's colours" to "El proper gir, els carrils i la llista de girs. A, B i D fan servir els colors del tema",
+        "Music player" to "Reproductor de música",
+        "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)" to "Un botó amb la caràtula sota la targeta de gir durant la navegació. Toca per anterior, pausa, següent i volum (pantalla vertical)",
     )
 }

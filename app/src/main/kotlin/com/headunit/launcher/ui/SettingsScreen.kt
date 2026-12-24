@@ -1517,6 +1517,12 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         SChoice(L.t("Map buttons while navigating"), listOf("stock" to L.t("Original"), "dock" to "Design 2", "tiles" to "Design 4"), prefs.s(PreferenceKeys.MAP_KEYS, "dock"),
             L.t("Above the trip values on an upright screen: the compass and More, opening to all buttons")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
         SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
+        SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
+            L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }
+        SChoice(L.t("Music player"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
+            prefs.s(PreferenceKeys.MUSIC_HUD, "5"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
+            wrap = true) { prefs.put(PreferenceKeys.MUSIC_HUD, it) }
+        if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
     }
     SGroup(L.t("Speed display")) {
         SToggle(prefs, L.t("Show speed limits"), PreferenceKeys.SHOW_LIMITS, true, L.t("Off hides the speed limit sign, the warnings for going over it and the limit signs on the map"))
@@ -1566,16 +1572,7 @@ private fun WhileDrivingSection(prefs: Prefs) {
         SToggle(prefs, L.t("Clock on the map"), PreferenceKeys.CLOCK_MAP, false, L.t("The time, with the speedometer. Handy when the head unit's status bar is covered"))
         SToggle(prefs, L.t("Lock typing while driving"), "drivelock", false, L.t("Voice search still works"))
         SToggle(prefs, L.t("Media controls"), PreferenceKeys.MEDIA_BAR, false, L.t("Back, play / pause and next at the bottom of the screen while music or radio plays on this device, from any app"))
-        if (prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.songInfoPossible) {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            // (checked again every couple of seconds while this shows, so it changes when you come back from Android's page)
-            var granted by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.headunit.launcher.MediaNow.accessGranted(ctx)) }
-            androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2000); granted = com.headunit.launcher.MediaNow.accessGranted(ctx) } }
-            SItem(L.t("Song and artwork"), L.t("Shows what's playing. Needs notification access, the same as home screen apps use for their media controls"),
-                onClick = { com.headunit.launcher.MediaNow.openAccessSettings(ctx) }) {
-                if (granted) Text(L.t("Allowed"), color = LocalVw.current.sub, fontSize = 14.sp) else SButton(L.t("Allow")) { com.headunit.launcher.MediaNow.openAccessSettings(ctx) }
-            }
-        }
+        if (prefs.b(PreferenceKeys.MEDIA_BAR, false)) SongAccessRow()
     }
 }
 
@@ -2247,4 +2244,17 @@ private fun PlayBanner(c: Vw, onClick: () -> Unit) {
 internal fun pinTurnCard(prefs: Prefs) {
     val plain = listOf(PreferenceKeys.CAR_TURN_ARROW, PreferenceKeys.CAR_TURN_WIDTH, PreferenceKeys.CAR_TURN_HEIGHT).all { prefs.i(it, 100) == 100 }
     prefs.put(PreferenceKeys.CAR_TURN_AT_SCALE, if (plain) 0 else prefs.i(PreferenceKeys.CARSCALE, 100).coerceIn(40, 300))
+}
+
+/** "Song and artwork": allow the notification access that lets the app see what's playing. */
+@Composable
+private fun SongAccessRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // (checked again every couple of seconds while this shows, so it changes when you come back from Android's page)
+    var granted by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.headunit.launcher.MediaNow.accessGranted(ctx)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2000); granted = com.headunit.launcher.MediaNow.accessGranted(ctx) } }
+    SItem(L.t("Song and artwork"), L.t("Shows what's playing. Needs notification access, the same as home screen apps use for their media controls"),
+        onClick = { com.headunit.launcher.MediaNow.openAccessSettings(ctx) }) {
+        if (granted) Text(L.t("Allowed"), color = LocalVw.current.sub, fontSize = 14.sp) else SButton(L.t("Allow")) { com.headunit.launcher.MediaNow.openAccessSettings(ctx) }
+    }
 }

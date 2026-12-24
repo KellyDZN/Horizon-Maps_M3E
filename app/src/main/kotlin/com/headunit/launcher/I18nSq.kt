@@ -377,5 +377,9 @@ object I18nSq {
         "Download failed" to "Shkarkimi dështoi",
         "Update download cancelled" to "Shkarkimi i përditësimit u anulua",
         "Couldn't save to Downloads" to "Nuk u ruajt dot te Shkarkimet",
+        "Turn card design" to "Pamja e kartës së kthesës",
+        "The next turn, its lanes and the turn list. A, B and D follow the theme's colours" to "Kthesa tjetër, korsitë dhe lista e kthesave. A, B dhe D përdorin ngjyrat e temës",
+        "Music player" to "Luajtësi i muzikës",
+        "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)" to "Një buton me kopertinën nën kartën e kthesës gjatë navigimit. Prekeni për të mëparshmen, pauzë, tjetrën dhe volumin (ekran vertikal)",
     )
 }

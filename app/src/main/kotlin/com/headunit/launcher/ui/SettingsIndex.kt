@@ -249,6 +249,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Your speed next to the limit", "", "Speed display", 13),
     SettingRef("Bottom bar while navigating", "Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)", "HUD", 13),
     SettingRef("Trip values", "", "HUD", 13),
+    SettingRef("Turn card design", "The next turn, its lanes and the turn list. A, B and D follow the theme's colours", "HUD", 13),
+    SettingRef("Music player", "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)", "HUD", 13),
     SettingRef("Map buttons while navigating", "Above the trip values on an upright screen: the compass and More, opening to all buttons", "HUD", 13),
     SettingRef("Speedometer ring", "Fills towards the limit, turning amber then red", "Speed display", 13),
     SettingRef("Big speed limit sign", "Swaps them round: the limit sign big, your speed small beside it", "Speed display", 13),

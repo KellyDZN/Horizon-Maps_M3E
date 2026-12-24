@@ -367,5 +367,9 @@ object I18nKo {
         "Download failed" to "다운로드에 실패했습니다",
         "Update download cancelled" to "업데이트 다운로드가 취소되었습니다",
         "Couldn't save to Downloads" to "다운로드 폴더에 저장할 수 없습니다",
+        "Turn card design" to "회전 안내 카드 디자인",
+        "The next turn, its lanes and the turn list. A, B and D follow the theme's colours" to "다음 회전, 차선, 회전 목록. A, B, D는 테마 색상을 사용합니다",
+        "Music player" to "음악 플레이어",
+        "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)" to "길 안내 중 회전 카드 아래의 앨범 버튼. 눌러서 이전, 일시정지, 다음, 음량 조절(세로 화면)",
     )
 }

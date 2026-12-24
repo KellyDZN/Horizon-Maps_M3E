@@ -257,6 +257,10 @@ internal object PreferenceKeys {
     const val DRIVELOCK = "drivelock"
     /** The media bar on the driving screen (Reddit, mrEnmi). */
     const val MEDIA_BAR = "media_bar"
+    /** Settings > HUD > Music player: "off", or the design "1", "2", "4", "5" (default), "5b", "6". */
+    const val MUSIC_HUD = "musichud"
+    /** Settings > HUD > Turn card design: "stock", "a" (default), "b", "d". */
+    const val TURN_DESIGN = "turndesign"
     /** The Clean view button on the map: 0 full view, 2 map only. Value 1 is the retired Minimal view (#358). */
     const val CLEAN_VIEW = "cleanview"
     /** Map buttons switched off in Settings > Map buttons, comma separated (compass, report, sound, routes, clean, overview). Overview starts off. */

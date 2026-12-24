@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.asImageBitmap
  * streaming apps) still show just "Media". It's only used while the bar is showing, and never when notification access is given.
  *
  * Light on purpose for 2 GB head units: nothing runs while the driving screen isn't showing, with access it only listens (no
- * polling), without it it asks Android once every 3 seconds, and the artwork is kept small (96 px).
+ * polling), without it it asks Android once every 3 seconds, and the artwork is kept small (160 px).
  */
 object MediaNow {
     var title by mutableStateOf("")
@@ -44,6 +44,20 @@ object MediaNow {
     /** When something was last heard playing (uptime ms), so the bar stays a few minutes after a pause. */
     var lastPlayAt by mutableStateOf(0L)
     var hasAccess by mutableStateOf(false)
+
+    // where the song is, for the ring round the cover (0 length = not known)
+    private var durationMs = 0L
+    private var posMs = 0L
+    private var posAt = 0L
+    private var posSpeed = 0f
+
+    /** How far through the song, 0 to 1. */
+    fun progress(): Float {
+        val len = durationMs
+        if (len <= 0L) return 0f
+        val on = if (playing && posAt > 0L) ((SystemClock.elapsedRealtime() - posAt) * posSpeed).toLong() else 0L
+        return ((posMs + on).toFloat() / len).coerceIn(0f, 1f)
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var ctx: Context? = null
@@ -60,10 +74,10 @@ object MediaNow {
     fun showing(now: Long = SystemClock.uptimeMillis()): Boolean = playing || (lastPlayAt > 0L && now - lastPlayAt < KEEP_MS)
 
     /**
-     * The song and artwork need notification access, which only the Google Play edition asks for: Play Protect blocks apps that
-     * ask for it when installed from a file (GitHub, desko1973). The GitHub edition's bar has the buttons without the song.
+     * The song and artwork need notification access. This fork asks for it in the APK built from GitHub too (the original only in
+     * the Play edition, as Play Protect can object to installing such an app from a file).
      */
-    val songInfoPossible: Boolean get() = BuildConfig.STORE == "play"
+    val songInfoPossible: Boolean get() = true
 
     fun accessGranted(c: Context): Boolean = songInfoPossible && try {
         androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.packageName)
@@ -217,6 +231,7 @@ object MediaNow {
         ctrl = m
         if (m == null) {
             if (hasAccess) { title = ""; artist = ""; art = null; artFrom = null; playing = false }
+            durationMs = 0L; posMs = 0L; posAt = 0L
             return
         }
         try { m.registerCallback(cb, main) } catch (e: Throwable) { }
@@ -236,6 +251,7 @@ object MediaNow {
         title = f(MediaMetadata.METADATA_KEY_TITLE) ?: f(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: desc?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: ""
         artist = f(MediaMetadata.METADATA_KEY_ARTIST) ?: f(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: f(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: f(MediaMetadata.METADATA_KEY_ALBUM) ?: desc?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: ""
+        durationMs = try { md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L } catch (e: Throwable) { 0L }
         val b = try {
             md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         } catch (e: Throwable) { null }
@@ -244,8 +260,8 @@ object MediaNow {
         art = try {
             if (b == null || b.isRecycled) null
             else {
-                // small: the bar shows it at about 36 dp
-                val s = 96f / maxOf(b.width, b.height).coerceAtLeast(1)
+                // small: it is shown at about 50 dp at most
+                val s = 160f / maxOf(b.width, b.height).coerceAtLeast(1)
                 (if (s < 1f) Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true) else b).asImageBitmap()
             }
         } catch (e: Throwable) { null }
@@ -255,6 +271,9 @@ object MediaNow {
         val now = st?.state == PlaybackState.STATE_PLAYING || st?.state == PlaybackState.STATE_BUFFERING
         if (now || playing) lastPlayAt = SystemClock.uptimeMillis()
         playing = now
+        posMs = st?.position?.coerceAtLeast(0L) ?: 0L
+        posAt = st?.lastPositionUpdateTime ?: 0L
+        posSpeed = st?.playbackSpeed ?: 0f
     }
 
     /** Without access: is anything playing? Asked every 3 seconds while the driving screen shows. Twice running counts, so a

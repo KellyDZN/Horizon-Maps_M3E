@@ -503,6 +503,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // squeezed in beside it (the cards that come and go under the turn card still leave room for the buttons)
         var turnBottomPx by remember { mutableStateOf(0f) }
         var turnExtraMax by remember { mutableStateOf(3) }
+        // (where the new turn card designs end, for the music button under them)
+        var cardBottomPx by remember { mutableStateOf(0f) }
         var boxTopPx by remember { mutableStateOf(0f) }
         var railHPx by remember { mutableStateOf(0) }
         // (only whether there is a turn card is read here: the turn itself changes every few metres, and reading it here redrew the whole
@@ -615,7 +617,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     val cover = (p0[2] - p0[0]) * ((p0[3] - p0[1]) + tripPx / boxH)
                                     if (com.headunit.launcher.ScreenFit.needsRoom(cover, narrow)) phoneTight = true
                                 }
-                                CompositionLocalProvider(LocalDensity provides Density(turnDensity.density * cardSize, turnDensity.fontScale)) {
+                                CompositionLocalProvider(LocalDensity provides Density(turnDensity.density * cardSize, turnDensity.fontScale),
+                                    LocalCardBottom provides { y: Float -> cardBottomPx = y }) {
                                     // the lines along its bottom (average speed check, services, parking...: they were cards of
                                     // their own under it), as many as keep it clear of the trip card at the bottom of the screen
                                     val freePx = boxTopPx + boxH - tripPx - with(dens) { 26.dp.toPx() } - turnBottomPx
@@ -639,7 +642,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     // "under" the turn card covered its top, the turn and the distance)
                                     Column {
                                     Column(Modifier.onGloballyPositioned { turnBottomPx = it.boundsInRoot().bottom }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (routeSheet && !altFocus) {
+                                        if (routeSheet && !altFocus && turnDesign(engine) == "stock") {
                                             val baseDensity = LocalDensity.current
                                             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * 0.92f, baseDensity.fontScale)) {
                                                 ImmTurnCard(engine, t, slim = tripOpen || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT, footer = {
@@ -647,6 +650,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                                     if (!hudMin) TurnCardExtras(engine, turnExtraMax, advice = false, parking = false)
                                                 })
                                             }
+                                        } else if (routeSheet && !altFocus) {
+                                            // the new designs, on the portrait route layout: full size
+                                            ImmTurnCard(engine, t, slim = tripOpen || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT, footer = {
+                                                RouteHazardLines(engine)
+                                                if (!hudMin) TurnCardExtras(engine, turnExtraMax, advice = false, parking = false)
+                                            })
                                         } else {
                                             ImmTurnCard(engine, t, slim = altFocus || slimHold[0], footer = {
                                                 // (a short landscape screen: one line under the card, unless services and weather are kept showing)
@@ -1087,7 +1096,18 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // space at the bottom between the trip card and the speedometer; where that's too narrow (or on a portrait screen, or with
         // the trip card in the middle) it sits just above the trip card instead
         val mediaOn = engine.prefs.b(PreferenceKeys.MEDIA_BAR, false)
-        FollowMedia(mediaOn)
+        val musicDesign = engine.prefs.s(PreferenceKeys.MUSIC_HUD, "5")
+        FollowMedia(mediaOn || musicDesign != "off")
+        // ---- the music button under the turn card (upright screen, while navigating, while something plays or did a moment ago)
+        if (musicDesign != "off" && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
+            !previewing && !altFocus && !sheet && !tripOpen && engine.arrival == null && engine.nearbyKind == null && com.headunit.launcher.MediaNow.showing()) {
+            val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
+            if (anchor > 0f) {
+                val top = with(dens) { (anchor - boxTopPx).toDp() } + 8.dp
+                val room = with(dens) { (boxH - tripPx).toDp() } - top - 8.dp
+                MusicHud(musicDesign, room, Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = 14.dp, top = top))
+            }
+        }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
             engine.chain == null && !engine.chainBusy && !engine.itineraryOpen && !altFocus && !homeSheetUp && !routeSheet && !hudMin
         val tripW = with(dens) { tripWPx.toDp() }
@@ -2048,6 +2068,11 @@ internal fun ImmTurnCard(
     /** Extra row along the bottom of the card (Android Auto puts the hazards ahead there). */
     footer: (@Composable () -> Unit)? = null,
 ) { TextSides {
+    val design = turnDesign(engine)
+    if (!car && !compact && design != "stock") {
+        DesignTurnCard(engine, t, design, slim, footer, turnCardPair(engine).second)
+        return@TextSides
+    }
     // (24: rounder again; 20 looked a little square)
     val shape = Look.CardShape
     // Settings › Screen › App theme › Horizon: a flat card with no edge, its colour blue unless another is picked (see below), and the
@@ -3211,6 +3236,8 @@ private fun ImmQuick(engine: NavEngine, showSaved: Boolean = true, listAlways: B
  */
 @Composable
 private fun ItineraryCard(engine: NavEngine) {
+    val design = turnDesign(engine)
+    if (design != "stock") { DesignTurnList(engine, design); return }
     @Suppress("UNUSED_VARIABLE") val tick = engine.turn   // read so the list moves along as you drive
     val rows = engine.itinerary()
     val shape = RoundedCornerShape(28.dp)
