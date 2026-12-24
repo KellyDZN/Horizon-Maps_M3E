@@ -34,7 +34,8 @@ fun immSurface(): Color = LocalVw.current.let { if (it.dark) (if (it.rich) Color
  * with a Google-like blue accent.
  */
 fun navVw(c: Vw): Vw =
-    if (c.rich) richVw(c)
+    if (c.m3e) c
+    else if (c.rich) richVw(c)
     else if (c.dark) c.copy(
         bg = Color(0xFF10131C), panel = Color(0xFF181C29),
         surface = Color(0xFF1C2030), surface2 = Color(0xFF262B3F), tile = Color(0xFF272C42),
@@ -52,7 +53,8 @@ fun navVw(c: Vw): Vw =
  * Real blur is too slow for a head unit, so this is a tinted see-through look; text keeps full contrast.
  */
 fun glassVw(c: Vw): Vw =
-    if (c.rich) {
+    if (c.m3e) c.copy(surface = c.surface.copy(alpha = 0.8f), tile = c.tile.copy(alpha = 0.7f))
+    else if (c.rich) {
         if (c.dark) c.copy(surface = Color(0xC71D1E23), tile = Color(0x992A2C33), line = Color(0x33FFFFFF))
         else c.copy(surface = Color(0xD9FFFFFF), tile = Color(0xB3F0F1F4), line = Color(0x1F141A26))
     }
@@ -87,7 +89,8 @@ fun richVw(c: Vw): Vw =
  * A button's shape: round in Classic; in the Horizon theme a rounded square, as the demo's buttons are ([size]: the button's
  * height, so small and big buttons keep the same look).
  */
-fun btnShape(rich: Boolean, size: Dp): Shape = if (rich) RoundedCornerShape(size * 0.28f) else CircleShape
+fun btnShape(rich: Boolean, size: Dp): Shape =
+    if (com.headunit.launcher.AppLook.m3e) RoundedCornerShape(size * 0.36f) else if (rich) RoundedCornerShape(size * 0.28f) else CircleShape
 
 /** A pill-shaped button or field in Classic; in the Horizon theme a rounded rectangle. */
 fun pillShape(rich: Boolean, height: Dp): Shape = if (rich) RoundedCornerShape(minOf(16.dp, height * 0.3f)) else RoundedCornerShape(50)

@@ -592,6 +592,8 @@ internal object PreferenceKeys {
 internal object AppLook {
     @Volatile var prefs: Prefs? = null
     val rich: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "horizon"
+    /** "M3E Extended": Material 3 Expressive shapes and motion, in the phone's own Material You colours. */
+    val m3e: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "m3e"
 }
 
 class Prefs(ctx: Context) {

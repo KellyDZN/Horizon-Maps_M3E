@@ -77,7 +77,7 @@ internal fun TripHud(engine: NavEngine, style: String, size: Float, modifier: Mo
 @Composable
 private fun Controls(v: TripValues, style: String, onPause: () -> Unit) {
     val c = LocalVw.current
-    val shape = if (style == "c") RoundedCornerShape(28.dp) else CircleShape
+    val shape = if (style == "c") RoundedCornerShape(28.dp) else dialShape(c)
     Column(Modifier.width(104.dp).height(tripHudHeight(style)).panel(10.dp, shape, c.surface),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         val s = v.seconds
@@ -87,7 +87,7 @@ private fun Controls(v: TripValues, style: String, onPause: () -> Unit) {
             .clip(RoundedCornerShape(if (v.paused) 18.dp else 26.dp)).background(c.accent).clickable(onClick = onPause),
             contentAlignment = Alignment.Center) {
             Icon(if (v.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, L.t(if (v.paused) "Play" else "Pause"),
-                Modifier.size(30.dp), tint = c.surface.copy(alpha = 1f))
+                Modifier.size(30.dp), tint = if (c.m3e) c.onAccent else c.surface.copy(alpha = 1f))
         }
     }
 }
@@ -107,7 +107,7 @@ private fun TripRing(v: TripValues, k: Double) {
     val frac = if (avg != null && plan != null && plan > 0) (avg / plan).toFloat().coerceIn(0f, 1f) else 0f
     val arc = if (frac >= 1f) Good else c.accent
     Box(Modifier.size(104.dp)) {
-        Box(Modifier.size(104.dp).panel(10.dp, CircleShape, c.surface)) {
+        Box(Modifier.size(104.dp).panel(10.dp, dialShape(c), c.surface)) {
             Canvas(Modifier.size(104.dp)) {
                 val sw = 7.dp.toPx(); val inset = sw / 2 + 4.dp.toPx()
                 val tl = Offset(inset, inset); val sz = Size(this.size.width - inset * 2, this.size.height - inset * 2)

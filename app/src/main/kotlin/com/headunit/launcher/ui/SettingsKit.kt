@@ -51,6 +51,27 @@ import kotlin.math.roundToInt
 
 // Building blocks for the settings screen: rounded groups of rows, in the same soft style as the map screen.
 
+/** True inside a group in M3E Extended: each setting then sits in its own container. */
+private val LocalSegmented = androidx.compose.runtime.compositionLocalOf { false }
+
+@Composable
+private fun Segment(content: @Composable () -> Unit) {
+    if (!LocalSegmented.current) { content(); return }
+    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(RoundedCornerShape(10.dp)).background(LocalVw.current.surface2).padding(horizontal = 14.dp)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides false) { content() }
+    }
+}
+
+/** A connected button group's corners: the chosen one fully round, the others square between each other. */
+@Composable
+private fun connectedShape(selected: Boolean, first: Boolean, last: Boolean): RoundedCornerShape {
+    val spec = androidx.compose.animation.core.spring<Dp>(0.55f, 500f)
+    val start by androidx.compose.animation.core.animateDpAsState(if (selected || first) 20.dp else 6.dp, spec, label = "segStart")
+    val end by androidx.compose.animation.core.animateDpAsState(if (selected || last) 20.dp else 6.dp, spec, label = "segEnd")
+    val a = start.coerceAtLeast(0.dp); val b = end.coerceAtLeast(0.dp)
+    return RoundedCornerShape(topStart = a, bottomStart = a, topEnd = b, bottomEnd = b)
+}
+
 /** A titled card holding a few related settings. */
 @Composable
 internal fun SGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -59,8 +80,10 @@ internal fun SGroup(title: String? = null, footer: String? = null, content: @Com
         if (title != null) Text(title.uppercase(), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
         // the same card look as the map screen: soft surface with a hairline edge
         // (the Horizon theme: a soft shadow, as the cards on the map have)
-        Column(Modifier.fillMaxWidth().then(if (c.rich) Modifier.shadow(5.dp, Look.CardShape) else Modifier).clip(Look.CardShape).background(c.panel)
-            .padding(horizontal = 18.dp, vertical = 6.dp).animateContentSize(), content = content)
+        androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides c.m3e) {
+            Column(Modifier.fillMaxWidth().then(if (c.rich) Modifier.shadow(5.dp, Look.CardShape) else Modifier).clip(if (c.m3e) RoundedCornerShape(24.dp) else Look.CardShape).background(c.panel)
+                .padding(horizontal = if (c.m3e) 6.dp else 18.dp, vertical = if (c.m3e) 5.dp else 6.dp).animateContentSize(), content = content)
+        }
         if (footer != null) Text(footer, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
     }
 }
@@ -72,6 +95,7 @@ internal val LocalSettingHighlight = androidx.compose.runtime.compositionLocalOf
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+    Segment {
     val c = LocalVw.current
     // (the settings search names a setting in English: it matches here in whichever language the screen is in)
     val hl = LocalSettingHighlight.current?.let { it == title || L.t(it) == title } == true
@@ -125,12 +149,14 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
             }
         }
     }
+    }
 }
 
 /** A setting whose controls are too wide to sit beside its title (three buttons on a phone): the title on top, the controls on their own line under it, wrapping. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SItemStacked(title: String, sub: String? = null, controls: @Composable () -> Unit) {
+    Segment {
     val c = LocalVw.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -139,6 +165,7 @@ internal fun SItemStacked(title: String, sub: String? = null, controls: @Composa
             Modifier.padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) { controls() }
+    }
     }
 }
 
@@ -160,13 +187,15 @@ internal fun SToggle(prefs: Prefs, title: String, key: String, def: Boolean, sub
 @Composable
 internal fun Segmented(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
     val c = LocalVw.current
-    Row(Modifier.clip(pillShape(c.rich, 40.dp)).background(c.tile).horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(3.dp)) {
+    Row(Modifier.clip(pillShape(c.rich, 40.dp)).background(if (c.m3e) Color.Transparent else c.tile).horizontalScroll(androidx.compose.foundation.rememberScrollState())
+        .padding(if (c.m3e) 0.dp else 3.dp), horizontalArrangement = Arrangement.spacedBy(if (c.m3e) 2.dp else 0.dp)) {
         for ((k, label) in options) {
             val sel = k == value
             val bg by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.accent.copy(alpha = 0f), androidx.compose.animation.core.tween(180), label = "seg")
-            val fg by androidx.compose.animation.animateColorAsState(if (sel) (if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, androidx.compose.animation.core.tween(180), label = "segT")
+            val fg by androidx.compose.animation.animateColorAsState(if (sel) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, androidx.compose.animation.core.tween(180), label = "segT")
+            val shape = if (c.m3e) connectedShape(sel, k == options.first().first, k == options.last().first) else pillShape(c.rich, 34.dp)
             Box(
-                Modifier.clip(pillShape(c.rich, 34.dp)).background(bg).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.clip(shape).background(if (c.m3e && !sel) c.tile else bg).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = if (c.m3e) 10.dp else 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, color = fg, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
@@ -181,9 +210,11 @@ internal fun SChoice(title: String, options: List<Pair<String, String>>, value: 
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     val long = options.size > 3 || options.sumOf { it.second.length } > (if (narrow) 12 else 26)
     if (!long) SItem(title, sub) { Segmented(options, value, onPick) }
-    else Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        SItem(title, sub)
-        if (wrap) WrappedChoices(options, value, onPick) else Segmented(options, value, onPick)
+    else Segment {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            SItem(title, sub)
+            if (wrap) WrappedChoices(options, value, onPick) else Segmented(options, value, onPick)
+        }
     }
 }
 
@@ -199,7 +230,7 @@ private fun WrappedChoices(options: List<Pair<String, String>>, value: String, o
         for ((k, label) in options) {
             val sel = k == value
             Box(Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.accent else c.tile).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (sel) (if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, fontSize = 14.sp,
+                Text(label, color = if (sel) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, fontSize = 14.sp,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
@@ -209,6 +240,7 @@ private fun WrappedChoices(options: List<Pair<String, String>>, value: String, o
 /** A slider with its value shown beside it; the value is saved when you let go. */
 @Composable
 internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, unit: String, sub: String? = null, steps: Int = 0, reset: Float? = null, live: Boolean = false, onDone: (Int) -> Unit) {
+    Segment {
     val c = LocalVw.current
     var v by remember(title, value) { mutableStateOf(value) }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -222,6 +254,7 @@ internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRang
             colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile),
         )
     }
+    }
 }
 
 /** A rounded button: plain, filled (primary) or red (danger). */
@@ -229,7 +262,7 @@ internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRang
 internal fun SButton(text: String, primary: Boolean = false, danger: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val c = LocalVw.current
     val bg = if (danger) Bad.copy(alpha = 0.16f) else if (primary) c.accent else c.tile
-    val fg = if (danger) Bad else if (primary) (if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text
+    val fg = if (danger) Bad else if (primary) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text
     Box(Modifier.clip(pillShape(c.rich, 38.dp)).background(bg)
         .pressClick(onClick).padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
         if (icon == null) Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -263,23 +296,28 @@ internal fun SField(value: String, onChange: (String) -> Unit, placeholder: Stri
 /** A setting that is a text box under its title. */
 @Composable
 internal fun SFieldItem(title: String, value: String, sub: String? = null, placeholder: String = "", password: Boolean = false, number: Boolean = false, onChange: (String) -> Unit) {
+    Segment {
     var v by remember(title, value) { mutableStateOf(value) }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         SItem(title, sub)
         SField(v, { v = it; onChange(it) }, placeholder, password, number, width = 460.dp, fill = true)
+    }
     }
 }
 
 /** A line of explanation inside a group. */
 @Composable
 internal fun SNote(text: String) {
+    Segment {
     Text(text, color = LocalVw.current.sub, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+    }
 }
 
 
 /** A row of colour dots to pick from; the chosen one has a ring and a tick. */
 @Composable
 internal fun SColours(title: String, options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
+    Segment {
     val c = LocalVw.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         SItem(title, options.firstOrNull { it.first.equals(value, true) }?.second)
@@ -299,6 +337,7 @@ internal fun SColours(title: String, options: List<Pair<String, String>>, value:
             }
         }
     }
+    }
 }
 
 
@@ -311,6 +350,7 @@ internal fun SPictureChoice(
     title: String, sub: String?, options: List<Pair<String, String>>, value: String,
     draw: androidx.compose.ui.graphics.drawscope.DrawScope.(id: String, c: Vw) -> Unit, onPick: (String) -> Unit,
 ) {
+    Segment {
     val c = LocalVw.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         SItem(title, sub)
@@ -328,5 +368,6 @@ internal fun SPictureChoice(
                 }
             }
         }
+    }
     }
 }

@@ -403,7 +403,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
             Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(progress.value).background(c.accent))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // always on one line (in Dutch it wrapped and was cut off, smikkelvriend): a long wording shortens with "…"
-                Text(L.t(if (engine.demoNext) "Start demo drive" else "Start navigation"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+                Text(L.t(if (engine.demoNext) "Start demo drive" else "Start navigation"), color = c.onAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                 Text(if (engine.walkFinding) L.t("Finding a walking route…") else if (hold && !engine.voiceHold) L.t("Planned for later") else if (autoStart && !engine.voiceHold && !browsing) L.t("Starting in {0} s", kotlin.math.ceil((1f - progress.value) * (countdownMs / 1000f)).toInt()) else L.t("Tap to start"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
             }
         }
@@ -809,7 +809,7 @@ internal fun NearbyCard(engine: NavEngine, sheet: Boolean = false, screenH: andr
                     // on a route: Add, in one tap (tapping the row still shows which pin it is first)
                     if (adding && !n.place.web.startsWith("folder:") && !n.place.web.startsWith("gpx:")) Box(Modifier.padding(start = 10.dp).height(44.dp)
                         .clip(RoundedCornerShape(22.dp)).background(c.accent).pressClick { engine.addStop(n.place) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                        Text(L.t("Add"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(L.t("Add"), color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }

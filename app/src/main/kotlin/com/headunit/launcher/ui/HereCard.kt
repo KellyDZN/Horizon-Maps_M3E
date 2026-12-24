@@ -141,7 +141,7 @@ internal fun HereCardView(engine: NavEngine, h: NavEngine.HereCard, maxH: androi
                     Modifier.weight(1.4f).clip(RoundedCornerShape(16.dp)).background(c.accent).pressClick { engine.hereGo(false) }.padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(Icons.Rounded.Navigation, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Navigation, null, tint = c.onAccent, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     val go = if (driving) L.t("Go here instead") else if (h.etaSecs > 0) L.t("Go · {0}", Geo.fmtDur(h.etaSecs)) else L.t("Go")
                     Text(go, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

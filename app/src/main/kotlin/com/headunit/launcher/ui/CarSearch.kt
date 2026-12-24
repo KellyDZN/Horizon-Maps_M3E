@@ -252,7 +252,7 @@ private fun CarSearchLine(title: String, sub: String, trail: String, icon: Image
         }
         if (trail.isNotBlank()) Text(trail, color = Good, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
         if (go) Box(Modifier.padding(start = 10.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.accent).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(L.t("Go"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(L.t("Go"), color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

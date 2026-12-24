@@ -110,7 +110,7 @@ internal fun CarStopsPanel(engine: NavEngine, actions: CarActions, small: Boolea
                 val line = if (eta != null) eta.arrive + " · " + Geo.fmtDur(eta.secs) + " · " + Geo.fmtDist(eta.dist, engine.imperial) else p.sub
                 Row(Modifier.fillMaxWidth().height(rowH).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                        Text("${i + 1}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${i + 1}", color = c.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
                         Text(p.name, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

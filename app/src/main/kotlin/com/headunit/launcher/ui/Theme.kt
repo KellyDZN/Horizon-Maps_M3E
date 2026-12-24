@@ -3,6 +3,8 @@ package com.headunit.launcher.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +26,9 @@ data class Vw(
     val mapTint: Color = Color.Transparent,
     /** Settings › Screen › App theme › Horizon: flat cards and rounded-square buttons, after Mapbox's navigation demo (see [richVw] and [btnShape]). */
     val rich: Boolean = false,
+    /** App theme › M3E Extended, and what goes with it: text on the accent colour, and the turn card's two colours. */
+    val m3e: Boolean = false,
+    val onAccent: Color = Color.White,
 )
 
 val DarkVw = Vw(true, Color(0xFF08090B), Color(0xFF232326), Color(0xFF303034), Color(0xFFF4F5F7), Color(0xFF9A9AA3), Color(0xFF3FA9F5), Color(0xFF3C3C41), Color(0xFF2A2A2D), Color(0xFF151517))
@@ -158,6 +163,9 @@ object NightWatch {
     }
 }
 
+/** The turn card's colours in M3E Extended, for code that runs outside the theme. */
+internal var m3eTurnColours by androidx.compose.runtime.mutableStateOf(Color(0xFF2B4178) to Color(0xFF1F2F57))
+
 @Composable
 fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
     // (read here, so every screen under this one is redrawn when the App theme setting changes)
@@ -176,7 +184,24 @@ fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
     }
     val scheme = if (dark) darkColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
     else lightColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
-    CompositionLocalProvider(LocalVw provides v) { MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content) }
+    // M3E Extended: the whole palette comes from the wallpaper (Material You, Android 12 and up; a blue set before that)
+    var colours = scheme
+    if (com.headunit.launcher.AppLook.m3e) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        colours = if (android.os.Build.VERSION.SDK_INT >= 31) (if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx))
+        else if (dark) darkColorScheme(primary = Color(0xFFB0C6FF), onPrimary = Color(0xFF0F2153), primaryContainer = Color(0xFF2B4178))
+        else lightColorScheme(primary = Color(0xFF3F5AA9))
+        v = v.copy(
+            bg = colours.surface, panel = colours.surfaceContainer, surface = colours.surfaceContainer,
+            surface2 = colours.surfaceContainerHigh, tile = colours.surfaceContainerHighest,
+            text = colours.onSurface, sub = colours.onSurfaceVariant, accent = colours.primary, line = colours.outlineVariant,
+            onBg = colours.onSurface, onBgSub = colours.onSurfaceVariant, m3e = true, onAccent = colours.onPrimary,
+        )
+        // (both dark enough for the turn card's white writing, by day and by night)
+        val top = if (dark) colours.primaryContainer else colours.primary
+        m3eTurnColours = top to androidx.compose.ui.graphics.lerp(top, Color.Black, 0.28f)
+    }
+    CompositionLocalProvider(LocalVw provides v) { MaterialTheme(colorScheme = colours, typography = AppTypography, content = content) }
 }
 
 val NavBlue = Color(0xFF4DA3FF)

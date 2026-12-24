@@ -44,10 +44,12 @@ object Look {
     val GAP = 14.dp
     /** The round ✕ (and any round header button). */
     val HEAD_BTN = 44.dp
-    val PanelShape = RoundedCornerShape(PANEL)
-    val SheetShape = RoundedCornerShape(topStart = PANEL, topEnd = PANEL)
-    val CardShape = RoundedCornerShape(CARD)
-    val TileShape = RoundedCornerShape(TILE)
+    // (M3E Extended: larger, softer corners)
+    private val m3e get() = com.headunit.launcher.AppLook.m3e
+    val PanelShape get() = RoundedCornerShape(if (m3e) 40.dp else PANEL)
+    val SheetShape get() = (if (m3e) 40.dp else PANEL).let { RoundedCornerShape(topStart = it, topEnd = it) }
+    val CardShape get() = RoundedCornerShape(if (m3e) 34.dp else CARD)
+    val TileShape get() = RoundedCornerShape(if (m3e) 22.dp else TILE)
 
     /** Text sizes: only these (big number, title, panel title, body, small line, the smallest anything may be). */
     val T_HUGE = 40.sp

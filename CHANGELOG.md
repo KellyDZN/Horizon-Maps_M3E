@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- New app theme "M3E Extended" (Settings, App theme): Material 3 Expressive shapes and springy buttons in your phone's Material You colours
 - Trip values now count by themselves: from above 10 km/h, and breaks of more than two minutes are left out. A green or red dot shows which. Tap the display for a pause button and the time counted. Each drive is saved on the phone
 - Trip values: across from the speedometer, your average speed, top speed and the minutes gained or lost on this route. Pick Design A, Design C or Off under Speed display (upright screen)
 - New app icon: simpler, in Material 3 Expressive style
