@@ -6,7 +6,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ### New
 - Average speed display: it flips over to the timer when tapped, and a swipe left or right switches its design
-- Movable map buttons: hold the compass or menu button and slide it up or down, and it stays there; they are no longer cut off while the map menu opens or closes, and the menu opens at the height you moved them to
+- Movable map buttons: hold the compass or menu button and slide it up or down, and it stays there; they are no longer cut off while the map menu opens or closes, and the menu opens from where you moved them: downwards near the top, upwards near the bottom, with a calmer animation
 - New app icon in purple and pink, shown on black with a faint glow when the app starts
 - New settings list in connected groups, with a "My M3E extras" page for everything only this version has; its settings are marked "M3E"
 - Springy Material 3 Expressive animations for buttons, the music player, the map menu, opening cards and settings pages, and pages that follow the back gesture; switch them off under My M3E extras

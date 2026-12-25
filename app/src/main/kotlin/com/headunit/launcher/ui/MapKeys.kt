@@ -160,7 +160,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
     val dens = LocalDensity.current
     val top = with(dens) { topPx.coerceAtLeast(0f).toDp() }
-    val bottom = with(dens) { (bottomPx + if (open) 0f else hudPx).toDp() }
+    val bottom = with(dens) { bottomPx.toDp() }
     // (folds again by itself after a while)
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(open, touched) { if (open) { delay(10_000L); setOpen(false) } }
@@ -174,26 +174,21 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
         var keysH by remember { mutableStateOf(0) }
         var menuH by remember { mutableStateOf(0) }
         val haptic = LocalHapticFeedback.current
-        Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp).onSizeChanged { areaH = it.height }, contentAlignment = Alignment.CenterEnd) {
-          androidx.compose.animation.AnimatedContent(open, contentAlignment = Alignment.CenterEnd, label = "mapMenu", transitionSpec = {
-              // (no clipping and no size animation: the menu and the two buttons are very different sizes, and the buttons can sit
-              // away from the middle, so a container shrinking around them cut pieces off)
-              val swap =
-              if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-              else (androidx.compose.animation.scaleIn(spring(0.55f, 420f), initialScale = 0.6f, transformOrigin = TransformOrigin(1f, 0.5f)) +
-                  androidx.compose.animation.fadeIn(tween(120))) togetherWith
-                  (androidx.compose.animation.scaleOut(tween(120), targetScale = 0.8f, transformOrigin = TransformOrigin(1f, 0.5f)) +
-                  androidx.compose.animation.fadeOut(tween(100)))
-              swap using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() }
-          }) { shown ->
-            if (!shown) {
+        Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp).onSizeChanged { areaH = it.height }, contentAlignment = Alignment.TopEnd) {
+          // Where each sits: [place] as a share of the room above the trip read-outs. The same share for both, so the menu opens
+          // downwards from the top, upwards from the bottom and evenly both ways from the middle. A menu too tall for that room
+          // starts at the top and reaches down over the read-outs.
+          fun at(height: Int) = IntOffset(0, ((place + 1f) / 2f * (areaH - hudPx - height).coerceAtLeast(0f)).toInt())
+          val anim = com.headunit.launcher.AppLook.anim
+          Box(Modifier.offset { at(keysH) }.onSizeChanged { if (it.height > 0) keysH = it.height }) {
+            androidx.compose.animation.AnimatedVisibility(!open,
+                enter = if (anim) androidx.compose.animation.fadeIn(tween(160, delayMillis = 60)) else androidx.compose.animation.EnterTransition.None,
+                exit = if (anim) androidx.compose.animation.fadeOut(tween(90)) else androidx.compose.animation.ExitTransition.None) {
                 // design 1, whichever menu is chosen: compass on top, menu below
                 // hold either button and slide to move the pair up or down; it stays there
-                Column(Modifier.offset { IntOffset(0, (place * ((areaH - keysH) / 2f).coerceAtLeast(0f)).toInt()) }
-                    .onSizeChanged { keysH = it.height }
-                    .holdToSlide(onStart = { try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {} },
+                Column(Modifier.holdToSlide(onStart = { try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {} },
                         onEnd = { engine.prefs.put(PreferenceKeys.MAP_KEYS_Y, (place * 1000).toInt()) }) { dy ->
-                        val half = (areaH - keysH) / 2f
+                        val half = (areaH - hudPx - keysH) / 2f
                         if (half > 0f) place = (place + dy / half).coerceIn(-1f, 1f)
                     }
                     .padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -204,7 +199,19 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                     Box(Modifier.size(width = 56.dp, height = 60.dp).pressClick { setOpen(true) }.panel(6.dp, shape, c.accent),
                         contentAlignment = Alignment.Center) { Icon(Glyphs.menu, L.t("More"), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
                 }
-            } else {
+            }
+          }
+          // (grows a little out of the side and height the buttons are at: no bounce)
+          // (read once per opening or closing, so sliding the buttons rebuilds nothing)
+          val from = remember(open) { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { TransformOrigin(1f, (place + 1f) / 2f) } }
+          Box(Modifier.offset { at(menuH) }.onSizeChanged { if (it.height > 0) menuH = it.height }) {
+            androidx.compose.animation.AnimatedVisibility(open,
+                enter = if (anim) androidx.compose.animation.fadeIn(tween(180)) +
+                    androidx.compose.animation.scaleIn(tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing), initialScale = 0.92f, transformOrigin = from)
+                    else androidx.compose.animation.EnterTransition.None,
+                exit = if (anim) androidx.compose.animation.fadeOut(tween(120)) +
+                    androidx.compose.animation.scaleOut(tween(140), targetScale = 0.94f, transformOrigin = from)
+                    else androidx.compose.animation.ExitTransition.None) {
                 fun shut(act: () -> Unit): () -> Unit = { setOpen(false); act() }
                 val keys = ArrayList<MapKey>()
                 if ("compass" !in hidden) keys.add(MapKey(L.t("North up"), null, active = engine.northUp, compass = true) { engine.toggleNorthUp() })
@@ -233,13 +240,10 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 val closer = MapKey(L.t("Closer"), Glyphs.plus) { engine.zoom(1.0) }
                 val further = MapKey(L.t("Further"), Glyphs.minus) { engine.zoom(-1.0) }
                 val close = { setOpen(false) }
-                // the menu opens at the height the two buttons were slid to, and stays between the same two edges
-                Box(Modifier.offset { IntOffset(0, (place * ((areaH - menuH) / 2f).coerceAtLeast(0f)).toInt()) }.onSizeChanged { menuH = it.height }) {
                 when (style) {
                     "cookie" -> PillMenu(engine, keys + listOfNotNull(closer, further, save), ::tap, close)
                     "sheet" -> SheetMenu(engine, keys + listOfNotNull(save), closer, further, saved, ::tap, close)
                     else -> ColumnMenu(engine, keys, listOfNotNull(closer, further, save), ::tap, close)
-                }
                 }
             }
           }
