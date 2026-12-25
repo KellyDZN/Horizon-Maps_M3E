@@ -275,7 +275,7 @@ internal fun HereSheet(engine: NavEngine, h: NavEngine.HereCard, modifier: Modif
                 MiniLimitSign(Math.round(h.limitMs * if (engine.imperial) 2.23694 else 3.6).toInt())
                 if (h.limitEstimated) Words(L.t("usual"), 10.sp, c.sub)
             }
-            MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 24.dp, Modifier.size(48.dp), { engine.here = null }) { Icon(Glyphs.close, L.t("Close"), tint = c.text, modifier = Modifier.size(24.dp).turning(it)) }
+            MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 24.dp, Modifier.size(48.dp), { engine.here = null }) { Icon(Icons.Rounded.Close, L.t("Close"), tint = c.text, modifier = Modifier.size(24.dp).turning(it)) }
         }
         // the ways there with their times (not on a route: walking or cycling would end it)
         val walkSecs = remember(h.place, driving) { if (driving) null else engine.walkEstimateSecs(h.place.pos) }
