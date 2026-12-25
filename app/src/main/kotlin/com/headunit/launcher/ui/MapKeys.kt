@@ -175,11 +175,15 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
         val haptic = LocalHapticFeedback.current
         Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp).onSizeChanged { areaH = it.height }, contentAlignment = Alignment.CenterEnd) {
           androidx.compose.animation.AnimatedContent(open, contentAlignment = Alignment.CenterEnd, label = "mapMenu", transitionSpec = {
+              // (no clipping and no size animation: the menu and the two buttons are very different sizes, and the buttons can sit
+              // away from the middle, so a container shrinking around them cut pieces off)
+              val swap =
               if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
               else (androidx.compose.animation.scaleIn(spring(0.55f, 420f), initialScale = 0.6f, transformOrigin = TransformOrigin(1f, 0.5f)) +
                   androidx.compose.animation.fadeIn(tween(120))) togetherWith
                   (androidx.compose.animation.scaleOut(tween(120), targetScale = 0.8f, transformOrigin = TransformOrigin(1f, 0.5f)) +
                   androidx.compose.animation.fadeOut(tween(100)))
+              swap using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() }
           }) { shown ->
             if (!shown) {
                 // design 1, whichever menu is chosen: compass on top, menu below
