@@ -259,6 +259,8 @@ internal object PreferenceKeys {
     const val MEDIA_BAR = "media_bar"
     /** Settings > HUD > Music player: "off", or the design "1", "2", "4", "5" (default), "5b", "6". */
     const val MUSIC_HUD = "musichud"
+    /** Whether the music player is left open. */
+    const val MUSIC_OPEN = "musicopen"
     /** Settings > HUD > Turn card design: "stock", "a" (default), "b", "d". */
     const val TURN_DESIGN = "turndesign"
     /** The Clean view button on the map: 0 full view, 2 map only. Value 1 is the retired Minimal view (#358). */

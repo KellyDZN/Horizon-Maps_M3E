@@ -510,7 +510,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (only whether there is a turn card is read here: the turn itself changes every few metres, and reading it here redrew the whole
         // screen up to 4 times a second at motorway speed; the card below reads it in its own, much smaller part)
         val hasTurn by remember { derivedStateOf { engine.turn != null } }
-        val railBelow = narrow && routing && !hudOff && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() && turnBottomPx > 0f
+        val railBelow = narrow && routing && !hudOff && hasTurn && engine.results.isEmpty() && turnBottomPx > 0f
         Box(Modifier.matchParentSize().onGloballyPositioned { boxTopPx = it.positionInRoot().y })
         // Settings › sizes › Turn card width (ZarulOfficial #317): the card size slider scales what's in the cards, this how wide they are
         // (a wide screen with no route: the column with the search bar is a little wider than the turn card, so the bar has more room)
@@ -986,7 +986,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // ---- the trip display, in the bottom corner across from the speedometer
         var hudW = 0
         if (routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walkUp && !sheetOpenUp && tripPx > 0 &&
-            engine.arrival == null && engine.here == null && engine.chain == null && !engine.itineraryOpen && !engine.altListOpen && engine.nearbyKind == null) {
+            engine.arrival == null && engine.here == null && engine.chain == null && !engine.altListOpen && engine.nearbyKind == null) {
             val onLeft = speedAtEff != "left"
             val high = tripHudHeight(hudStyle)
             var size = hudSize
@@ -1105,7 +1105,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             if (anchor > 0f) {
                 val top = with(dens) { (anchor - boxTopPx).toDp() } + 8.dp
                 val room = with(dens) { (boxH - tripPx).toDp() } - top - 8.dp
-                MusicHud(musicDesign, room, Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = 14.dp, top = top))
+                MusicHud(engine.prefs, musicDesign, room, Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = 14.dp, top = top))
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&

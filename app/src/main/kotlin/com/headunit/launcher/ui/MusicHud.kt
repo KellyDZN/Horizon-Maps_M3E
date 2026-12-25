@@ -35,6 +35,15 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
+import com.headunit.launcher.Prefs
+import com.headunit.launcher.PreferenceKeys
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +81,7 @@ import kotlin.math.roundToInt
 
 /*
  * Settings > HUD > Music player: a cover button with the song's progress round it, under the turn card. Tapping it opens back,
- * pause, next and volume; it closes again by itself. Designs "1", "2", "4", "5", "5b" (5 with the volume beside the cover) and "6".
+ * pause, next and volume; it stays open until the cover is tapped again. Designs "1", "2", "4", "5", "5b" (5 with the volume beside the cover) and "6".
  */
 
 /** The media volume of the device, as a share of its loudest. */
@@ -137,6 +146,37 @@ private fun VolumeSlider(vol: Volume, vertical: Boolean, track: Color, modifier:
     }
 }
 
+/** Designs 5 and 5B: one wide, thick slider with the speaker inside its filled part and the level in figures beside it. */
+@Composable
+private fun VolumeBar(vol: Volume, width: Dp, onTouch: () -> Unit) {
+    val c = LocalVw.current
+    val surface = c.surface.copy(alpha = 1f)
+    val deep = lerp(surface, Color.Black, if (c.dark) 0.38f else 0.07f)
+    var w by remember { mutableStateOf(1) }
+    var h by remember { mutableStateOf(1) }
+    val set by rememberUpdatedState<(Float) -> Unit>({ f ->
+        onTouch()
+        // the fill starts as a circle round the speaker, so the first and last half circle are 0 and 100
+        vol.set((f * w - h / 2f) / (w - h).coerceAtLeast(1))
+    })
+    Row(Modifier.width(width).height(68.dp).panel(10.dp, RoundedCornerShape(34.dp), surface).padding(start = 9.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(50.dp).onSizeChanged { w = it.width; h = it.height }.slide(false) { set }, contentAlignment = Alignment.CenterStart) {
+            Canvas(Modifier.matchParentSize()) {
+                val r = CornerRadius(size.height / 2)
+                drawRoundRect(deep, cornerRadius = r)
+                val fill = size.height + (size.width - size.height) * vol.level
+                drawRoundRect(c.accent, size = Size(fill, size.height), cornerRadius = r)
+                // the handle, just inside the end of the fill
+                if (fill > size.height * 1.5f) drawRoundRect(c.onAccent, Offset(fill - 14.dp.toPx(), size.height * 0.26f), Size(5.dp.toPx(), size.height * 0.48f), CornerRadius(2.5f.dp.toPx()))
+            }
+            val icon = if (vol.level <= 0f) Icons.Rounded.VolumeOff else if (vol.level < 0.5f) Icons.Rounded.VolumeDown else Icons.Rounded.VolumeUp
+            Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) { Icon(icon, L.t("Volume"), tint = c.onAccent, modifier = Modifier.size(28.dp)) }
+        }
+        Text("${(vol.level * 100).roundToInt()}%", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false,
+            textAlign = TextAlign.Center, modifier = Modifier.width(58.dp))
+    }
+}
+
 @Composable
 private fun Key(icon: ImageVector, desc: String, fill: Color, tint: Color, width: Dp, height: Dp, shape: Shape, iconSize: Dp, onClick: () -> Unit) {
     Box(Modifier.size(width, height).clip(shape).background(fill).pressClick(onClick), contentAlignment = Alignment.Center) {
@@ -194,28 +234,28 @@ private fun Cover(design: String, surface: Color, track: Color, onClick: () -> U
 
 /** [height] is the room there is under the turn card: on a short screen the whole player is drawn smaller. */
 @Composable
-internal fun MusicHud(design: String, height: Dp, modifier: Modifier = Modifier) {
+internal fun MusicHud(prefs: Prefs, design: String, height: Dp, modifier: Modifier = Modifier) {
     val needed = when (design) { "4" -> 335.dp; "5b" -> 325.dp; else -> 400.dp }
     val k = (height / needed).coerceIn(0.7f, 1f)
     val d = LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale)) {
-        TextSides { FixedSides { Player(design, modifier) } }
+        TextSides { FixedSides { Player(prefs, design, modifier) } }
     }
 }
 
 @Composable
-private fun Player(design: String, modifier: Modifier) {
+private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
     val c = LocalVw.current
     val ctx = LocalContext.current
     val vol = remember { Volume(ctx) }
     val surface = c.surface.copy(alpha = 1f)
     val deep = lerp(surface, Color.Black, if (c.dark) 0.38f else 0.07f)
-    var open by remember { mutableStateOf(false) }
+    // (kept: it stays open over turn lists, restarts and pauses until you close it)
+    var open by remember { mutableStateOf(prefs.b(PreferenceKeys.MUSIC_OPEN, false)) }
     var volOpen by remember { mutableStateOf(false) }
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { if (!MediaNow.hasAccess && MediaNow.accessGranted(ctx)) MediaNow.recheck() }
-    // (closes by itself, so the map isn't left covered while driving)
-    LaunchedEffect(open, touched) { if (open) { delay(10_000); open = false; volOpen = false } }
+    // (only the volume bar of designs 5 and 5B folds away, once it's left alone)
     LaunchedEffect(volOpen, touched) { if (volOpen) { delay(4_000); volOpen = false } }
     // (the volume keys on the device move the slider too)
     LaunchedEffect(open) { while (open) { vol.refresh(); delay(700) } }
@@ -224,7 +264,7 @@ private fun Player(design: String, modifier: Modifier) {
     val playIcon = if (MediaNow.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
     val playDesc = L.t(if (MediaNow.playing) "Pause" else "Play")
     val prev = L.t("Previous"); val next = L.t("Next")
-    val cover: @Composable () -> Unit = { Cover(design, surface, c.tile) { open = !open; volOpen = false; touched++ } }
+    val cover: @Composable () -> Unit = { Cover(design, surface, c.tile) { open = !open; prefs.put(PreferenceKeys.MUSIC_OPEN, open); volOpen = false; touched++ } }
     val opening = fadeIn() + expandVertically()
     val closing = fadeOut() + shrinkVertically()
 
@@ -294,14 +334,7 @@ private fun Player(design: String, modifier: Modifier) {
         else -> {
             val beside = design == "5b"
             // 5: the volume bar under the buttons; 5b: beside the cover at the top. Either only after the volume button
-            val bar: @Composable () -> Unit = {
-                Row(Modifier.width(if (beside) 176.dp else 240.dp).height(56.dp).panel(8.dp, RoundedCornerShape(28.dp), surface).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Key(Icons.Rounded.Remove, L.t("Volume") + " −", Color.Transparent, c.sub, 32.dp, 44.dp, CircleShape, 24.dp) { touched++; vol.step(-1) }
-                    VolumeSlider(vol, false, c.tile, Modifier.weight(1f).padding(horizontal = 4.dp).height(34.dp)) { touched++ }
-                    Key(Icons.Rounded.Add, L.t("Volume") + " +", Color.Transparent, c.sub, 32.dp, 44.dp, CircleShape, 24.dp) { touched++; vol.step(1) }
-                }
-            }
+            val bar: @Composable () -> Unit = { VolumeBar(vol, if (beside) 280.dp else 292.dp) { touched++ } }
             Column(modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     cover()
@@ -318,7 +351,7 @@ private fun Player(design: String, modifier: Modifier) {
                             Canvas(Modifier.size(50.dp)) { drawCircle(c.onAccent, size.minDimension / 2, style = Stroke(3.dp.toPx())) }
                         }
                         Key(Icons.Rounded.SkipNext, next, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp) { press("next") }
-                        Key(Icons.Rounded.VolumeUp, L.t("Volume"), if (volOpen) c.accent else c.tile, if (volOpen) c.onAccent else c.text, 62.dp, 40.dp, RoundedCornerShape(20.dp), 24.dp) {
+                        Key(Icons.Rounded.VolumeUp, L.t("Volume"), if (volOpen) c.accent else deep, if (volOpen) c.onAccent else c.accent, 56.dp, 56.dp, CircleShape, 30.dp) {
                             touched++; volOpen = !volOpen
                         }
                     }

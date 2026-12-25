@@ -5,7 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
-- Music player under the turn card: a cover button with the song's progress; tap it for back, pause, next and volume. Six designs under Settings › HUD (upright screen)
+- Music player under the turn card: a cover button with the song's progress; tap it for back, pause, next and volume; it stays open until you tap the cover again. Six designs under Settings › HUD (upright screen)
 - New turn card designs A, B and D with a lane bar and turn list to match, under Settings › HUD; the original is still there
 - Song title and artwork now also work in the APK from GitHub, after you allow notification access
 - New map buttons while navigating (upright screen): above the trip values, folded to the compass and More, opened as a dock (Design 2) or as tiles (Design 4). Choose under Settings, HUD, or keep the original
@@ -50,6 +50,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Turn list: it now spans the full width on an upright phone, and the trip values stay on screen while it is open
 - Lines under the turn card: the road works, speed camera and other lines under the turn card now take the card's colour, so a blue card no longer has a green strip (thanks to TheHairforce, #616)
 - Roundabout picture: the roads drawn round the roundabout on the turn card are now the real ones, so the exit you take lines up with its number (thanks to desko1973, #613)
 - Motorway exits with TomTom routes: the turn card arrow now points to the side of the exit instead of straight on (thanks to TheHairforce, #617)
