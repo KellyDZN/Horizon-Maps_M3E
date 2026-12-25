@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Route band: a new bottom bar where each warning ahead has its own piece of the route, with time, arrival and distance below or above it (Settings, HUD, Design A or B). Waze pins on the map now carry a "W" and the speed limit at cameras where known
 - Waze alerts: speed cameras, police, roadworks, hazards and traffic jams from a patched Waze on the same phone show on the map, with a warning above the speedometer and a beep. Two designs under Settings, HUD; off unless you turn it on. A green or red dot on the speedometer shows whether Waze is connected. Speed camera warnings are not allowed in every country
 - Music player under the turn card: a cover button with the song's progress; tap it for back, pause, next and volume; it stays open until you tap the cover again. Six designs under Settings › HUD (upright screen)
 - New turn card designs A, B and D with a lane bar and turn list to match, under Settings › HUD; the original is still there

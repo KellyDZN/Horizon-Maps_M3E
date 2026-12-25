@@ -125,7 +125,7 @@ val NavEngine.showRouteBar: Boolean get() = guiding && prefs.b(PreferenceKeys.RO
 /** Driving with no route: just the road, your speed and the alerts. */
 val NavEngine.cruising: Boolean get() = route == null && !previewing && (fix?.speed ?: 0.0) > 4.0
 
-private fun barIcon(kind: String): ImageVector = when (kind) {
+internal fun barIcon(kind: String): ImageVector = when (kind) {
     "camera" -> Icons.Rounded.CameraAlt
     "works" -> Icons.Rounded.Construction
     "incident" -> Icons.Rounded.PriorityHigh
@@ -136,7 +136,7 @@ private fun barIcon(kind: String): ImageVector = when (kind) {
     else -> Icons.Rounded.Flag
 }
 
-private fun barColor(kind: String): Color = when (kind) {
+internal fun barColor(kind: String): Color = when (kind) {
     "camera", "avg" -> Bad
     "works", "incident" -> Warn
     "services" -> Color(0xFF4C8DFF)

@@ -24,6 +24,8 @@ import kotlin.math.hypot
  */
 class WazeLink(private val ctx: Context, private val engine: NavEngine) {
     class Alert(val id: String, val kind: Int, val pos: LL, val warnAt: Double)
+    /** An alert on the map; [limit] is the speed limit there in the units shown (0: not known, or not a camera). */
+    data class Pin(val pos: LL, val kind: Int, val limit: Int)
     /** The alert ahead: its kind, how far in metres, and how much of the warning distance is already covered (0 to 1). */
     data class Warning(val kind: Int, val dist: Int, val frac: Float)
 
@@ -32,6 +34,9 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         private set
     var warning by mutableStateOf<Warning?>(null)
         private set
+    /** The alerts that lie on the route, for the route band: metres from the start and the kind. */
+    var onRoute by mutableStateOf<List<BarEvent>>(emptyList())
+        private set
 
     private var alerts: List<Alert> = emptyList()
     private var heardAt = 0L
@@ -39,7 +44,10 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
     private var receiver: BroadcastReceiver? = null
     private var wake: ServiceConnection? = null
     private val warned = HashMap<String, Long>()
-    private var shown: List<Pair<LL, Int>> = emptyList()
+    private var shown: List<Pin> = emptyList()
+    // where each alert is along the route (-1: not on it), worked out once per alert and route
+    private val offsets = HashMap<String, Double>()
+    private var offsetsOf: Route? = null
     private var routeAt = 0
     private var routeOf: Route? = null
 
@@ -55,9 +63,44 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         if (live != connected) connected = live
         if (heardAt > 0L && now - heardAt > DROP_MS && alerts.isNotEmpty()) alerts = emptyList()
         val wanted = alerts.filter { on(it.kind) }
-        val pins = wanted.map { it.pos to it.kind }
-        if (pins != shown) { shown = pins; engine.map.setWaze(pins) }
+        place(wanted)
         warn(wanted, now)
+    }
+
+    private fun place(wanted: List<Alert>) {
+        val route = if (engine.previewing) null else engine.route
+        if (route !== offsetsOf) { offsetsOf = route; offsets.clear() }
+        if (offsets.size > 600) offsets.clear()
+        val events = ArrayList<BarEvent>()
+        val pins = wanted.map { a ->
+            var limit = 0
+            if (route != null) {
+                val off = offsets.getOrPut(a.id) { offsetOn(route, a.pos) }
+                if (off >= 0) {
+                    events.add(BarEvent(off, "waze${a.kind}"))
+                    // Waze sends no limit: it's the route's own speed limit data at that spot, where there is any
+                    if (a.kind == CAMERA) route.limits.firstOrNull { off >= it.off && off < it.end }?.let {
+                        limit = (Math.round(it.ms * (if (engine.imperial) 2.23694 else 3.6) / 5.0) * 5).toInt()
+                    }
+                }
+            }
+            Pin(a.pos, a.kind, limit)
+        }
+        if (pins != shown) { shown = pins; engine.map.setWaze(pins) }
+        events.sortBy { it.off }
+        if (events.map { it.off to it.kind } != onRoute.map { it.off to it.kind }) onRoute = events
+    }
+
+    private fun offsetOn(r: Route, p: LL): Double {
+        var best = 35.0
+        var off = -1.0
+        for (i in 0 until r.pts.size - 1) {
+            // (a quick skip for the stretches nowhere near)
+            if (abs(r.pts[i].lat - p.lat) > 0.03 || abs(r.pts[i].lon - p.lon) > 0.05) continue
+            val d = segDist(p, r.pts[i], r.pts[i + 1])
+            if (d < best) { best = d; off = r.cum[i] + minOf(Geo.dist(r.pts[i], p), r.cum[i + 1] - r.cum[i]) }
+        }
+        return off
     }
 
     fun stop() {
@@ -67,6 +110,8 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         alerts = emptyList(); heardAt = 0L; askedAt = 0L
         if (connected) connected = false
         if (warning != null) warning = null
+        if (onRoute.isNotEmpty()) onRoute = emptyList()
+        offsets.clear()
         if (shown.isNotEmpty()) { shown = emptyList(); engine.map.setWaze(shown) }
     }
 

@@ -57,18 +57,8 @@ internal fun WazePill(engine: NavEngine, modifier: Modifier) {
     val c = LocalVw.current
     val design = engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off")
     val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
-    val colour = when (w.kind) {
-        WazeLink.CAMERA -> Bad
-        WazeLink.WORKS -> Color(0xFFE8771A)
-        WazeLink.HAZARD -> Color(0xFFC79500)
-        else -> Color(0xFF8E5BD8)
-    }
-    val icon = when (w.kind) {
-        WazeLink.CAMERA -> Icons.Rounded.PhotoCamera
-        WazeLink.WORKS -> Icons.Rounded.Construction
-        WazeLink.HAZARD -> Icons.Rounded.Warning
-        else -> Icons.Rounded.Traffic
-    }
+    val colour = wazeColour(w.kind)
+    val icon = wazeIcon(w.kind)
     val dist = Geo.fmtDist(w.dist.toDouble(), engine.imperial)
     val style = TextStyle(fontFamily = AppFont, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum")
     val d = LocalDensity.current
@@ -99,4 +89,18 @@ internal fun WazePill(engine: NavEngine, modifier: Modifier) {
             }
         }
     }
+}
+
+internal fun wazeColour(kind: Int): Color = when (kind) {
+    WazeLink.CAMERA -> Bad
+    WazeLink.WORKS -> Color(0xFFE8771A)
+    WazeLink.HAZARD -> Color(0xFFC79500)
+    else -> Color(0xFF8E5BD8)
+}
+
+internal fun wazeIcon(kind: Int) = when (kind) {
+    WazeLink.CAMERA -> Icons.Rounded.PhotoCamera
+    WazeLink.WORKS -> Icons.Rounded.Construction
+    WazeLink.HAZARD -> Icons.Rounded.Warning
+    else -> Icons.Rounded.Traffic
 }

@@ -3241,9 +3241,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-hazards-badge", "dl-hazards").filter(Expression.has("badge")).iconAnchor(IconAnchor.BOTTOM)
             .iconImage(Expression.get("badge")).iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
             .iconSize(sized("dl-hazards-badge") { signSize("dl-hz-work", SIGN_HAZ, perFeature = true) }).minZoom(12.0))
-        for (k in 0..3) addImg(st, "dl-waze-$k", wazeBitmap(k))
+        wazeImgs.clear()
         addS(st, GeoJsonSource.Builder("dl-waze").featureCollection(empty()).build())
-        addL(st, SymbolLayer("dl-waze", "dl-waze").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true)
+        addL(st, SymbolLayer("dl-waze", "dl-waze").iconImage(Expression.get("img")).iconAnchor(IconAnchor.BOTTOM).iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(zoomed(1.0, 11 to 0.6, 16 to 1.0)).minZoom(11.0))
         pushWaze()
         // where you parked (on the phone, after Android Auto disconnects)
@@ -4414,20 +4414,51 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setHazards(list: List<Pair<LL, Int>>) { hazards = list; pushHazards() }
 
     // ---- alerts from Waze (see WazeLink): a round pin per alert, coloured by its kind ----
-    private var wazePins: List<Pair<LL, Int>> = emptyList()
-    fun setWaze(list: List<Pair<LL, Int>>) { wazePins = list; pushWaze() }
+    private var wazePins: List<WazeLink.Pin> = emptyList()
+    private val wazeImgs = HashSet<String>()
+    fun setWaze(list: List<WazeLink.Pin>) { wazePins = list; pushWaze() }
     private fun pushWaze() {
         val s = src("dl-waze") ?: return
-        s.featureCollection(FeatureCollection.fromFeatures(wazePins.map { (p, k) ->
-            Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("img", "dl-waze-$k") }
+        val st = style ?: return
+        s.featureCollection(FeatureCollection.fromFeatures(wazePins.map { p ->
+            val img = "dl-waze-${p.kind}-${p.limit}"
+            if (wazeImgs.add(img)) addImg(st, img, wazeBitmap(p.kind, p.limit))
+            Feature.fromGeometry(Point.fromLngLat(p.pos.lon, p.pos.lat)).also { it.addStringProperty("img", img) }
         }))
     }
-    private fun wazeBitmap(kind: Int): Bitmap {
+    private fun wazeBitmap(kind: Int, limit: Int): Bitmap {
         val dm = ctx.resources.displayMetrics
-        val px = (34 * dm.density).toInt().coerceAtLeast(34)
-        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val d = dm.density
+        val body = if (limit > 0) 66f else 36f
+        val b = Bitmap.createBitmap(((body + 10f) * d).toInt(), (52f * d).toInt(), Bitmap.Config.ARGB_8888)
         b.density = dm.densityDpi
         val c = android.graphics.Canvas(b)
+        c.scale(d, d)
+        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val colour = intArrayOf(0xFFFF5D5D.toInt(), 0xFFE8771A.toInt(), 0xFFC79500.toInt(), 0xFF8E5BD8.toInt())[kind.coerceIn(0, 3)]
+        val white = android.graphics.Color.WHITE
+        // the tail, the white rim and the coloured body (the image is as wide on both sides, so the tail is on the spot)
+        val mid = (body + 10f) / 2f
+        fill.color = white
+        val tail = android.graphics.Path().apply { moveTo(mid - 8f, 40f); lineTo(mid + 8f, 40f); lineTo(mid, 52f); close() }
+        c.drawPath(tail, fill)
+        c.drawRoundRect(5f, 8f, 5f + body, 44f, 18f, 18f, fill)
+        fill.color = colour
+        c.drawRoundRect(7.5f, 10.5f, 2.5f + body, 41.5f, 15.5f, 15.5f, fill)
+        if (limit > 0) {
+            fill.color = 0xFFE0283A.toInt(); c.drawCircle(body - 11f, 26f, 14f, fill)
+            fill.color = white; c.drawCircle(body - 11f, 26f, 10.5f, fill)
+            text.color = 0xFF111111.toInt(); text.textSize = if (limit >= 100) 9.5f else 12f
+            c.drawText(limit.toString(), body - 11f, 26f + text.textSize * 0.36f, text)
+        }
+        // the symbol, on a 24 by 24 grid
+        c.save()
+        c.translate((if (limit > 0) 22f else 23f) - 13.2f, 26f - 13.2f)
+        c.scale(1.1f, 1.1f)
+        val u = 1f
         val u = px / 24f
         val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         val colour = intArrayOf(0xFFFF5D5D.toInt(), 0xFFE8771A.toInt(), 0xFFC79500.toInt(), 0xFF8E5BD8.toInt())[kind.coerceIn(0, 3)]
@@ -4456,6 +4487,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             }
             else -> { box(6f, 7f, 18f, 9.2f); box(6f, 11f, 18f, 13.2f); box(6f, 15f, 18f, 17.2f) }
         }
+        c.restore()
+        // "W": this one came from Waze
+        fill.color = white; c.drawCircle(body + 1f, 10f, 9f, fill)
+        fill.color = 0xFF33CCFF.toInt(); c.drawCircle(body + 1f, 10f, 7.5f, fill)
+        text.color = 0xFF06364A.toInt(); text.textSize = 10f
+        c.drawText("W", body + 1f, 13.6f, text)
         return b
     }
 
