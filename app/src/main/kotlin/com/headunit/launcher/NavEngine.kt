@@ -2121,6 +2121,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         startRoute(d, departMin, true, startNow = route != null && !previewing)
     }
 
+    /** The stops and where the trip ends, both as set on the stops page (the end can have become a stop, and a stop the end). */
+    fun setTrip(stops: List<Place>, to: Place) {
+        via = stops
+        startRoute(to, departMin, true, startNow = route != null && !previewing)
+    }
+
     /** A trip with a list of stops worked out ahead, without changing the route: seconds in all, when each stop is reached
      *  (seconds and metres from here), and what each adds (seconds; null: not known). */
     class StopPlan(val secs: Double, val reach: List<Pair<Double, Double>?>, val adds: List<Double?>)
@@ -2130,8 +2136,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var planAt = 0L
 
     /** Works out [stops] for the stops card: the trip with all of them, and without each in turn (up to four, so few requests are made). */
-    suspend fun planStops(stops: List<Place>, soFar: (StopPlan) -> Unit = {}): StopPlan? {
-        val d = dest?.pos ?: return null
+    suspend fun planStops(stops: List<Place>, to: Place? = dest, soFar: (StopPlan) -> Unit = {}): StopPlan? {
+        val d = to?.pos ?: return null
         // (with no GPS yet, indoors say: from where the route starts)
         val f = fix ?: Fix(route?.pts?.firstOrNull() ?: return null, 0.0, 0.0, 0.0)
         if (!online() || !hasOnline) return null
@@ -4339,7 +4345,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      */
     var homeTucked by mutableStateOf(false)
     /** The upright home sheet is pulled up (its recent places showing): the map buttons and the speed sign step out of its way. */
-    var homeSheetOpen by mutableStateOf(false)
+    var homeSheetOpen by mutableStateOf(true)
 
     fun recenter(byUser: Boolean = false) {
         homeTucked = false

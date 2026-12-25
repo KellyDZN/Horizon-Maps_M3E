@@ -13,7 +13,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -37,31 +36,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LocalCafe
-import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Park
-import androidx.compose.material.icons.rounded.PedalBike
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.material.icons.rounded.SportsSoccer
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -136,7 +119,7 @@ internal fun accentInk(c: Vw) = if (c.m3e) c.onAccent else inkOn(c.accent)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MorphBox(color: Color, corner: Dp, modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null, content: @Composable (State<Float>) -> Unit) {
+internal fun MorphBox(color: Color, corner: Dp, modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null, endCorner: Dp = corner, content: @Composable (State<Float>) -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val press = animateFloatAsState(if (pressed && AppLook.anim) 1f else 0f, spring(0.42f, 480f), label = "morph")
@@ -145,8 +128,10 @@ internal fun MorphBox(color: Color, corner: Dp, modifier: Modifier, onClick: () 
     Box(modifier.graphicsLayer {
             val p = press.value
             scaleX = 1f - 0.06f * p; scaleY = 1f - 0.06f * p
-            val from = corner.toPx().coerceAtMost(size.minDimension / 2)
-            shape = RoundedCornerShape((from + (size.minDimension / 2 - from) * p).coerceIn(0f, size.minDimension / 2))
+            val most = size.minDimension / 2
+            fun at(d: Dp): Float { val from = d.toPx().coerceAtMost(most); return (from + (most - from) * p).coerceIn(0f, most) }
+            val a = at(corner); val b = at(endCorner)
+            shape = RoundedCornerShape(a, b, b, a)
             clip = true
         }.background(color).combinedClickable(interactionSource = src, indication = null,
             onLongClick = onLong?.let { l -> { tick(HapticFeedbackType.LongPress); l() } }, onClick = { tick(HapticFeedbackType.TextHandleMove); onClick() }),
@@ -187,11 +172,11 @@ internal fun BoldIcon(sign: BoldSign, color: Color, size: Dp, label: String? = n
 // ---- your places ----
 
 private class Sign(val key: String, val icon: ImageVector, val tint: Color)
-private val signs = listOf(Sign("star", Icons.Rounded.Star, Color(0xFFFFC53D)), Sign("home", Icons.Rounded.Home, Color(0xFF6AA5FF)), Sign("work", Icons.Rounded.Work, Color(0xFFFFB74D)),
-    Sign("bike", Icons.Rounded.PedalBike, PlaceTint), Sign("gym", Icons.Rounded.FitnessCenter, Color(0xFF34C759)), Sign("park", Icons.Rounded.Park, Color(0xFF34C759)),
-    Sign("school", Icons.Rounded.School, Color(0xFF5BD0E0)), Sign("shop", Icons.Rounded.ShoppingCart, Color(0xFFFF8A5C)), Sign("food", Icons.Rounded.Restaurant, Color(0xFFFF8A5C)),
-    Sign("cafe", Icons.Rounded.LocalCafe, PlaceTint), Sign("sport", Icons.Rounded.SportsSoccer, Color(0xFF5BD0E0)), Sign("beach", Icons.Rounded.BeachAccess, Color(0xFFFFC53D)),
-    Sign("car", Icons.Rounded.DirectionsCar, Color(0xFF6AA5FF)), Sign("doctor", Icons.Rounded.LocalHospital, Color(0xFFFF6B6B)), Sign("heart", Icons.Rounded.Favorite, ContactTint))
+private val signs = listOf(Sign("star", BoldGlyphs.star, Color(0xFFFFC53D)), Sign("home", BoldGlyphs.home, Color(0xFF6AA5FF)), Sign("work", BoldGlyphs.work, Color(0xFFFFB74D)),
+    Sign("bike", BoldGlyphs.bike, PlaceTint), Sign("gym", BoldGlyphs.gym, Color(0xFF34C759)), Sign("park", BoldGlyphs.park, Color(0xFF34C759)),
+    Sign("school", BoldGlyphs.school, Color(0xFF5BD0E0)), Sign("shop", BoldGlyphs.shop, Color(0xFFFF8A5C)), Sign("food", BoldGlyphs.food, Color(0xFFFF8A5C)),
+    Sign("cafe", BoldGlyphs.cafe, PlaceTint), Sign("sport", BoldGlyphs.sport, Color(0xFF5BD0E0)), Sign("beach", BoldGlyphs.beach, Color(0xFFFFC53D)),
+    Sign("car", BoldGlyphs.car, Color(0xFF6AA5FF)), Sign("doctor", BoldGlyphs.doctor, Color(0xFFFF6B6B)), Sign("heart", BoldGlyphs.heart, ContactTint), Sign("route", BoldGlyphs.route, Color(0xFF5BD0E0)))
 private fun signOf(key: String) = signs.firstOrNull { it.key == key } ?: signs[0]
 
 /** The colours a contact can have. */
@@ -203,26 +188,31 @@ internal class PlaceDraft(val kind: String, val name: String = "", val place: Pl
                           val fav: Place? = null, val contact: PlaceContact? = null)
 
 /** One tile of your places: [place] as a stop (null: Home or Work, not set yet). */
-internal class Spot(val label: String, val icon: String, val place: Place?, val draft: PlaceDraft)
+internal class Spot(val label: String, val icon: String, val place: Place?, val draft: PlaceDraft?, val route: NavEngine.SavedRoute? = null)
 
 private fun Place.under(label: String) = Place(label, listOf(name, sub).filter { it.isNotBlank() && it != label }.joinToString(", "), pos)
 internal fun PlaceContact.stop() = place.under(name)
 
-/** Home and Work, your own places (the starred ones first), then favourites. */
+/** Home and Work, your own places (the starred ones first), then favourites. [onHome], the home screen: also the saved routes, and only what Settings › Places & trips has there. */
 @Composable
-internal fun savedSpots(engine: NavEngine): List<Spot> {
+internal fun savedSpots(engine: NavEngine, onHome: Boolean = false): List<Spot> {
     val prefs = engine.prefs
     val home = prefs.s(PreferenceKeys.PLACE_HOME, ""); val work = prefs.s("place_work", "")
     val own = prefs.s(PreferenceKeys.PLACES_CUSTOM, ""); val favs = prefs.s(PreferenceKeys.PLACES_FAVOURITES, "")
-    return remember(home, work, own, favs, L.t("Home")) {
+    val showHome = !onHome || prefs.b(PreferenceKeys.HOME_BTN, true); val showWork = !onHome || prefs.b(PreferenceKeys.WORK_BTN, true)
+    val showOwn = !onHome || prefs.b(PreferenceKeys.ROW_PLACES, true)
+    val rawRoutes = if (onHome) prefs.s(PreferenceKeys.PLACES_ROUTES, "[]") else ""
+    return remember(home, work, own, favs, rawRoutes, showHome, showWork, showOwn, L.t("Home")) {
         val out = ArrayList<Spot>()
         for ((slot, name) in listOf("home" to L.t("Home"), "work" to L.t("Work"))) {
+            if (if (slot == "home") !showHome else !showWork) continue
             val p = engine.places.slot(slot)
             out += Spot(name, slot, p?.under(name), PlaceDraft(slot, name, p, icon = slot))
         }
         val mine = engine.places.customs().sortedBy { !it.pinned }
-        for (m in mine) out += Spot(m.label, m.icon, m.place.under(m.label), PlaceDraft("place", m.label, m.place, m.label, m.icon.ifBlank { "star" }))
+        if (showOwn) for (m in mine) out += Spot(m.label, m.icon, m.place.under(m.label), PlaceDraft("place", m.label, m.place, m.label, m.icon.ifBlank { "star" }))
         for (f in engine.places.favourites()) if (mine.none { Geo.dist(it.place.pos, f.pos) < 60 }) out += Spot(f.name, "star", f, PlaceDraft("place", f.name.take(24), f, fav = f))
+        if (onHome) for (sr in engine.savedRoutes()) out += Spot(sr.name, "route", sr.dest, null, sr)
         out
     }
 }
@@ -233,38 +223,63 @@ internal fun savedContacts(engine: NavEngine): List<PlaceContact> {
     return remember(raw) { engine.places.contacts() }
 }
 
+/** The row of tiles, joined into one shape that ends with "New": up to four share the width, more slide sideways with the next one peeking in. */
 @Composable
-private fun Tile(name: String, content: @Composable () -> Unit) {
-    Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        content()
-        Words(name, 12.sp, LocalVw.current.text)
+internal fun TileRow(n: Int, contacts: Boolean, onNew: () -> Unit, tile: @Composable (Int, Modifier, Dp) -> Unit) {
+    val c = LocalVw.current
+    val tone = c.sub.copy(alpha = 0.22f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f)))
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(86.dp)) {
+        val each = (maxWidth - 46.dp - 16.dp) / 4.35f
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (n <= 4) for (i in 0 until n) tile(i, Modifier.weight(1f).height(86.dp), if (i == 0) 26.dp else 9.dp)
+            else LazyRow(Modifier.weight(1f).clip(RoundedCornerShape(26.dp, 9.dp, 9.dp, 26.dp)), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(n) { i -> tile(i, Modifier.width(each).height(86.dp), if (i == 0) 26.dp else 9.dp) }
+            }
+            MorphBox(tone, if (n == 0) 26.dp else 9.dp, (if (n == 0) Modifier.weight(1f) else Modifier.width(46.dp)).height(86.dp), onNew, endCorner = 26.dp) { p ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(BoldGlyphs.plus, L.t("New"), tint = c.accent, modifier = Modifier.size(25.dp).turning(p, 90f))
+                    if (n == 0) Words(if (contacts) L.t("New contact") else L.t("New place"), 15.sp, c.text)
+                }
+            }
+        }
     }
 }
 
+/** The drive there just now ([slot]: Home or Work, timed on their own), or how far it is while that isn't known or on a route. */
 @Composable
-internal fun SpotTile(s: Spot, onClick: () -> Unit, onLong: () -> Unit) {
+private fun DriveLine(engine: NavEngine, place: Place, slot: String?, tint: Color) {
+    val mins = if (engine.route != null) null else if (slot != null) engine.slotMins[slot] else engine.placeMins[engine.placeTimeKey(place.pos)]
+    val text = when {
+        mins == 0 -> L.t("You're here")
+        mins != null && mins > 0 -> Geo.fmtDur(mins * 60.0)
+        else -> engine.fix?.pos?.let { Geo.fmtDist(Geo.dist(it, place.pos), engine.imperial) }.orEmpty()
+    }
+    Words(text, 11.5.sp, tint)
+}
+
+@Composable
+internal fun SpotTile(engine: NavEngine, s: Spot, modifier: Modifier, corner: Dp, onClick: () -> Unit, onLong: (() -> Unit)?) {
     val c = LocalVw.current
     val sign = signOf(s.icon)
     val on = s.place != null
-    Tile(s.label) {
-        MorphBox(sign.tint.copy(alpha = if (on) 0.2f else 0.08f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f))), 19.dp, Modifier.size(52.dp), onClick, onLong) { p ->
-            Icon(sign.icon, s.label, tint = sign.tint.copy(alpha = if (on) 1f else 0.45f), modifier = Modifier.size(27.dp).turning(p))
+    val ink = if (c.surface.luminance() > 0.5f) androidx.compose.ui.graphics.lerp(sign.tint, Color.Black, 0.35f) else sign.tint
+    MorphBox(sign.tint.copy(alpha = if (on) 0.18f else 0.08f).compositeOver(c.surface.copy(alpha = 1f)), corner, modifier, onClick, onLong, endCorner = 9.dp) { p ->
+        Column(Modifier.padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+            Icon(sign.icon, null, tint = ink.copy(alpha = if (on) 1f else 0.45f), modifier = Modifier.padding(bottom = 3.dp).size(31.dp).turning(p))
+            Words(s.label, 12.5.sp, c.text.copy(alpha = if (on) 1f else 0.6f))
+            if (s.place != null) DriveLine(engine, s.place, s.icon.takeIf { s.draft?.kind == it }, ink)
         }
     }
 }
 
 @Composable
-internal fun ContactTile(k: PlaceContact, onClick: () -> Unit, onLong: () -> Unit) {
-    Tile(k.name) { MorphBox(face(k.color), 26.dp, Modifier.size(52.dp), onClick, onLong) { p -> Face(k.name, k.photo, 52.dp, Modifier.turning(p)) } }
-}
-
-@Composable
-internal fun NewTile(round: Boolean, onClick: () -> Unit) {
+internal fun ContactTile(engine: NavEngine, k: PlaceContact, modifier: Modifier, corner: Dp, onClick: () -> Unit, onLong: () -> Unit) {
     val c = LocalVw.current
-    Tile(L.t("New")) {
-        val r = if (round) 26.dp else 19.dp
-        MorphBox(Color.Transparent, r, Modifier.size(52.dp), onClick) { p ->
-            Box(Modifier.fillMaxSize().border(2.5.dp, c.sub.copy(alpha = 0.6f), RoundedCornerShape(r)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, L.t("New"), tint = c.accent, modifier = Modifier.size(28.dp).turning(p, 90f)) }
+    MorphBox(c.accent.copy(alpha = 0.14f).compositeOver(c.surface.copy(alpha = 1f)), corner, modifier, onClick, onLong, endCorner = 9.dp) { p ->
+        Column(Modifier.padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+            Box(Modifier.padding(bottom = 3.dp).size(37.dp).turning(p, 0f).clip(CircleShape).background(face(k.color)), contentAlignment = Alignment.Center) { Face(k.name, k.photo, 37.dp) }
+            Words(k.name, 12.5.sp, c.text)
+            DriveLine(engine, k.place, null, c.accent)
         }
     }
 }
@@ -394,7 +409,7 @@ internal fun PlaceEditor(engine: NavEngine, d: PlaceDraft, close: () -> Unit) {
                         MorphBox(f, if (on) 9.dp else 15.dp, Modifier.size(30.dp), { color = i }) { if (on) Icon(Icons.Rounded.Check, null, tint = Color(0xFF1A1530), modifier = Modifier.size(20.dp)) }
                     }
                 } else if (!slot) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(signs, key = { it.key }) { s ->
+                    items(signs.filter { it.key != "route" }, key = { it.key }) { s ->
                         val on = s.key == icon
                         MorphBox(s.tint.copy(alpha = if (on) 1f else 0.2f).compositeOver(c.surface), if (on) 18.dp else 12.dp, Modifier.size(36.dp), { icon = s.key }) { p -> Icon(s.icon, null, tint = if (on) Color(0xFF1A1530) else s.tint, modifier = Modifier.size(20.dp).turning(p)) }
                     }

@@ -35,9 +35,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,21 +45,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.EditLocationAlt
-import androidx.compose.material.icons.rounded.EvStation
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Wc
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -151,11 +141,14 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
     val focus = LocalFocusManager.current
     // (picked up again when a stop is added from the list of places along the route, or one is reached)
     var stops by remember(engine.via) { mutableStateOf(engine.via) }
+    // where the trip ends: the last row of the list, which can be moved like any other
+    var goal by remember(engine.dest) { mutableStateOf(engine.dest) }
+    val all = stops + listOfNotNull(goal)
     var q by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     /** The stop another place is being looked for ("Change"), by its number, or -1. */
-    var swap by remember(engine.via) { mutableIntStateOf(-1) }
+    var swap by remember(engine.via, engine.dest) { mutableIntStateOf(-1) }
     var gone by remember(engine.via) { mutableStateOf<Gone?>(null) }
     var draft by remember { mutableStateOf<PlaceDraft?>(null) }
     LaunchedEffect(q) {
@@ -167,81 +160,90 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
     }
     // what the stops come to; kept on screen while a changed list is worked out, but not used for it
     var plan by remember { mutableStateOf<Pair<List<Place>, NavEngine.StopPlan>?>(null) }
-    LaunchedEffect(stops) {
-        if (stops.isEmpty() && stops == engine.via) { plan = null; return@LaunchedEffect }
+    LaunchedEffect(all) {
+        if (stops.isEmpty() && stops == engine.via && goal == engine.dest) { plan = null; return@LaunchedEffect }
         delay(600)
         // (a weak signal: tried again a few times; what did come back isn't asked for twice)
         for (n in 1..4) {
-            val r = engine.planStops(stops) { plan = stops to it }
-            if (r != null) { plan = stops to r; if (stops.size > 4 || r.adds.none { it == null }) break }
+            val r = engine.planStops(stops, goal) { plan = all to it }
+            if (r != null) { plan = all to r; if (stops.size > 4 || r.adds.none { it == null }) break }
             delay(5000L * n)
         }
     }
-    val fits = plan?.takeIf { it.first == stops }?.second
-    val changed = stops != engine.via
+    val fits = plan?.takeIf { it.first == all }?.second
+    val changed = stops != engine.via || goal != engine.dest
     val along = engine.route != null && engine.dest != null
     val solid = c.surface.copy(alpha = 1f)
     val field = remember { FocusRequester() }
 
     fun take(p: Place) {
         val at = swap
-        stops = if (at in stops.indices) stops.toMutableList().also { it[at] = p } else (stops + p).take(MAX_STOPS)
+        if (at == stops.size && goal != null) goal = p
+        else stops = if (at in stops.indices) stops.toMutableList().also { it[at] = p } else (stops + p).take(MAX_STOPS)
         swap = -1; gone = null; q = ""; results = emptyList(); focus.clearFocus()
     }
     BackHandler(enabled = swap >= 0 || draft != null) { if (draft != null) draft = null else { swap = -1; q = ""; focus.clearFocus() } }
 
-    Box(modifier.panel(14.dp, ExpressiveSheetShape, solid).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
-        .navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
+    fun undo() { stops = engine.via; goal = engine.dest; gone = null; swap = -1 }
+    // (taps between the cards stay here too: the map isn't moved by a near miss)
+    Box(modifier.pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }.navigationBarsPadding().padding(10.dp)) {
         AnimatedContent(draft, transitionSpec = {
             if (AppLook.anim) (fadeIn(tween(200, 60)) + slideInVertically(spring(0.75f, 500f)) { it / 8 }) togetherWith fadeOut(tween(90)) using SizeTransform(true) { _, _ -> spring(0.85f, 450f) }
             else EnterTransition.None togetherWith ExitTransition.None using SizeTransform(true) { _, _ -> snap() }
         }, label = "stops") { d ->
-            if (d != null) PlaceEditor(engine, d) { draft = null }
-            else Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                val changing = stops.getOrNull(swap)
-                StopSearch(q, { q = it }, if (changing != null) L.t("New place for {0}", changing.name) else L.t("Search for a stop to add"), busy, changing != null, field, solid,
+            if (d != null) FloatCard { PlaceEditor(engine, d) { draft = null } }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val changing = all.getOrNull(swap)
+                val speak = rememberVoiceInput(L.t("Search for a stop to add")) { said -> q = said }
+                FloatCard { StopSearch(q, { q = it }, if (changing != null) L.t("New place for {0}", changing.name) else L.t("Add a stop"), busy, changing != null, field, solid, speak,
                     // the keyboard's search key: everything matching along the route, on the map
                     onSearch = { if (q.trim().length >= 2 && along && swap < 0) engine.openStopSearch(q.trim()) },
-                    onDown = { if (swap >= 0) { swap = -1; q = ""; focus.clearFocus() } else onClose() })
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    onDown = { if (swap >= 0) { swap = -1; q = ""; focus.clearFocus() } else onClose() }) }
+                Column(Modifier.weight(1f, fill = false).clip(RoundedCornerShape(36.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (q.trim().length >= 3) {
                         val rows = results.take(8)
                         val map = along && swap < 0
                         val lead = if (map) 1 else 0
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (map || rows.isNotEmpty()) FloatCard { Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             if (map) Found(corners(true, rows.isEmpty()), Icons.Rounded.Map, L.t("See them along your route"), L.t("On the map, with the time each adds")) { engine.openStopSearch(q.trim()) }
                             rows.forEachIndexed { i, p -> Found(corners(i + lead == 0, i == rows.size - 1), if (swap >= 0) Icons.Rounded.Check else Icons.Rounded.Add, p.name, p.sub) { take(p) } }
-                        }
+                        } }
                     } else {
-                        Quick(engine, along, { draft = it }) { take(it) }
-                        StopRows(engine, stops, fits, !changed, swap,
-                            change = { stops = it; gone = null; swap = -1 },
+                        FloatCard { Quick(engine, home = false, folded = false, kinds = along, edit = { draft = it }) { take(it) } }
+                        if (all.isNotEmpty()) FloatCard { StopRows(engine, all, goal != null, fits, !changed, swap,
+                            change = { l -> if (goal != null && l.isNotEmpty()) { stops = l.dropLast(1); goal = l.last() } else stops = l; gone = null; swap = -1 },
                             remove = { i -> stops.getOrNull(i)?.let { p -> stops = stops.filterIndexed { n, _ -> n != i }; gone = Gone(p, i); swap = -1 } },
                             swapFor = { i ->
                                 swap = i; gone = null
                                 try { field.requestFocus() } catch (_: Exception) { }
                             },
-                            save = { p, contact -> draft = if (contact) PlaceDraft("contact", place = p) else PlaceDraft("place", name = p.name.take(24), place = p) })
+                            save = { p, contact -> draft = if (contact) PlaceDraft("contact", place = p) else PlaceDraft("place", name = p.name.take(24), place = p) }) }
                     }
                 }
                 gone?.let { g ->
-                    key(g) { UndoBar(g.place.name, { if (gone === g) gone = null }) { stops = stops.toMutableList().also { it.add(g.at.coerceIn(0, it.size), g.place) }; gone = null } }
+                    key(g) { FloatCard { UndoBar(g.place.name, { if (gone === g) gone = null }) { stops = stops.toMutableList().also { it.add(g.at.coerceIn(0, it.size), g.place) }; gone = null } } }
                 }
-                if (changed) UpdateRow(engine, fits, { stops = engine.via; gone = null; swap = -1 }) { engine.setStops(stops); onClose() }
+                if (changed) FloatCard { UpdateRow(engine, fits, { undo() }) { goal?.let { engine.setTrip(stops, it) }; onClose() } }
             }
         }
     }
+}
+
+/** One of the cards the home screen and the stops page are made of, floating on the map. */
+@Composable
+internal fun FloatCard(modifier: Modifier = Modifier, elevation: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxWidth().panel(elevation, RoundedCornerShape(36.dp), LocalVw.current.surface.copy(alpha = 1f)).padding(10.dp)) { content() }
 }
 
 private fun clockIn(secs: Double) = Clock.hm(System.currentTimeMillis() + (secs * 1000).toLong())
 
 /** Search, voice and the button that closes the page, each a pill sliding over the one before it. The voice pill makes room while you type. */
 @Composable
-private fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Boolean, changing: Boolean, field: FocusRequester, solid: Color, onSearch: () -> Unit, onDown: () -> Unit) {
+internal fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Boolean, changing: Boolean, field: FocusRequester, solid: Color, speak: () -> Unit,
+                        locked: Boolean = false, up: Boolean = false, downLabel: String = L.t("Close"), onFocus: (Boolean) -> Unit = {}, onSearch: () -> Unit, onDown: () -> Unit) {
     val c = LocalVw.current
     var focused by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
-    val speak = rememberVoiceInput(L.t("Search for a stop to add")) { said -> listening = false; set(said) }
     // (listening until the phone's voice window has gone again; or straight away when it never came)
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(owner) {
@@ -267,8 +269,8 @@ private fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Boo
             }.padding(start = 18.dp, end = (28 + 6 * m).dp), verticalAlignment = Alignment.CenterVertically) {
             BoldIcon(BoldSign.SEARCH, c.accent, 27.dp)
             Box(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (q.isEmpty()) Words(if (listening) L.t("Listening…") else hint, 16.sp, c.text.copy(alpha = 0.85f))
-                BasicTextField(q, set, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused }, singleLine = true,
+                if (q.isEmpty()) Words(if (listening) L.t("Listening…") else hint, if (locked) 14.sp else 17.sp, c.text.copy(alpha = 0.85f))
+                BasicTextField(q, set, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }, enabled = !locked, singleLine = true,
                     textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSearch() }))
             }
@@ -284,7 +286,9 @@ private fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Boo
             }
         }
         Box(Modifier.align(Alignment.CenterEnd).gap()) {
-            MorphBox(c.accent, 30.dp, Modifier.size(72.dp, 60.dp), onDown) { p -> BoldIcon(BoldSign.DOWN, accentInk(c), 31.dp, L.t("Close"), Modifier.graphicsLayer { translationY = 5.dp.toPx() * p.value }) }
+            // (the arrow turns over when it opens something instead of closing it)
+            val over = animateFloatAsState(if (up) 180f else 0f, if (AppLook.anim) spring(0.65f, 380f) else snap(), label = "arrow")
+            MorphBox(c.accent, 30.dp, Modifier.size(72.dp, 60.dp), onDown) { p -> BoldIcon(BoldSign.DOWN, accentInk(c), 31.dp, downLabel, Modifier.graphicsLayer { rotationZ = over.value; translationY = 5.dp.toPx() * p.value * (if (up) -1f else 1f) }) }
         }
     }
 }
@@ -298,47 +302,66 @@ private fun Wave() {
         Box(Modifier.size(5.dp, 34.dp).graphicsLayer { scaleY = if (i % 2 == 0) beat.value else 1.25f - beat.value }.background(tint, CircleShape))
 }
 
-/** One block: your places and your contacts (a tap on either opens its row, another folds it away), and the kinds of place along the route. */
+/**
+ * Your places and your contacts (a tap on either opens its row, another folds it away), and the kinds of place to look for: along
+ * the route, or near you on the [home] screen. [folded]: the row of places alone.
+ */
 @Composable
-private fun Quick(engine: NavEngine, along: Boolean, edit: (PlaceDraft) -> Unit, take: (Place) -> Unit) {
-    val c = LocalVw.current
-    val tab = engine.prefs.s(PreferenceKeys.STOPS_TAB, "places")
-    val spots = savedSpots(engine)
+internal fun Quick(engine: NavEngine, home: Boolean, folded: Boolean, kinds: Boolean, edit: (PlaceDraft) -> Unit, take: (Place) -> Unit) {
+    val picked = engine.prefs.s(PreferenceKeys.STOPS_TAB, "places")
+    val tab = if (folded && picked.isEmpty()) "places" else picked
+    val spots = savedSpots(engine, home)
     val people = savedContacts(engine)
-    fun toggle(t: String) = engine.prefs.put(PreferenceKeys.STOPS_TAB, if (tab == t) "" else t)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(c.tile).padding(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tab(Icons.Rounded.Bookmark, PlaceTint, L.t("Places"), L.t("{0} saved", spots.count { it.place != null }), tab == "places", Modifier.weight(1f)) { toggle("places") }
-            Tab(Icons.Rounded.Group, ContactTint, L.t("Contacts"), L.t("{0} saved", people.size), tab == "contacts", Modifier.weight(1f)) { toggle("contacts") }
-        }
-        AnimatedContent(tab, Modifier.fillMaxWidth(), transitionSpec = {
-            if (AppLook.anim) (fadeIn(tween(200, 40)) + slideInVertically(spring(0.7f, 450f)) { -it / 3 }) togetherWith fadeOut(tween(110)) using SizeTransform(true) { _, _ -> spring(0.8f, 420f) }
-            else EnterTransition.None togetherWith ExitTransition.None using SizeTransform(true) { _, _ -> snap() }
-        }, label = "tab") { t ->
-            // ("Add" keeps its place on the right, however many there are to scroll through)
-            if (t == "places" || t == "contacts") Row(Modifier.fillMaxWidth().padding(top = 11.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (t == "places") items(spots) { s -> SpotTile(s, { s.place?.let(take) ?: edit(s.draft) }) { edit(s.draft) } }
-                    else items(people, key = { it.id }) { k -> ContactTile(k, { take(k.stop()) }) { edit(PlaceDraft("contact", k.name, k.place, contact = k)) } }
+    fun toggle(t: String) = engine.prefs.put(PreferenceKeys.STOPS_TAB, if (picked == t) "" else t)
+    // the drive to each, looked up now and then while there's no route (the engine keeps count of when)
+    if (home) LaunchedEffect(spots, people) {
+        val pts = spots.filter { it.place != null && it.draft?.kind != "home" && it.draft?.kind != "work" }.take(6).mapNotNull { it.place?.pos } + people.take(4).map { it.place.pos }
+        while (true) { engine.refreshSlotTimes(); engine.refreshPlaceTimes(pts); delay(if (engine.fix == null) 5_000 else 60_000) }
+    }
+    val fixed = androidx.compose.ui.unit.Density(LocalDensity.current.density, 1f)
+    val grow = if (AppLook.anim) expandVertically(spring(0.85f, 450f)) + fadeIn(tween(180)) else EnterTransition.None
+    val shrink = if (AppLook.anim) shrinkVertically(spring(0.9f, 500f)) + fadeOut(tween(110)) else ExitTransition.None
+    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides fixed) {
+        Column(Modifier.fillMaxWidth()) {
+            AnimatedVisibility(!folded, enter = grow, exit = shrink) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Tab(BoldGlyphs.mark, L.t("Places"), L.t("{0} saved", spots.count { it.place != null }), picked == "places", Modifier.weight(1f)) { toggle("places") }
+                    Tab(BoldGlyphs.people, L.t("Contacts"), L.t("{0} saved", people.size), picked == "contacts", Modifier.weight(1f)) { toggle("contacts") }
                 }
-                NewTile(t == "contacts") { edit(PlaceDraft(if (t == "contacts") "contact" else "place")) }
-            } else Box(Modifier.fillMaxWidth())
+            }
+            AnimatedContent(tab, Modifier.fillMaxWidth(), transitionSpec = {
+                if (AppLook.anim) (fadeIn(tween(200, 40)) + slideInVertically(spring(0.7f, 450f)) { -it / 3 }) togetherWith fadeOut(tween(110)) using SizeTransform(true) { _, _ -> spring(0.8f, 420f) }
+                else EnterTransition.None togetherWith ExitTransition.None using SizeTransform(true) { _, _ -> snap() }
+            }, label = "tab") { t ->
+                if (t == "places" || t == "contacts") Box(Modifier.padding(top = if (folded) 0.dp else 9.dp)) {
+                    val contacts = t == "contacts"
+                    TileRow(if (contacts) people.size else spots.size, contacts, { edit(PlaceDraft(if (contacts) "contact" else "place")) }) { i, m, corner ->
+                        if (contacts) people.getOrNull(i)?.let { k -> ContactTile(engine, k, m, corner, { take(k.stop()) }) { edit(PlaceDraft("contact", k.name, k.place, contact = k)) } }
+                        else spots.getOrNull(i)?.let { s ->
+                            SpotTile(engine, s, m, corner, { if (s.route != null) engine.startSavedRoute(s.route) else if (s.place != null) take(s.place) else s.draft?.let(edit) }, s.draft?.let { d -> { edit(d) } })
+                        }
+                    }
+                } else Box(Modifier.fillMaxWidth())
+            }
+            AnimatedVisibility(kinds && !folded, enter = grow, exit = shrink) { Kinds(engine, home) }
         }
-        if (along) Kinds(engine)
     }
 }
 
+/** The one colour of the buttons round your places. */
 @Composable
-private fun Tab(icon: ImageVector, tint: Color, name: String, sub: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun quiet(): Color { val c = LocalVw.current; return c.sub.copy(alpha = 0.06f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f))) }
+
+@Composable
+private fun Tab(icon: ImageVector, name: String, sub: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalVw.current
-    val base = c.tile.compositeOver(c.surface.copy(alpha = 1f))
-    val fill by animateColorAsState(if (on) tint else tint.copy(alpha = 0.18f).compositeOver(base), if (AppLook.anim) tween(220) else snap(), label = "fill")
-    val corner by animateDpAsState(if (on) 31.dp else 20.dp, if (AppLook.anim) spring(0.6f, 400f) else snap(), label = "corner")
-    val ink = if (on) Color(0xFF1A1530) else c.text
+    val fill by animateColorAsState(if (on) c.accent else quiet(), if (AppLook.anim) tween(220) else snap(), label = "fill")
+    val corner by animateDpAsState(if (on) 31.dp else 18.dp, if (AppLook.anim) spring(0.6f, 400f) else snap(), label = "corner")
+    val ink = if (on) accentInk(c) else c.text
     MorphBox(fill, corner.coerceAtLeast(0.dp), modifier.height(62.dp), onClick) { p ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (on) ink else tint, modifier = Modifier.size(28.dp).turning(p))
-            Column(Modifier.padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (on) ink else c.accent, modifier = Modifier.size(28.dp).turning(p))
+            Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
                 Words(name, 16.sp, ink)
                 Words(sub, 12.sp, ink.copy(alpha = 0.72f), weight = FontWeight.Bold)
             }
@@ -346,25 +369,36 @@ private fun Tab(icon: ImageVector, tint: Color, name: String, sub: String, on: B
     }
 }
 
-/** The kinds of place looked for along the route (by these words: the search services know them in any country). */
+private fun signFor(id: String): ImageVector? = when (id) {
+    "fuel" -> BoldGlyphs.fuel; "charging" -> BoldGlyphs.charger; "food" -> BoldGlyphs.food; "coffee" -> BoldGlyphs.cafe; "parking" -> BoldGlyphs.parking
+    "toilets" -> BoldGlyphs.toilets; "places" -> BoldGlyphs.star; "tracks" -> BoldGlyphs.route; else -> null
+}
+
+/**
+ * The kinds of place looked for: fuel (or a charger), parking and toilets. On the [home] screen near you, and the ones picked in
+ * Settings › Places & trips once any have been; on a route along it (by these words: the search services know them in any country).
+ */
 @Composable
-private fun Kinds(engine: NavEngine) {
+private fun Kinds(engine: NavEngine, home: Boolean) {
     val c = LocalVw.current
-    val ev = engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
-    class Kind(val term: String, val name: String, val icon: ImageVector, val tint: Color)
-    val kinds = listOf(if (ev) Kind("EV charging station", L.t("Charger"), Icons.Rounded.EvStation, Good) else Kind("petrol station", L.t("Fuel"), Icons.Rounded.LocalGasStation, Color(0xFFFFB020)),
-        Kind("parking", L.t("Parking"), Icons.Rounded.LocalParking, Color(0xFF6AA5FF)), Kind("public toilet", L.t("Toilets"), Icons.Rounded.Wc, Color(0xFF45BFD0)))
-    val base = c.tile.compositeOver(c.surface.copy(alpha = 1f))
-    val fixed = androidx.compose.ui.unit.Density(LocalDensity.current.density, 1f)
-    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides fixed) {
-        Row(Modifier.fillMaxWidth().padding(top = 11.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (k in kinds) MorphBox(k.tint.copy(alpha = 0.18f).compositeOver(base), 17.dp, Modifier.weight(1f).height(48.dp), { engine.openStopSearch(k.term, title = k.name, category = true) }) { p ->
-                Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(k.icon, null, tint = k.tint, modifier = Modifier.size(22.dp).turning(p))
-                    Words(k.name, (if (k.name.length <= 8) 13f else 11f).sp, c.text, Modifier.padding(start = 6.dp).weight(1f, fill = false))
-                }
+    class Kind(val name: String, val icon: ImageVector, val act: () -> Unit)
+    val shorts = allShortcuts(engine)
+    val usual = listOf(if (engine.hideFuel) "charging" else "fuel", "parking", "toilets").mapNotNull { id -> shorts.firstOrNull { it.id == id } }
+    val list = if (home) (if (engine.prefs.s(PreferenceKeys.SHORTCUTS, "").isBlank()) usual else chosenShortcuts(engine))
+            .map { s -> Kind(L.t(s.name), (if (s.kind == "lorrypark") null else signFor(s.id)) ?: s.icon) { engine.loadNearby(s.kind, false) } }
+        else listOf(if (engine.hideFuel) Triple("EV charging station", L.t("Charger"), BoldGlyphs.charger) else Triple("petrol station", L.t("Fuel"), BoldGlyphs.fuel),
+            Triple("parking", L.t("Parking"), BoldGlyphs.parking), Triple("public toilet", L.t("Toilets"), BoldGlyphs.toilets))
+            .map { (term, name, icon) -> Kind(name, icon) { engine.openStopSearch(term, title = name, category = true) } }
+    if (list.isEmpty()) return
+    val fill = quiet()
+    Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // (four or five: the signs alone, as the names no longer fit beside them)
+        list.forEachIndexed { i, k -> MorphBox(fill, if (i == 0) 26.dp else 9.dp, Modifier.weight(1f).height(52.dp), k.act, endCorner = if (i == list.size - 1) 26.dp else 9.dp) { p ->
+            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(k.icon, k.name, tint = c.accent, modifier = Modifier.size(27.dp).turning(p))
+                if (list.size <= 3) Words(k.name, (if (k.name.length <= 8) 14f else 11.5f).sp, c.text, Modifier.padding(start = 7.dp).weight(1f, fill = false))
             }
-        }
+        } }
     }
 }
 
@@ -437,9 +471,9 @@ private fun StopLine(engine: NavEngine, i: Int, p: Place, plan: NavEngine.StopPl
     if (line.isNotBlank()) Words(line, 13.sp, c.sub, weight = FontWeight.Bold)
 }
 
-/** The stops in order, then where you're going. Held by its handle, a stop is dragged to another place; swiped to the right, it's taken out. */
+/** [list]: the stops in order, then ([hasGoal]) where you're going: whatever stands last is where the trip ends. Held by its handle, a stop is dragged to another place; swiped to the right, it's taken out. */
 @Composable
-private fun StopRows(engine: NavEngine, stops: List<Place>, plan: NavEngine.StopPlan?, asDriven: Boolean, swap: Int,
+private fun StopRows(engine: NavEngine, stops: List<Place>, hasGoal: Boolean, plan: NavEngine.StopPlan?, asDriven: Boolean, swap: Int,
                      change: (List<Place>) -> Unit, remove: (Int) -> Unit, swapFor: (Int) -> Unit, save: (Place, Boolean) -> Unit) {
     val c = LocalVw.current
     val haptic = LocalHapticFeedback.current
@@ -457,6 +491,8 @@ private fun StopRows(engine: NavEngine, stops: List<Place>, plan: NavEngine.Stop
     val solid = c.surface.copy(alpha = 1f)
     val plain = c.tile.compositeOver(solid)
     val warn = Bad.copy(alpha = 0.32f).compositeOver(solid)
+    val last = if (hasGoal) stops.size - 1 else -1
+    val end by rememberUpdatedState(last)
     fun tick(kind: HapticFeedbackType) { try { haptic.performHapticFeedback(kind) } catch (_: Exception) { } }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         // (the same place twice is told apart by which one it is)
@@ -473,7 +509,7 @@ private fun StopRows(engine: NavEngine, stops: List<Place>, plan: NavEngine.Stop
                 val swiping by remember { derivedStateOf { x.value > 24f } }
                 val far by remember { derivedStateOf { x.value > width * 0.3f } }
                 LaunchedEffect(far) { if (far) tick(HapticFeedbackType.LongPress) }
-                val shape = if (held == i || open == i || swiping || swap == i) RoundedCornerShape(26.dp) else corners(i == 0, false)
+                val shape = if (held == i || open == i || swiping || swap == i) RoundedCornerShape(26.dp) else corners(i == 0, i == stops.size - 1)
                 Column(Modifier.zIndex(if (held == i) 1f else 0f).graphicsLayer {
                         translationY = if (held == at) moved else stand.value - at * step
                         translationX = x.value
@@ -493,20 +529,22 @@ private fun StopRows(engine: NavEngine, stops: List<Place>, plan: NavEngine.Stop
                             }
                         }, onDragCancel = { scope.launch { x.animateTo(0f) } }) { ch, dx ->
                             ch.consume()
-                            scope.launch { x.snapTo((x.value + dx).coerceAtLeast(0f)) }
+                            // (the end of the trip can be moved or changed, not taken out)
+                            if (at != end) scope.launch { x.snapTo((x.value + dx).coerceAtLeast(0f)) }
                         }
                     }.clickable { open = if (open == i) -1 else i }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val dot by animateColorAsState(if (swiping) Bad else c.accent, if (AppLook.anim) tween(140) else snap(), label = "dot")
+                        val dot by animateColorAsState(if (swiping) Bad else if (i == last) Good else c.accent, if (AppLook.anim) tween(140) else snap(), label = "dot")
                         Dot(dot) {
                             if (swiping) Icon(Icons.Rounded.Delete, L.t("Remove"), tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer {
                                 val s = 0.7f + 0.45f * (x.value / (width * 0.3f)).coerceIn(0f, 1f); scaleX = s; scaleY = s
-                            }) else Words("${i + 1}", 17.sp, accentInk(c))
+                            }) else if (i == last) Icon(BoldGlyphs.flag, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            else Words("${i + 1}", 17.sp, accentInk(c))
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
                             Words(p.name, 16.sp, c.text)
-                            StopLine(engine, i, p, plan, asDriven)
+                            if (i == last) GoalLine(engine, plan, asDriven) else StopLine(engine, i, p, plan, asDriven)
                         }
-                        plan?.adds?.getOrNull(i)?.let { Words(L.t("+{0} min", Math.round(it / 60.0)), 14.sp, delayInk) }
+                        (if (i == last) null else plan?.adds?.getOrNull(i))?.let { Words(L.t("+{0} min", Math.round(it / 60.0)), 14.sp, delayInk) }
                         Box(Modifier.size(50.dp, 60.dp).pointerInput(Unit) {
                             fun letGo() {
                                 settle = scope.launch {
@@ -546,17 +584,14 @@ private fun StopRows(engine: NavEngine, stops: List<Place>, plan: NavEngine.Stop
                 }
             }
         }
-        val end = stops.size
-        val stand = animateFloatAsState(end * step, if (AppLook.anim) spring(0.75f, 420f) else snap(), label = "end")
-        Row(Modifier.graphicsLayer { translationY = stand.value - end * step }.fillMaxWidth().height(60.dp).clip(corners(stops.isEmpty(), true)).background(plain).padding(start = 10.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Dot(Good) { Icon(Icons.Rounded.Flag, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
-            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
-                Words(engine.dest?.name ?: L.t("Destination"), 16.sp, c.text)
-                val there = if (asDriven) engine.eta?.arrive else plan?.let { clockIn(it.secs) }
-                if (there != null) Words(L.t("Arrive {0}", there), 13.sp, c.sub, weight = FontWeight.Bold)
-            }
-        }
     }
+}
+
+/** When you get to the end of the trip. */
+@Composable
+private fun GoalLine(engine: NavEngine, plan: NavEngine.StopPlan?, asDriven: Boolean) {
+    val there = if (asDriven) engine.eta?.arrive else plan?.let { clockIn(it.secs) }
+    if (there != null) Words(L.t("Arrive {0}", there), 13.sp, LocalVw.current.sub, weight = FontWeight.Bold)
 }
 
 @Composable
