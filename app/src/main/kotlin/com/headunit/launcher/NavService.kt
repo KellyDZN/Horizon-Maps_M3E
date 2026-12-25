@@ -8,10 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
@@ -28,6 +24,13 @@ class NavService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // one of the notification's buttons
+        val button = intent?.action
+        if (button == ACTION_END || button == ACTION_MUTE) {
+            try { onButton?.invoke(button) } catch (e: Throwable) { }
+            if (!running) stopSelf()
+            return START_NOT_STICKY
+        }
         val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty().ifBlank { L.t("Navigating") }
         plainText = text
         lastSig = ""
@@ -36,6 +39,8 @@ class NavService : Service() {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(ID, n)
             running = true
+            // (the turn may have been worked out before the service was up: standing still, no other update would follow)
+            again?.let { postExec.execute(it) }
         } catch (e: Exception) {
             // not allowed to start in the foreground right now (e.g. no location permission): just stop
             running = false
@@ -46,7 +51,7 @@ class NavService : Service() {
 
     override fun onDestroy() {
         running = false
-        lastSig = ""
+        lastSig = ""; again = null
         super.onDestroy()
     }
 
@@ -54,13 +59,19 @@ class NavService : Service() {
         private const val ID = 7
         private const val CHANNEL = "nav"
         private const val EXTRA_TEXT = "text"
-        private const val GREEN = 0xFF1F6F43.toInt()
+        const val ACTION_END = "com.headunit.launcher.END"
+        const val ACTION_MUTE = "com.headunit.launcher.MUTE"
+        const val ACTION_FUEL = "com.headunit.launcher.FUEL"
+        /** What the End and Mute buttons do (set by the app's screen while it's there). */
+        @Volatile var onButton: ((String) -> Unit)? = null
+        /** The last update, to post once more when the service (re)starts. */
+        @Volatile private var again: Runnable? = null
 
         @Volatile private var running = false
         @Volatile private var plainText = L.t("Navigating")
         private var lastSig = ""
         private var lastPost = 0L
-        private val arrows = HashMap<Int, Bitmap>()
+        private var lastTurn = ""
 
         private fun channel(ctx: Context) {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -142,22 +153,11 @@ class NavService : Service() {
             }
         }
 
-        /** The arrow, white on a green rounded square, for the notification's big picture (made once per arrow). */
-        private fun bigArrow(ctx: Context, res: Int): Bitmap? = arrows[res] ?: try {
-            val size = 144
-            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val c = Canvas(bmp)
-            c.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 32f, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GREEN })
-            val d = ctx.getDrawable(res)
-            if (d != null) {
-                val pad = 20
-                d.setBounds(pad, pad, size - pad, size - pad)
-                d.draw(c)
-            }
-            if (arrows.size > 20) arrows.clear()
-            arrows[res] = bmp
-            bmp
-        } catch (e: Throwable) { null }
+        private fun button(ctx: Context, label: String, action: String): Notification.Action = Notification.Action.Builder(null as android.graphics.drawable.Icon?, label,
+            if (action == ACTION_FUEL) PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).setAction(action)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            else PendingIntent.getService(ctx, if (action == ACTION_END) 3 else 4, Intent(ctx, NavService::class.java).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
 
         /**
          * Shows the next turn in the notification. Cheap to call often: it only posts when what's shown changes
@@ -165,19 +165,21 @@ class NavService : Service() {
          * the system (Android drops apps that update notifications too fast).
          * [on] false (the setting is off) keeps the plain "Navigating to ..." notification.
          */
-        fun update(ctx: Context, t: TurnInfo?, eta: EtaInfo?, imperial: Boolean, left: Boolean, roundaboutClockwise: Boolean, on: Boolean) {
+        fun update(ctx: Context, t: TurnInfo?, eta: EtaInfo?, imperial: Boolean, left: Boolean, roundaboutClockwise: Boolean, on: Boolean, bar: TripBar? = null) {
+            val post = Runnable { try { updateNow(ctx, t, eta, imperial, left, roundaboutClockwise, on, bar) } catch (e: Throwable) { } }
+            again = post
             if (!running) return
             // (posted on a thread of its own, and skipped while the last post is still going: the system's notification service can
             // stall for seconds on a hot phone, and called from the car screen's tick that froze the whole screen, Dotancom #489)
             if (!posting.compareAndSet(false, true)) return
-            try { postExec.execute { try { updateNow(ctx, t, eta, imperial, left, roundaboutClockwise, on) } finally { posting.set(false) } } }
+            try { postExec.execute { try { post.run() } finally { posting.set(false) } } }
             catch (e: Throwable) { posting.set(false) }
         }
 
         private val postExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "nav-notify").apply { isDaemon = true } }
         private val posting = java.util.concurrent.atomic.AtomicBoolean(false)
 
-        private fun updateNow(ctx: Context, t: TurnInfo?, eta: EtaInfo?, imperial: Boolean, left: Boolean, roundaboutClockwise: Boolean, on: Boolean) {
+        private fun updateNow(ctx: Context, t: TurnInfo?, eta: EtaInfo?, imperial: Boolean, left: Boolean, roundaboutClockwise: Boolean, on: Boolean, bar: TripBar?) {
             try {
                 val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 if (!on || t == null) {
@@ -190,29 +192,36 @@ class NavService : Service() {
                 val dist = Geo.fmtDist(t.dist, imperial)
                 val doing = what(t)
                 val road = t.street.ifBlank { t.sign }
-                val arrive = eta?.arrive.orEmpty()
                 val res = arrowRes(t.maneuver, left, roundaboutClockwise)
-                val sig = "$dist|$doing|$road|$arrive|$res"
+                val rest = if (eta == null) "" else eta.arrive + " · " + Geo.fmtDur(eta.secs) + " · " + Geo.fmtDist(eta.dist, imperial)
+                // (the bar moves in steps of half a percent: finer than that can't be seen)
+                val turn = "$doing|$road|$res|${bar?.muted}|${bar?.points?.size}"
+                val sig = "$dist|$rest|${bar?.let { it.at / 5 }}|$turn"
                 if (sig == lastSig) return
                 val now = SystemClock.elapsedRealtime()
-                val sameTurn = lastSig.substringAfter('|') == sig.substringAfter('|')
-                if (sameTurn && now - lastPost < 1000) return
-                lastSig = sig
+                if (turn == lastTurn && lastSig.isNotEmpty() && lastSig != "plain" && now - lastPost < 1000) return
+                lastSig = sig; lastTurn = turn
                 lastPost = now
                 channel(ctx)
                 val b = Notification.Builder(ctx, CHANNEL)
-                    .setSmallIcon(res)
-                    .setContentTitle("$dist · $doing")
-                    .setContentText(road.ifBlank { plainText })
+                    .setSmallIcon(LiveNav.small(ctx, res))
+                    .setContentTitle(dist + " · " + road.ifBlank { doing })
+                    .setContentText(rest.ifBlank { plainText })
                     .setContentIntent(openApp(ctx))
-                .addAction(closeAction(ctx))
                     .setCategory(Notification.CATEGORY_NAVIGATION)
-                    .setColor(GREEN)
+                    .setColor(LiveNav.accent(ctx))
                     .setShowWhen(false)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
-                if (arrive.isNotBlank()) b.setSubText(L.t("Arrive {0}", arrive))
-                bigArrow(ctx, res)?.let { b.setLargeIcon(it) }
+                    .setLargeIcon(LiveNav.arrow(ctx, res))
+                if (bar == null) b.addAction(closeAction(ctx))
+                else {
+                    b.addAction(button(ctx, L.t("End"), ACTION_END))
+                    b.addAction(button(ctx, if (bar.muted) L.t("Sound") else L.t("Mute"), ACTION_MUTE))
+                    if (bar.fuel) b.addAction(button(ctx, L.t("Fuel"), ACTION_FUEL))
+                    if (Build.VERSION.SDK_INT >= 36) LiveNav.live(ctx, b, bar, dist)
+                    else b.setProgress(TripBar.SCALE, bar.at, false)
+                }
                 nm.notify(ID, b.build())
             } catch (e: Throwable) { /* a notification problem must never stop guidance */ }
         }

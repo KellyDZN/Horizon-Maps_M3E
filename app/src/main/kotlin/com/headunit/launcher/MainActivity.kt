@@ -162,16 +162,21 @@ class MainActivity : ComponentActivity() {
         // the next turn in the navigation notification (for car launchers, watches and other screens that read it);
         // NavService only posts when what's shown changes, at most about once a second
         lifecycleScope.launch {
-            snapshotFlow { if (guiding()) Pair(engine.turn, engine.eta) else null }
+            snapshotFlow { if (guiding()) Triple(engine.turn, engine.eta, engine.soundMode) else null }
                 .collect { te ->
                     // (with Android Auto on, the car screen's guidance keeps the notification up to date: one source, so it can't
                     // flick between two slightly different distances)
                     if (te != null && !RouteSync.carConnected()) try {
                         NavService.update(applicationContext, te.first, te.second, engine.imperial, !engine.mirrored,
-                            engine.roundaboutClockwise, prefs.b(PreferenceKeys.TURN_NOTIF, true))
+                            engine.roundaboutClockwise, prefs.b(PreferenceKeys.TURN_NOTIF, true), engine.tripBar())
                     } catch (e: Throwable) { }
                 }
         }
+
+        NavService.onButton = { b -> runOnUiThread {
+            if (b == NavService.ACTION_END) engine.endRoute()
+            else if (b == NavService.ACTION_MUTE) engine.toggleMute()
+        } }
 
         if (savedInstanceState == null) handleShared(intent)
 
@@ -314,6 +319,8 @@ class MainActivity : ComponentActivity() {
     private fun handleShared(i: android.content.Intent?) {
         // the Close button on the notification (desko1973, #439): as Close Horizon Nav in the app's menu
         if (i?.action == NavService.ACTION_CLOSE) { closeApp(); return }
+        // Fuel on the notification: the stops of the trip card
+        if (i?.action == NavService.ACTION_FUEL) { if (engine.route != null) engine.stopsAsked++; return }
         val text = ExternalLinks.textOf(i) ?: return
         // a destination from a voice assistant (Gemini, Google Assistant): its route choice waits for a tap
         val fromAssistant = i?.action == "android.intent.action.NAVIGATE" || i?.dataString?.startsWith("google.navigation:") == true
@@ -391,6 +398,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         if (!::engine.isInitialized) return
         if (!RouteSync.carConnected()) NavService.stop(applicationContext)
+        NavService.onButton = null
         engine.shutdown()
     }
 }

@@ -431,6 +431,28 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** 0 = all sound, 1 = alerts only, 2 = off. Falls back to the old on/off voice setting. */
     val soundMode: Int get() = prefs.i(PreferenceKeys.SOUND_MODE, if (prefs.b(PreferenceKeys.VOICE, true)) 0 else 2).coerceIn(0, 2)
     val voiceOn: Boolean get() = soundMode != 2
+    /** Everything off, and back on (the notification's Mute). */
+    fun toggleMute() { prefs.put(PreferenceKeys.SOUND_MODE, if (soundMode == 2) 0 else 2) }
+
+    /** Goes up when the notification asks for the stops page of the trip card. */
+    var stopsAsked by mutableIntStateOf(0)
+
+    /** The route as the notification's bar shows it, or null without one. */
+    fun tripBar(): TripBar? {
+        val r = route ?: return null
+        if (previewing || r.len <= 0.0) return null
+        val at = curProgress
+        val next = ArrayList<Double>()
+        for (s in r.steps) {
+            if (s.off <= at + 5.0) continue
+            val m = s.maneuver.uppercase()
+            if (m == "STRAIGHT" || m == "FOLLOW" || m.startsWith("DEPART") || m.startsWith("ARRIVE")) continue
+            next += s.off
+            if (next.size >= 12) break
+        }
+        return TripBar(r.len, at, next, soundMode == 2, !hideFuel)
+    }
+
     fun cycleSound() {
         val n = (soundMode + 1) % 3
         prefs.put(PreferenceKeys.SOUND_MODE, n)
@@ -5067,7 +5089,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (fresh && (cardStops != null || cardStopsJob?.isActive == true)) {
             // (the ones driven past since are taken off)
             val gone = curProgress - cardStopsFrom
-            if (kind != "parking" && gone > 50.0) cardStops = cardStops?.mapNotNull { n -> (n.dist - gone).let { if (it < 0) null else n.copy(dist = it) } }?.also { cardStopsFrom = curProgress }
+            if (kind != "parking" && gone > 50.0) cardStops = cardStops?.mapNotNull { n -> if (!n.ahead) n else (n.dist - gone).let { if (it < 0) null else n.copy(dist = it) } }?.also { cardStopsFrom = curProgress }
             return
         }
         val here = fix?.pos ?: rt.pts.firstOrNull() ?: return
@@ -5082,7 +5104,19 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val work = searchScope.async {
                 try {
                     if (park) findNearby(kind, end ?: here, end ?: here, rt, false, progress, 900, 0, 0.0, fuelType, false, false)
-                    else findNearby(kind, here, here, rt, true, progress, 6000, 0, 0.0, fuelType, fuelLive, false)
+                    else {
+                        val along = findNearby(kind, here, here, rt, true, progress, 6000, 0, 0.0, fuelType, fuelLive, false).filter { it.dist >= 0.0 }.sortedBy { it.dist }
+                        // (a short route has few on it: the ones round you and round the destination follow after)
+                        if (along.size >= 8) along else {
+                            val more = ArrayList<Nearby>()
+                            for (c in listOfNotNull(here, end?.takeIf { Geo.dist(it, here) > 4000.0 })) try {
+                                more += findNearby(kind, c, here, rt, false, progress, if (kind == "services") 20_000 else 6000, 0, 0.0, fuelType, fuelLive, false)
+                            } catch (e: Exception) { }
+                            val out = ArrayList(along)
+                            for (n in more.sortedBy { it.dist }) if (out.none { Geo.dist(it.place.pos, n.place.pos) < 80.0 }) out += n.copy(ahead = false)
+                            out
+                        }
+                    }
                 } catch (e: Exception) { emptyList() }
             }
             val found = kotlinx.coroutines.withTimeoutOrNull(30_000L) { work.await() }
@@ -5090,8 +5124,34 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // (nothing, perhaps for want of a signal: asked again sooner)
             if (found.isNullOrEmpty()) cardStopsAt = now - 270_000L
             val list = if (kind == "charging") found?.let { filterChargers(it) } else found
-            cardStops = list.orEmpty().filter { it.dist >= 0.0 }.distinctBy { it.place.name + Math.round(it.dist / 100.0) }.sortedBy { it.dist }.take(3)
+            // (along the route first, in order, then the others by distance)
+            cardStops = list.orEmpty().distinctBy { it.place.name + Math.round(it.dist / 100.0) }.sortedWith(compareBy({ !it.ahead }, { it.dist })).take(40)
         }
+    }
+
+    private var stopShown = false
+
+    /** A place of the stops page tapped: its pin on the map, in the middle of what the cards leave free. */
+    fun showCardStop(n: Nearby) {
+        if (isCar || chain != null || chainBusy) return
+        stopShown = true
+        following = false
+        val p = n.place.pos
+        try {
+            map.showChain(listOf(MapBinding.ChainPin(p, "", Logos.cached(Logos.domainFor(n.place)), true)), null)
+            val top = panels[1][1].toDouble().let { if (it in 0.2..0.95) it else 0.45 }
+            // (a box of about 300 m round it, which sets how far the map zooms in)
+            map.fitFrac(listOf(LL(p.lat - 0.0014, p.lon - 0.0014), LL(p.lat + 0.0014, p.lon + 0.0014)), 0.22, 0.14, 0.22, (1.0 - top) + 0.03)
+        } catch (e: Exception) { }
+        scheduleRecentre(20_000)
+    }
+
+    /** The stops page went away: the pin too, and the map follows you again. */
+    fun hideCardStop() {
+        if (!stopShown) return
+        stopShown = false
+        if (chain == null && !chainBusy && nearbyKind == null) try { map.clearChain() } catch (e: Exception) { }
+        if (!following && route != null && !previewing) try { recenter() } catch (e: Exception) { }
     }
 
     /** Places along the route ahead from Mapbox: its category search round a point every 8 km or so (at most 5, asked together). */

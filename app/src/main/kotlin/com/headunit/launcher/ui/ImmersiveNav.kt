@@ -366,6 +366,15 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val hClass = com.headunit.launcher.ScreenFit.heightClass(heightDp)
         // the trip sheet pulled up (also steps the turn card down to one line)
         var tripOpen by remember { mutableStateOf(false) }
+        // (Fuel tapped on the notification; the older cards have no stops page, so there it's the usual list)
+        LaunchedEffect(engine.stopsAsked) {
+            if (engine.stopsAsked > 0 && engine.route != null) {
+                engine.stopsAsked = 0
+                val style = tripCardStyle(engine.prefs)
+                if (style == "compact" || style == "original") engine.loadNearby(if (engine.hideFuel) "charging" else "fuel", false)
+                else { engine.prefs.put(PreferenceKeys.TRIP_PAGE, 2); tripOpen = true }
+            }
+        }
         // Landscape (a phone held sideways, a head unit, a tablet): the cards are sized as a share of the width (about 30%, at least 90%
         // and at most 125% of the 380 dp they always were), so a big screen gets bigger cards and a phone's are a little smaller. The
         // width slider and the card size slider still work on top. On a short screen (under 640 dp tall) the trip card is slim, as the

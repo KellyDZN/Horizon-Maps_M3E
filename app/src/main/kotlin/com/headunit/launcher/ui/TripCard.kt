@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -89,6 +93,7 @@ import com.headunit.launcher.BarEvent
 import com.headunit.launcher.EtaInfo
 import com.headunit.launcher.Geo
 import com.headunit.launcher.L
+import com.headunit.launcher.LL
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
@@ -563,7 +568,10 @@ private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close:
     var kind by rememberSaveable { mutableStateOf("") }
     val shown = kind.ifEmpty { power }
     LaunchedEffect(shown, engine.route) { engine.findCardStops(shown) }
-    val each = (height - 42.dp - 46.dp - 14.dp - 6.dp) / 3
+    // (a little less than a third of the room, so the next row peeks out: there's more to scroll to)
+    val each = ((height - 42.dp - 46.dp - 14.dp) / 3.3f).coerceAtLeast(40.dp)
+    var picked by remember(shown, engine.route) { mutableStateOf<LL?>(null) }
+    DisposableEffect(shown) { onDispose { engine.hideCardStop() } }
     val ink = if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.4f) Color(0xFF0C1C38) else Color.White
     Column(Modifier.fillMaxWidth().height(height), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -590,17 +598,27 @@ private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close:
             if (found == null) CircularProgressIndicator(Modifier.size(34.dp), color = c.accent, strokeWidth = 4.dp)
             else Text(L.t(if (shown == "parking") "Nothing found nearby" else "Nothing found along the route ahead"), color = c.sub, maxLines = 2,
                 style = TextStyle(fontFamily = AppFont, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-        } else Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            found.forEachIndexed { i, n ->
-                Row(Modifier.fillMaxWidth().height(each).clip(rowShape(i, found.size)).background(c.tile).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Num(n.place.name, 15.sp, c.text, Modifier.weight(1f).padding(end = 8.dp))
-                    n.price?.let { Num(fmtFuelPrice(it, n.unit), 14.sp, if (c.surface.luminance() > 0.5f) Color(0xFF1B873A) else Good, Modifier.padding(end = 10.dp)) }
-                    // (parking is looked for round the destination: how long the walk from it is)
-                    Num(if (shown == "parking") L.t("{0} min walk", maxOf(1, Math.round(n.dist / 80.0).toInt())) else Geo.fmtDist(n.dist, engine.imperial),
-                        if (shown == "parking") 13.sp else 16.sp, c.text, Modifier.padding(end = 10.dp))
-                    val round = minOf(42.dp, each - 8.dp)
-                    Box(Modifier.size(round).pressClick { close(); if (shown == "parking") engine.parkAt(n) else engine.addStop(n.place) }.clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, L.t("Add stop"), tint = ink, modifier = Modifier.size(round * 0.6f))
+        } else {
+            val list = rememberLazyListState()
+            LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) onTouch() }
+            LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)), list, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                itemsIndexed(found) { i, n ->
+                    val on = picked == n.place.pos
+                    Row(Modifier.fillMaxWidth().height(each).clip(rowShape(i, found.size)).background(if (on) c.accent.copy(alpha = 0.3f).compositeOver(c.surface) else c.tile)
+                        .clickable { picked = n.place.pos; onTouch(); engine.showCardStop(n) }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy((-5).dp)) {
+                            Num(n.place.name, 15.sp, c.text)
+                            if (shown != "parking" && !n.ahead) Num(L.t("Nearby"), 10.sp, c.sub, weight = FontWeight.Bold)
+                            else if (n.detourMin > 0) Num(L.t("+{0} min", n.detourMin), 10.sp, c.sub, weight = FontWeight.Bold)
+                        }
+                        n.price?.let { Num(fmtFuelPrice(it, n.unit), 14.sp, if (c.surface.luminance() > 0.5f) Color(0xFF1B873A) else Good, Modifier.padding(end = 10.dp)) }
+                        // (parking is looked for round the destination: how long the walk from it is)
+                        Num(if (shown == "parking") L.t("{0} min walk", maxOf(1, Math.round(n.dist / 80.0).toInt())) else Geo.fmtDist(n.dist, engine.imperial),
+                            if (shown == "parking") 13.sp else 16.sp, c.text, Modifier.padding(end = 10.dp))
+                        val round = minOf(42.dp, each - 8.dp)
+                        Box(Modifier.size(round).pressClick { close(); if (shown == "parking") engine.parkAt(n) else engine.addStop(n.place) }.clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, L.t("Add stop"), tint = ink, modifier = Modifier.size(round * 0.6f))
+                        }
                     }
                 }
             }
