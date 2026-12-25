@@ -6,7 +6,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ### New
 - Three new speedometers (round dial, the limit sign as the dial, filling level): swipe left or right on it to switch, or pick the original in Settings
-- Average speed display: it flips over to the timer when tapped, and a swipe left or right switches its design
+- Average speed display: three new designs (time balance ring, route ring in twelve coloured pieces, race against the plan). Swipe to switch, tap to open it with where your time went or a stopwatch, hold to reset
 - Movable music player: hold the cover and slide it up or down; in the lower half it opens upwards
 - Movable map buttons: hold the compass or menu button and slide it up or down, and it stays there; they are no longer cut off while the map menu opens or closes, and the menu opens from where you moved them: downwards near the top, upwards near the bottom, with a calmer animation and a slower way shut
 - New app icon in purple and pink, shown on black with a faint glow when the app starts
@@ -21,8 +21,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - AMOLED theme (Settings, App theme): M3E Extended on pure black, dark by day too, with a fine outline round each card. The map itself stays as it is
 - Compact bar while navigating: on an upright screen the bar along the bottom is about half as tall, with time left, arrival, distance and End in one row and a new route strip. Swipe up for Fuel, Add stop and Sound. Switch back under Settings, HUD
 - New app theme "M3E Extended" (Settings, App theme): Material 3 Expressive shapes and springy buttons in your phone's Material You colours
-- Trip values now count by themselves: from above 10 km/h, and breaks of more than two minutes are left out. A green or red dot shows which. Tap the display for a pause button and the time counted. Each drive is saved on the phone
-- Trip values: across from the speedometer, your average speed, top speed and the minutes gained or lost on this route. Pick Design A, Design C or Off under Speed display (upright screen)
+- Trip values now count by themselves: from above 10 km/h, and breaks of more than two minutes are left out. Each drive is saved on the phone
+- Trip values: across from the speedometer, your average speed and the time gained or lost on this route. Pick a design or Off under Speed display (upright screen)
 - New app icon: simpler, in Material 3 Expressive style
 - Rounded font and a new trip sheet: Google Sans Flex Rounded throughout the app and as a map font, and on an upright screen the time, arrival, distance and buttons in a Material 3 Expressive style
 - Keep my zoom while driving: a new switch in Settings > Map style (off by default). On, the zoom you choose with pinch, + or − stays while you drive, and Re-centre only puts the car back in the middle instead of resetting the zoom (thanks to mrumruf, #623)

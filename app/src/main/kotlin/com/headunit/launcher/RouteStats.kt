@@ -5,7 +5,59 @@ package com.headunit.launcher
  * (lost: below 0); [running] says whether it's counting now, [paused] that the pause button holds it; [seconds] is how long it has counted.
  */
 data class TripValues(val avg: Double? = null, val max: Double? = null, val plan: Double? = null, val gained: Int = 0,
-                      val running: Boolean = false, val paused: Boolean = false, val seconds: Long = 0L)
+                      val running: Boolean = false, val paused: Boolean = false, val seconds: Long = 0L,
+                      val metres: Double = 0.0, val standing: Long = 0L, val gainedSecs: Int = 0, val lostSecs: Int = 0,
+                      /** How far along the route (0..1), where the plan would be by now, and each driven twelfth: 1 faster, 0 as planned, -1 slower. */
+                      val progress: Float = 0f, val planProgress: Float = 0f, val sectors: List<Int> = emptyList())
+
+/**
+ * The route cut into twelve equal pieces: as each is driven, the time it took is held against the time planned for that very
+ * piece. A new route divides what's left anew; the pieces already driven keep their colour.
+ */
+class Sectors {
+    var done: List<Int> = emptyList()
+        private set
+    private var lastLeft = -1.0
+    private var lastRan = 0L
+    private var legDone = 0.0
+    private var legReal = 0.0
+    private var legPlan = 0.0
+
+    /** Nothing was counting: the next figures start a fresh step. */
+    fun gap() { lastLeft = -1.0 }
+
+    /** The standstill since [ranAtStill] turned out to be a break: its time is taken back out. */
+    fun breakSince(ranAtStill: Long) {
+        legReal = (legReal - ((lastRan - ranAtStill) / 1e9).coerceAtLeast(0.0)).coerceAtLeast(0.0)
+        gap()
+    }
+
+    /**
+     * [planAt] gives the planned seconds left with that many metres left. Both ends of a step are read from the same plan, so
+     * fresh traffic figures ahead never colour the piece being driven.
+     */
+    fun add(metresLeft: Double, ranNanos: Long, newRoute: Boolean, planAt: (Double) -> Double) {
+        if (lastLeft < 0.0 || newRoute) { lastLeft = metresLeft; lastRan = ranNanos; return }
+        // (a position that falls back for a moment isn't driven a second time)
+        val left = minOf(metresLeft, lastLeft)
+        val planned = if (left < lastLeft) (planAt(lastLeft) - planAt(left)).coerceAtLeast(0.0) else 0.0
+        legDone += lastLeft - left
+        legReal += ((ranNanos - lastRan) / 1e9).coerceAtLeast(0.0)
+        legPlan += planned
+        lastLeft = left; lastRan = ranNanos
+        while (done.size < COUNT) {
+            val length = (legDone + left) / (COUNT - done.size)
+            if (length <= 0.0 || legDone < length) break
+            val share = length / legDone
+            val diff = (legPlan - legReal) * share
+            val slack = maxOf(2.0, legPlan * share * 0.08)
+            done = done + if (diff > slack) 1 else if (diff < -slack) -1 else 0
+            legDone -= length; legReal *= 1.0 - share; legPlan *= 1.0 - share
+        }
+    }
+
+    companion object { const val COUNT = 12 }
+}
 
 /** One finished (or running) drive, as kept in the history. [id] is the time it started and [end] when it was last counting (ms). */
 data class Ride(val id: Long, val to: String, val seconds: Long, val metres: Double, val avg: Double, val max: Double, val gained: Int,
@@ -45,6 +97,19 @@ class RouteStats {
     private var plan: Double? = null
     private var gainedMs = 0L
     private var rebase = false
+    // standing time counted, time lost along the way, and what the trip display needs of the route
+    private var stoodNanos = 0L
+    private var stoodAtStill = 0L
+    private var lostMs = 0L
+    private var lostAnchor = 0L
+    private var lostAtStill = 0L
+    private var anchorAtStill = 0L
+    private var secsAhead = 0.0
+    private var shown = 0
+    // when the time was last counted on (a rough position counts the time too, but isn't measured from)
+    private var tickNanos = 0L
+    private var leftMetres = 0.0
+    private var sectors = Sectors()
     var values = TripValues()
         private set
 
@@ -53,6 +118,8 @@ class RouteStats {
         running = false; paused = false; startedAt = 0L; ranNanos = 0L; stillSince = 0L; ranAtStill = 0L; gainedAtStill = 0L
         breakSince = 0L; leftOutMs = 0L; endedAt = 0L
         baseArrival = 0L; baseAt = 0L; plan = null; gainedMs = 0L; rebase = false; values = TripValues()
+        stoodNanos = 0L; stoodAtStill = 0L; lostMs = 0L; lostAnchor = 0L; lostAtStill = 0L; anchorAtStill = 0L; secsAhead = 0.0; shown = 0; tickNanos = 0L
+        leftMetres = 0.0; sectors = Sectors()
     }
 
     private fun sameTrip(to: LL) {
@@ -62,14 +129,25 @@ class RouteStats {
 
     private fun publish(): TripValues {
         val enough = seconds >= 10.0 && metres >= 100.0
+        // (steps of five seconds, and nothing under ten: the arrival time always wobbles a little, and the display shouldn't)
+        val now = (gainedMs / 1000L).toInt()
+        if (Math.abs(now - shown) >= 5) shown = if (Math.abs(now) < 10) 0 else Math.round(now / 5f) * 5
+        // (caught up less lost always comes to the time shown)
+        val lost = maxOf(Math.round(lostMs / 5000f) * 5, -shown, 0)
+        // where the plan would be by now: ahead of you by the share of the planned time you're behind
+        val planned = ranNanos / 1e9 + secsAhead + gainedMs / 1000.0
+        val progress = if (metres + leftMetres > 0.0) (metres / (metres + leftMetres)).toFloat().coerceIn(0f, 1f) else 0f
+        val planProgress = if (planned > 0.0) (progress - shown / planned).toFloat().coerceIn(0f, 1f) else 0f
         values = TripValues(if (enough) metres / seconds else null, if (top > 0.0) top else null, plan,
-            Math.round(gainedMs / 60_000.0).toInt(), running, paused, ranNanos / 1_000_000_000L)
+            Math.round(gainedMs / 60_000.0).toInt(), running, paused, ranNanos / 1_000_000_000L,
+            metres, stoodNanos / 1_000_000_000L, shown + lost, lost, progress, planProgress, sectors.done)
         return values
     }
 
     /** A break from [since]: what has been standing since then is taken back out. */
     private fun startBreak(since: Long) {
-        if (stillSince != 0L) { ranNanos = ranAtStill; gainedMs = gainedAtStill }
+        if (stillSince != 0L) { ranNanos = ranAtStill; gainedMs = gainedAtStill; stoodNanos = stoodAtStill; lostMs = lostAtStill; lostAnchor = anchorAtStill; sectors.breakSince(ranAtStill) }
+        else sectors.gap()
         running = false; breakSince = since; stillSince = 0L; last = null; lastMoving = false; lastSpeed = 0.0
     }
 
@@ -84,26 +162,27 @@ class RouteStats {
     fun add(to: LL?, driving: Boolean, pos: LL, speed: Double, accuracy: Double, nanos: Long, wallMs: Long): TripValues {
         if (to == null) { reset(); return values }
         sameTrip(to)
-        if (!driving || paused) { last = null; lastNanos = 0L; return publish() }
+        if (!driving || paused) { last = null; lastNanos = 0L; tickNanos = 0L; return publish() }
         val good = accuracy <= 50.0
         if (!running) {
             if (speed > START && good) {
                 running = true
                 if (startedAt == 0L) startedAt = wallMs
                 if (breakSince != 0L) { leftOutMs += (nanos - breakSince) / 1_000_000L; breakSince = 0L }
-                last = pos; lastNanos = nanos; lastMoving = true; lastSpeed = speed
+                last = pos; lastNanos = nanos; tickNanos = nanos; lastMoving = true; lastSpeed = speed
             }
             return publish()
         }
-        val step = if (lastNanos == 0L) 0L else (nanos - lastNanos).coerceAtLeast(0L)
-        val dt = step / 1e9
+        val step = if (tickNanos == 0L) 0L else (nanos - tickNanos).coerceAtLeast(0L)
+        val dt = if (lastNanos == 0L) 0.0 else (nanos - lastNanos).coerceAtLeast(0L) / 1e9
         // (no positions for a long while after standing: that was a break too)
         if (dt > BREAK_S && !lastMoving) { startBreak(if (stillSince != 0L) stillSince else lastNanos); return publish() }
         if (speed < STILL) {
-            if (stillSince == 0L) { stillSince = nanos; ranAtStill = ranNanos + step; gainedAtStill = gainedMs }
+            if (stillSince == 0L) { stillSince = nanos; ranAtStill = ranNanos + step; gainedAtStill = gainedMs; stoodAtStill = stoodNanos; lostAtStill = lostMs; anchorAtStill = lostAnchor }
             else if ((nanos - stillSince) / 1e9 > BREAK_S) { startBreak(stillSince); return publish() }
         } else stillSince = 0L
-        ranNanos += step
+        ranNanos += step; tickNanos = nanos
+        if (speed < STILL) stoodNanos += step
         if (speed >= STILL) endedAt = wallMs
         val moving = speed > MOVING && good
         val from = last
@@ -130,11 +209,13 @@ class RouteStats {
 
     /**
      * Takes the time and distance left, each time they're worked out while driving. [newRoute]: this is the first figure for
-     * a new route. While nothing is counting, the minutes stay as they were.
+     * a new route; [planAt]: the planned seconds left with that many metres left. While nothing is counting, the minutes stay as they were.
      */
-    fun eta(to: LL, nowMs: Long, secsLeft: Double, metresLeft: Double, newRoute: Boolean): TripValues {
+    fun eta(to: LL, nowMs: Long, secsLeft: Double, metresLeft: Double, newRoute: Boolean, planAt: ((Double) -> Double)? = null): TripValues {
         sameTrip(to)
-        if (!running || secsLeft <= 0.0) return values
+        if (!running || secsLeft <= 0.0) { sectors.gap(); return values }
+        secsAhead = secsLeft; leftMetres = metresLeft
+        if (planAt != null) sectors.add(metresLeft, ranNanos, newRoute, planAt)
         val arrival = nowMs + (secsLeft * 1000).toLong()
         // (the first seconds of a trip still settle, as traffic and incidents arrive: they don't count as time lost)
         if (baseArrival == 0L || nowMs - baseAt < SETTLE_MS) {
@@ -142,8 +223,11 @@ class RouteStats {
             baseArrival = arrival; leftOutMs = 0L
             rebase = false
             if (metresLeft > 0.0) plan = metresLeft / secsLeft
+            lostMs = 0L; lostAnchor = 0L
         } else if (rebase && newRoute) { baseArrival = arrival + gainedMs - leftOutMs; rebase = false }
         gainedMs = baseArrival + leftOutMs - arrival
+        // (small wobbles of the arrival time don't count as time lost or caught up)
+        if (kotlin.math.abs(gainedMs - lostAnchor) >= WOBBLE_MS) { if (gainedMs < lostAnchor) lostMs += lostAnchor - gainedMs; lostAnchor = gainedMs }
         return publish()
     }
 
@@ -159,5 +243,6 @@ class RouteStats {
         const val STILL = 5.0 / 3.6
         const val BREAK_S = 120.0
         const val SETTLE_MS = 30_000L
+        const val WOBBLE_MS = 20_000L
     }
 }

@@ -842,6 +842,7 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nClusterCard.rows(code))
         for (code in m.keys) addOwn(m, code, I18nPoliceWarn.rows(code))
         for (code in m.keys) addOwn(m, code, I18nWaze.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nTripHud.rows(code))
         for (code in m.keys) addOwn(m, code, I18nMapMenu.rows(code))
         for (code in m.keys) addOwn(m, code, I18nExtras.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSharedReports.rows(code))

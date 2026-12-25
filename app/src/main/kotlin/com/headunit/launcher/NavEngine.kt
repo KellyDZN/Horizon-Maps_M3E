@@ -81,10 +81,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var rideSavedAt = 0L
     private var rideWasRunning = false
 
-    /** The pause button of the trip display. */
-    fun toggleTripPause() {
-        tripValues = routeStats.setPaused(!routeStats.values.paused, android.os.SystemClock.elapsedRealtimeNanos())
+    /** Long press on the trip display: the drive so far is kept, and everything counts from zero again. */
+    fun restartTrip() {
         saveRide()
+        routeStats.reset(); tripValues = TripValues(); statsRoute = null; rideWasRunning = false
     }
 
     /** Keeps the drive in the history (from time to time while driving, and when it stops or ends). */
@@ -7928,6 +7928,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** The route the smoothing is for: a new route, a reroute or another route picked shows its own time straight away. */
     private var etaSmoothFor: Route? = null
 
+    /** The planned seconds with [left] metres of the route to go, by the same timing the time left uses. */
+    private fun plannedLeft(r: Route, tt: TtTiming?, left: Double): Double {
+        val at = r.len - left
+        fun delays(all: List<DelaySeg>) = all.sumOf { d -> d.secs * ((d.end - max(at, d.off)) / max(1.0, d.end - d.off)).coerceIn(0.0, 1.0) }
+        if (tt != null) return tt.free * (left / tt.span).coerceIn(0.0, 1.2) + delays(tt.delays)
+        return NavigationPolicy.remainingSegmentTime(r.cum, r.segmentTimes, at)
+            ?: ((if (r.len > 0) left / r.len else 0.0).let { f -> r.freeFlow * f + if (r.delays.isEmpty()) r.delay * f else delays(r.delays) })
+    }
+
     private fun updateGuidance(progress: Double, light: Boolean = false) {
         val r = route ?: return
         val rem = max(0.0, r.len - progress)
@@ -7965,13 +7974,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // Keep the delay figure separate from travel time; it is the traffic delay still ahead, not a second addition.
             var delayMin = Math.round(ahead2 / 60.0).toInt()
             // TomTom's own timing of this road (a Mapbox route with a TomTom key): the longer of the two is used
+            var slowerTiming: TtTiming? = null
             ttTiming?.takeIf { it.route === r && it.span > 0 }?.let { t ->
                 val ttAhead = t.delays.sumOf { d ->
                     val span = max(1.0, d.end - d.off)
                     d.secs * ((d.end - max(progress, d.off)) / span).coerceIn(0.0, 1.0)
                 }
                 val ttSecs = t.free * (rem / t.span).coerceIn(0.0, 1.2) + ttAhead
-                if (ttSecs > secs) { secs = ttSecs; delayMin = max(delayMin, Math.round(ttAhead / 60.0).toInt()) }
+                if (ttSecs > secs) { slowerTiming = t; secs = ttSecs; delayMin = max(delayMin, Math.round(ttAhead / 60.0).toInt()) }
             }
             // the time left is smoothed over about half a minute, so a traffic figure that flips back and forth between route
             // refreshes doesn't make the arrival time jump up and down; a change of over 15 minutes shows at once
@@ -7989,7 +7999,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // the minutes gained or lost: only while really driving, not while a changed route is still being worked out
             dest?.pos?.let { to ->
                 if (via.size != statsStops) { statsStops = via.size; routeStats.stopsChanged() }
-                if (!previewing && simMode == 0 && !busy) tripValues = routeStats.eta(to, nowMs, secs, rem, r !== statsRoute).also { statsRoute = r }
+                if (!previewing && simMode == 0 && !busy) tripValues = routeStats.eta(to, nowMs, secs, rem, r !== statsRoute) { left -> plannedLeft(r, slowerTiming, left) }.also { statsRoute = r }
             }
             val arrive = Clock.hm(nowMs + (secs * 1000).toLong())
             eta = EtaInfo(arrive, rem, secs, delayMin)

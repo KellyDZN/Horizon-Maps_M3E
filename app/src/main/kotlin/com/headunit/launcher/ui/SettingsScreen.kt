@@ -1583,7 +1583,7 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SChoice(L.t("Map buttons while navigating"), listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
                 prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it },
                 L.t("How the map menu opens, at the middle of the right side")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
-            SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
+            SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "w" to "Design 1", "s" to "Design 3", "r" to "Design 5"), tripStyle(prefs)) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
             SChoice(L.t("Speedometer"), listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"), speedStyle(engine), wrap = true) { prefs.put(PreferenceKeys.SPEED_STYLE, it) }
             SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
                 L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }

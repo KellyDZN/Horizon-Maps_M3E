@@ -76,4 +76,67 @@ class RouteStatsTest {
         assertNull(a.add(null, true, at(41), 20.0, 5.0, 41_000_000_000L, 41_000L).avg)
         assertNull(a.ride("Home"))
     }
+
+    /** 12 km planned at 20 m/s; drives it a second at a time at the speed given for each place, and hands every figure on. */
+    private fun drive(a: RouteStats, from: Double, to: Double, sec: IntArray, bump: Double = 0.0, speed: (Double) -> Double) {
+        var x = from
+        while (x < to) {
+            val v = speed(x)
+            x += v; sec[0]++
+            step(a, x, v, sec, bump)
+        }
+    }
+
+    private fun step(a: RouteStats, x: Double, v: Double, sec: IntArray, bump: Double = 0.0, accuracy: Double = 5.0) {
+        val left = 12_000.0 - x
+        a.add(home, true, LL(50.0 + x / 111_195.0, 8.0), v, accuracy, sec[0] * 1_000_000_000L, sec[0] * 1000L)
+        a.eta(home, 1_000_000L + sec[0] * 1000L, left / 20.0 + bump, left, sec[0] == 1) { it / 20.0 + bump }
+    }
+
+    @Test fun sectorsFollowTheirOwnPlan() {
+        val a = RouteStats(); val sec = intArrayOf(0)
+        // two pieces as planned, two fast, two slow, then a jam is reported far ahead: that colours nothing here
+        drive(a, 0.0, 2010.0, sec) { 20.0 }
+        drive(a, 2020.0, 4010.0, sec) { 30.0 }
+        drive(a, 4020.0, 6020.0, sec) { 10.0 }
+        drive(a, 6020.0, 8030.0, sec, bump = 600.0) { 20.0 }
+        assertEquals(listOf(0, 0, 1, 1, -1, -1, 0, 0), a.values.sectors)
+        assertEquals(8030.0 / 12_000.0, a.values.progress.toDouble(), 0.02)
+        // about ten minutes later than planned, so the plan is ahead
+        assertEquals(true, a.values.gainedSecs - a.values.lostSecs < -600)
+        assertEquals(true, a.values.planProgress > a.values.progress)
+    }
+
+    @Test fun aBreakIsNeitherLostNorCaughtUp() {
+        val a = RouteStats(); val sec = intArrayOf(0)
+        drive(a, 0.0, 1500.0, sec) { 20.0 }
+        val before = a.values
+        for (i in 1..400) { sec[0]++; step(a, 1500.0, 0.0, sec) }
+        assertEquals(false, a.values.running)
+        assertEquals(before.standing, a.values.standing)
+        drive(a, 1500.0, 4100.0, sec) { 20.0 }
+        assertEquals(0, a.values.gainedSecs)
+        assertEquals(0, a.values.lostSecs)
+        assertEquals(listOf(0, 0, 0, 0), a.values.sectors)
+        assertEquals(205.0, a.values.seconds.toDouble(), 4.0)
+    }
+
+    @Test fun aRedLightIsLostAndCanBeCaughtUp() {
+        val a = RouteStats(); val sec = intArrayOf(0)
+        drive(a, 0.0, 1500.0, sec) { 20.0 }
+        for (i in 1..60) { sec[0]++; step(a, 1500.0, 0.0, sec) }
+        assertEquals(60.0, a.values.lostSecs.toDouble(), 5.0)
+        assertEquals(60L, a.values.standing)
+        drive(a, 1500.0, 4500.0, sec) { 30.0 }
+        assertEquals(50.0, a.values.gainedSecs.toDouble(), 10.0)
+        assertEquals(60.0, a.values.lostSecs.toDouble(), 20.0)
+    }
+
+    @Test fun roughPositionsDontSpeedUpTheClock() {
+        val a = RouteStats(); val sec = intArrayOf(0)
+        drive(a, 0.0, 1000.0, sec) { 20.0 }
+        val was = a.values.seconds
+        for (i in 1..20) { sec[0]++; step(a, 1000.0 + i * 20, 20.0, sec, accuracy = 90.0) }
+        assertEquals(was + 20, a.values.seconds)
+    }
 }

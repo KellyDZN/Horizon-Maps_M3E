@@ -400,9 +400,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val screenH = maxHeight
         val screenW = maxWidth
         // the trip display (average, top speed, minutes): upright route screen only. The buttons move up to make room for it
-        val hudStyle = engine.prefs.s(PreferenceKeys.TRIP_HUD, "a")
+        val hudStyle = tripStyle(engine.prefs)
+        val hudOpen = engine.prefs.s(PreferenceKeys.TRIP_OPEN, "") == "1"
         val hudSize = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
-        val hudReservePx = if (narrow && routing && hudStyle != "off") with(dens) { (tripHudHeight(hudStyle) * hudSize + 8.dp).toPx() } else 0f
+        val hudReservePx = if (narrow && routing && hudStyle != "off") with(dens) { (tripHudHeight(hudOpen) * hudSize + 8.dp).toPx() } else 0f
         // Other routes on a phone held upright (smikkelvriend): the routes come up as a panel along the bottom, the turn card goes
         // to one line, and the speed, Re-centre and trip card step aside, so the map between shows the routes clearly
         val altSheet = narrow && !previewing && engine.altListOpen && engine.route != null
@@ -1014,20 +1015,25 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         if (routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walkUp && !sheetOpenUp && tripPx > 0 &&
             engine.arrival == null && engine.here == null && engine.chain == null && !engine.altListOpen && engine.nearbyKind == null) {
             val onLeft = speedAtEff != "left"
-            val high = tripHudHeight(hudStyle)
-            var size = hudSize
-            with(dens) {
+            fun sizeOf(open: Boolean): Float = with(dens) {
+                val high = tripHudHeight(open)
+                val wide = tripHudWidth(open)
+                var size = hudSize
                 // (no wider than what's left beside the speedometer, and no taller than what's left under the buttons)
-                if (speedWPx > 0) size = minOf(size, (boxW - speedWPx - 48.dp.toPx()) / 104.dp.toPx())
-                val x0 = if (onLeft) 16.dp.toPx() else boxW - 16.dp.toPx() - 104.dp.toPx() * size
-                val x1 = x0 + 104.dp.toPx() * size
+                if (speedWPx > 0) size = minOf(size, (boxW - speedWPx - 48.dp.toPx()) / wide.toPx())
+                val x0 = if (onLeft) 16.dp.toPx() else boxW - 16.dp.toPx() - wide.toPx() * size
+                val x1 = x0 + wide.toPx() * size
                 if (buttonsWPx > 0 && railRect.left < x1 && railRect.right > x0)
                     size = minOf(size, (boxH - tripPx - 16.dp.toPx() - (railRect.top + railRect.height * 0.9f)) / high.toPx())
+                size
             }
+            // (opened but no room for it: folded, rather than gone)
+            val opened = hudOpen && sizeOf(true) >= 0.6f
+            val size = sizeOf(opened)
             // (smaller than this it can't be read: better left out than drawn over the buttons)
             if (size >= 0.6f) {
-                hudW = (104 * size).toInt()
-                TripHud(engine, hudStyle, size, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
+                hudW = (tripHudWidth(opened).value * size).toInt()
+                TripHud(engine, hudStyle, opened, onLeft, size, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
                     .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp))
             }
         }

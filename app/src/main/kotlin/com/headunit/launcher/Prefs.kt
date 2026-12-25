@@ -86,6 +86,8 @@ internal object PreferenceKeys {
     /** The map's lettering: "" = Mapbox's own (DIN Pro), or one of Mapbox's fonts (karthikeyansr: easier to read). */
     const val MAP_FONT = "mapfont"
     const val TRIP_HUD = "triphud"
+    const val TRIP_OPEN = "tripopen"
+    const val TRIP_PANEL = "trippanel"
     // the bar along the bottom while navigating (upright screen): "compact" (default) or "original"
     const val TRIP_BAR = "tripbar"
     // the map buttons while navigating (upright screen): "dock" (default), "tiles" or "stock"
