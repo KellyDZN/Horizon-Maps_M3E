@@ -2327,17 +2327,18 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
     val short = level == com.headunit.launcher.ScreenFit.HeightClass.SHORT
     val prefs = engine.prefs
     // the slim one-row bar (the default), or the original sheet with its handle and buttons always showing
-    val barStyle = prefs.s(PreferenceKeys.TRIP_BAR, "band")
+    val barStyle = tripCardStyle(prefs)
     val compact = barStyle != "original"
-    // the route band (values below it, or above when swapped) draws its own bar
-    val band = barStyle == "band" || barStyle == "bandswap"
+    // the new trip card: its own top, and pages to swipe through when opened
+    val band = barStyle != "original" && barStyle != "compact"
     // (the slim bar stays slim on a tall screen too: the extras come with a swipe up, or their own switches)
     val tall = level == com.headunit.launcher.ScreenFit.HeightClass.TALL && !compact
     val showBarFull = open || tall || prefs.b(PreferenceKeys.SHEET_BAR_FULL, false)
     val showBarThin = !showBarFull && !short
-    val showNext = open || tall || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)
-    val showChips = open || tall || prefs.b(PreferenceKeys.SHEET_CHIPS, false)
-    val showFuel = open || tall || prefs.b(PreferenceKeys.SHEET_FUEL, false)
+    val more = open && !band
+    val showNext = more || tall || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)
+    val showChips = more || tall || prefs.b(PreferenceKeys.SHEET_CHIPS, false)
+    val showFuel = more || tall || prefs.b(PreferenceKeys.SHEET_FUEL, false)
     val shape = ExpressiveSheetShape
     val dc = delayTint(e.delayMin, c.surface)
     val shareCtx = androidx.compose.ui.platform.LocalContext.current
@@ -2345,7 +2346,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
     val arriving = e.dist < 800.0
     // (folds again by itself after a while, so the map isn't left covered while you drive)
     var touched by remember { mutableStateOf(0) }
-    LaunchedEffect(open, touched) { if (open) { delay(15_000L); setOpen(false) } }
+    LaunchedEffect(open, touched) { if (open) { delay(if (band) 30_000L else 15_000L); setOpen(false) } }
     Column(Modifier.fillMaxWidth().panel(12.dp, shape, c.surface)
         .pointerInput(Unit) {
             var dragged = 0f
@@ -2368,7 +2369,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
         // the next stop (#437): here too, as a phone held upright shows this sheet rather than the trip card
         if (showNext) NextStopLine(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp))
         val timeLabel = if (e.delayMin >= 1) L.t("+{0} min", e.delayMin) else L.t("time left")
-        if (band) BandTrip(engine, barStyle == "bandswap", Geo.fmtDur(e.secs), dc, e.arrive, Geo.fmtDist(e.dist, engine.imperial))
+        if (band) TripTop(engine, barStyle, e, dc, onSwipe = { touched++ })
         else if (compact) CompactTrip(engine, Geo.fmtDur(e.secs), timeLabel, dc, e.arrive, Geo.fmtDist(e.dist, engine.imperial))
         else ExpressiveTrip(engine, Geo.fmtDur(e.secs), timeLabel, dc, e.arrive, Geo.fmtDist(e.dist, engine.imperial),
             short, onTap = { touched++ }, close = { setOpen(false) })
@@ -2404,7 +2405,8 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
                     androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.6f, 380f)) { it / 5 },
             exit = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
-            Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            if (band) TripPages(engine, e, minOf(232.dp, screenH * 0.4f), onTouch = { touched++ }, close = { setOpen(false) })
+            else Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (compact) TripActions(engine, onTap = { touched++ }, close = { setOpen(false) })
                 // the trip's actions, as tiles

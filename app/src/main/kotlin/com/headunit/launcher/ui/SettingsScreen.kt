@@ -1578,8 +1578,8 @@ private fun ForkTheme(prefs: Prefs) {
 private fun ForkHud(prefs: Prefs, engine: NavEngine) {
     CompositionLocalProvider(LocalFork provides true) {
         SGroup(L.t("HUD")) {
-            SChoice(L.t("Bottom bar while navigating"), listOf("band" to "Design A", "bandswap" to "Design B", "compact" to L.t("Compact"), "original" to L.t("Original")), prefs.s(PreferenceKeys.TRIP_BAR, "band"),
-                L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)")) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
+            SChoice(L.t("Bottom bar while navigating"), listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")), tripCardStyle(prefs),
+                L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"), wrap = true) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
             SChoice(L.t("Map buttons while navigating"), listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
                 prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it },
                 L.t("How the map menu opens, at the middle of the right side")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }

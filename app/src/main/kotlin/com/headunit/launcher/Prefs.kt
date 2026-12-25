@@ -90,6 +90,7 @@ internal object PreferenceKeys {
     const val TRIP_PANEL = "trippanel"
     // the bar along the bottom while navigating (upright screen): "compact" (default) or "original"
     const val TRIP_BAR = "tripbar"
+    const val TRIP_PAGE = "trippage"
     // the map buttons while navigating (upright screen): "dock" (default), "tiles" or "stock"
     const val MAP_KEYS = "mapkeys"
     /** The Google Play testers invitation (GitHub edition): "never", or when to show it next (milliseconds); "" = not shown yet. */

@@ -4901,119 +4901,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 // limit up too (the timeout can't end a read that's waiting on a server), so a busy server left it spinning for minutes
                 val mwOnly = kind == "services" && servicesMotorwayOnly
                 val work = searchScope.async {
-                    // motorway services only, along the route: the ones already found for it (the services card's), at once
-                    if (mwOnly && alongRoute && rt != null) {
-                        val pl = placed?.takeIf { it.route === rt }
-                        val mine = pl?.services.orEmpty().filter { it.poi.kind == "services" && it.off > progress - 100.0 && it.side < 1200.0 }
-                            .sortedBy { it.off }.map { Nearby(Place(it.poi.name, "", it.poi.pos), it.off - progress, "", detourMin = detour(it.side), ahead = true) }
-                        if (mine.isNotEmpty()) return@async mine
-                    }
-                    // motorway services only: straight from OpenStreetMap's service areas (not the shops and flats the other services
-                    // searches bring back), along the route ahead or round you (#446)
-                    if (mwOnly) {
-                        if (alongRoute && rt != null) {
-                            val line = RouteExtras.line(rt, progress, progress + 120_000.0, 1500.0, 60)
-                            val raw = Overpass.nearbyAlong("services_mw", line, 1200)
-                            return@async raw.mapNotNull { n ->
-                                val pr = RouteExtras.project(rt, n.place.pos, 1500.0, progress) ?: return@mapNotNull null
-                                if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
-                            }
-                        }
-                        return@async Overpass.nearby("services_mw", centre, radius).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
-                    }
-                    if (fuelLive) {
-                        try { FuelFinder.refresh(ctx, prefs) } catch (e: Exception) { /* use what is stored */ }
-                        val st = FuelFinder.stations(ctx)
-                        if (st.isNotEmpty()) {
-                            val out = ArrayList<Nearby>()
-                            // only stations inside the box around the next 120 km of route are checked against the route itself
-                            var bMinLat = 90.0; var bMaxLat = -90.0; var bMinLon = 180.0; var bMaxLon = -180.0
-                            if (alongRoute && rt != null) for (i in rt.pts.indices) {
-                                if (rt.cum[i] < progress - 200 || rt.cum[i] > progress + 120_000) continue
-                                val q = rt.pts[i]
-                                bMinLat = min(bMinLat, q.lat); bMaxLat = max(bMaxLat, q.lat); bMinLon = min(bMinLon, q.lon); bMaxLon = max(bMaxLon, q.lon)
-                            }
-                            for (s0 in st) {
-                                if (alongRoute && rt != null) {
-                                    if (s0.pos.lat < bMinLat - 0.015 || s0.pos.lat > bMaxLat + 0.015 || s0.pos.lon < bMinLon - 0.025 || s0.pos.lon > bMaxLon + 0.025) continue
-                                    val pr = RouteExtras.project(rt, s0.pos, 1500.0, progress) ?: continue
-                                    if (pr.first < progress - 100 || pr.first - progress > 120_000) continue
-                                    val price = FuelFinder.priceOf(ctx, s0.id, fuelType)
-                                    out += Nearby(Place(s0.name, listOf(s0.brand, s0.postcode).filter { it.isNotBlank() && it != s0.name }.joinToString(" · "), s0.pos),
-                                        pr.first - progress, priceExtra(price, s0.motorway), price?.pence, detour(pr.second), true)
-                                } else {
-                                    val dd = Geo.dist(centre, s0.pos)
-                                    if (dd > radius) continue
-                                    val price = FuelFinder.priceOf(ctx, s0.id, fuelType)
-                                    out += Nearby(Place(s0.name, listOf(s0.brand, s0.postcode).filter { it.isNotBlank() && it != s0.name }.joinToString(" · "), s0.pos),
-                                        Geo.dist(origin, s0.pos), priceExtra(price, s0.motorway), price?.pence)
-                                }
-                            }
-                            if (out.isNotEmpty()) return@async out
-                        }
-                    }
-                    // outside the UK: live prices from the country's own price service (France, Austria, Germany with a key)
-                    val cc = detectedCountry.uppercase()
-                    if (kind == "fuel" && cc != "GB" && EuFuel.supported(cc, prefs) && EuFuel.hasFuel(cc, fuelType) && online()) {
-                        val eu = if (alongRoute && rt != null) EuFuel.along(cc, prefs, RouteExtras.line(rt, progress, progress + 60_000.0, 1500.0, 45), fuelType)
-                            else EuFuel.near(cc, prefs, centre, radius / 1000 + 1, fuelType)
-                        val out = ArrayList<Nearby>()
-                        for (s0 in eu) {
-                            if (alongRoute && rt != null) {
-                                val pr = RouteExtras.project(rt, s0.pos, 1500.0, progress) ?: continue
-                                if (pr.first < progress - 100) continue
-                                out += Nearby(Place(s0.name, s0.sub, s0.pos), pr.first - progress, "", s0.cents, detour(pr.second), true, unit = EuFuel.unit(cc))
-                            } else if (Geo.dist(centre, s0.pos) <= radius) out += Nearby(Place(s0.name, s0.sub, s0.pos), Geo.dist(origin, s0.pos), "", s0.cents, unit = EuFuel.unit(cc))
-                        }
-                        if (out.isNotEmpty()) return@async out
-                    }
-                    // lorry parks and services that take lorries: OpenStreetMap only (TomTom's and Mapbox's place searches don't tell them apart)
-                    if (kind == "lorrypark") {
-                        return@async if (alongRoute && rt != null) {
-                            Overpass.nearbyAlong("lorrypark", RouteExtras.line(rt, progress, progress + 120_000.0, 1500.0, 60), 1500).mapNotNull { n ->
-                                val pr = RouteExtras.project(rt, n.place.pos, 2000.0, progress) ?: return@mapNotNull null
-                                if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
-                            }
-                        } else Overpass.nearby("lorrypark", centre, 25_000).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
-                    }
-                    // bioethanol: only stations mapped as selling E85 (TomTom's search can't tell which do)
-                    val e85 = kind == "fuel" && (fuelType == "E85" || fuelType == "LPG")
-                    // (LPG the same way: stations mapped as selling it, where no price service covers the country: TheDMAI)
-                    val osmKind = if (fuelType == "LPG") "fuel_lpg" else "fuel_e85"
-                    if (e85) {
-                        return@async if (alongRoute && rt != null) {
-                            Overpass.nearbyAlong(osmKind, RouteExtras.line(rt, progress, progress + 60_000.0, 1500.0, 45), 1500).mapNotNull { n ->
-                                val pr = RouteExtras.project(rt, n.place.pos, 2000.0, progress) ?: return@mapNotNull null
-                                if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
-                            }
-                        } else Overpass.nearby(osmKind, centre, 15_000).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
-                    }
-                    // TomTom's place search first (quick, and it knows the detour time along a route); OpenStreetMap if that fails
-                    if (hasOnline && online()) {
-                        val tt = try {
-                            if (alongRoute && rt != null && provider == "tomtom") {
-                                val line = RouteExtras.line(rt, progress, progress + 80_000.0, 600.0, 140)
-                                TomTomRest.poiAlong(apiKey, kind, line, if (evDetour > 0) evDetour * 60 else 900).mapNotNull { (n, secs) ->
-                                    val pr = RouteExtras.project(rt, n.place.pos, 3000.0, progress) ?: return@mapNotNull null
-                                    if (pr.first < progress - 100) null
-                                    else n.copy(dist = pr.first - progress, detourMin = if (secs >= 0) Math.round(secs / 60.0).toInt() else detour(pr.second), ahead = true)
-                                }
-                            } else if (alongRoute && rt != null) null   // (along the route: Mapbox can't search along a line, so OpenStreetMap does it below)
-                            else netPoiNearby(kind, centre, radius).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
-                        } catch (e: Exception) { null }
-                        if (!tt.isNullOrEmpty()) return@async tt
-                    }
-                    if (alongRoute && rt != null) {
-                        val line = RouteExtras.line(rt, progress, progress + 60_000.0, 1500.0, 45)
-                        // Mapbox first (a few points along the next 40 km, asked all at once: a second or two); the free OpenStreetMap
-                        // servers only when it finds nothing or there's no Mapbox key (they're often busy and can take a long time)
-                        val fromMapbox = if (mbToken.isNotBlank() && online()) (try { mapboxAlong(kind, line, evOffM) } catch (e: Exception) { emptyList() }) else emptyList()
-                        val raw = fromMapbox.ifEmpty { Overpass.nearbyAlong(kind, line, if (evOffM > 900.0) evOffM.toInt() else if (kind == "services") 400 else 900) }
-                        raw.mapNotNull { n ->
-                            val pr = RouteExtras.project(rt, n.place.pos, maxOf(1200.0, evOffM), progress) ?: return@mapNotNull null
-                            if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
-                        }
-                    } else Overpass.nearby(kind, centre, radius).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
+                    findNearby(kind, centre, origin, rt, alongRoute, progress, radius, evDetour, evOffM, fuelType, fuelLive, mwOnly)
                 }
                 val found = kotlinx.coroutines.withTimeoutOrNull(30_000L) { work.await() }
                 val list = if (kind == "charging") found?.let { filterChargers(it) }
@@ -5034,6 +4922,169 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (nearby.isEmpty()) toast(L.t(if (alongRoute) "Nothing found along the route ahead" else "Nothing found nearby"), 3000)
             } catch (e: Exception) { toast(searchFailText(e), 4500) }
             finally { nearbyBusy = false }
+        }
+    }
+
+    /** Looks for places of a kind along the route ahead ([alongRoute]) or round [centre], from the best source there is for it. */
+    private suspend fun findNearby(kind: String, centre: LL, origin: LL, rt: Route?, alongRoute: Boolean, progress: Double, radius: Int,
+                                   evDetour: Int, evOffM: Double, fuelType: String, fuelLive: Boolean, mwOnly: Boolean): List<Nearby> {
+        // motorway services only, along the route: the ones already found for it (the services card's), at once
+        if (mwOnly && alongRoute && rt != null) {
+            val pl = placed?.takeIf { it.route === rt }
+            val mine = pl?.services.orEmpty().filter { it.poi.kind == "services" && it.off > progress - 100.0 && it.side < 1200.0 }
+                .sortedBy { it.off }.map { Nearby(Place(it.poi.name, "", it.poi.pos), it.off - progress, "", detourMin = detour(it.side), ahead = true) }
+            if (mine.isNotEmpty()) return mine
+        }
+        // motorway services only: straight from OpenStreetMap's service areas (not the shops and flats the other services
+        // searches bring back), along the route ahead or round you (#446)
+        if (mwOnly) {
+            if (alongRoute && rt != null) {
+                val line = RouteExtras.line(rt, progress, progress + 120_000.0, 1500.0, 60)
+                val raw = Overpass.nearbyAlong("services_mw", line, 1200)
+                return raw.mapNotNull { n ->
+                    val pr = RouteExtras.project(rt, n.place.pos, 1500.0, progress) ?: return@mapNotNull null
+                    if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
+                }
+            }
+            return Overpass.nearby("services_mw", centre, radius).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
+        }
+        if (fuelLive) {
+            try { FuelFinder.refresh(ctx, prefs) } catch (e: Exception) { /* use what is stored */ }
+            val st = FuelFinder.stations(ctx)
+            if (st.isNotEmpty()) {
+                val out = ArrayList<Nearby>()
+                // only stations inside the box around the next 120 km of route are checked against the route itself
+                var bMinLat = 90.0; var bMaxLat = -90.0; var bMinLon = 180.0; var bMaxLon = -180.0
+                if (alongRoute && rt != null) for (i in rt.pts.indices) {
+                    if (rt.cum[i] < progress - 200 || rt.cum[i] > progress + 120_000) continue
+                    val q = rt.pts[i]
+                    bMinLat = min(bMinLat, q.lat); bMaxLat = max(bMaxLat, q.lat); bMinLon = min(bMinLon, q.lon); bMaxLon = max(bMaxLon, q.lon)
+                }
+                for (s0 in st) {
+                    if (alongRoute && rt != null) {
+                        if (s0.pos.lat < bMinLat - 0.015 || s0.pos.lat > bMaxLat + 0.015 || s0.pos.lon < bMinLon - 0.025 || s0.pos.lon > bMaxLon + 0.025) continue
+                        val pr = RouteExtras.project(rt, s0.pos, 1500.0, progress) ?: continue
+                        if (pr.first < progress - 100 || pr.first - progress > 120_000) continue
+                        val price = FuelFinder.priceOf(ctx, s0.id, fuelType)
+                        out += Nearby(Place(s0.name, listOf(s0.brand, s0.postcode).filter { it.isNotBlank() && it != s0.name }.joinToString(" · "), s0.pos),
+                            pr.first - progress, priceExtra(price, s0.motorway), price?.pence, detour(pr.second), true)
+                    } else {
+                        val dd = Geo.dist(centre, s0.pos)
+                        if (dd > radius) continue
+                        val price = FuelFinder.priceOf(ctx, s0.id, fuelType)
+                        out += Nearby(Place(s0.name, listOf(s0.brand, s0.postcode).filter { it.isNotBlank() && it != s0.name }.joinToString(" · "), s0.pos),
+                            Geo.dist(origin, s0.pos), priceExtra(price, s0.motorway), price?.pence)
+                    }
+                }
+                if (out.isNotEmpty()) return out
+            }
+        }
+        // outside the UK: live prices from the country's own price service (France, Austria, Germany with a key)
+        val cc = detectedCountry.uppercase()
+        if (kind == "fuel" && cc != "GB" && EuFuel.supported(cc, prefs) && EuFuel.hasFuel(cc, fuelType) && online()) {
+            val eu = if (alongRoute && rt != null) EuFuel.along(cc, prefs, RouteExtras.line(rt, progress, progress + 60_000.0, 1500.0, 45), fuelType)
+                else EuFuel.near(cc, prefs, centre, radius / 1000 + 1, fuelType)
+            val out = ArrayList<Nearby>()
+            for (s0 in eu) {
+                if (alongRoute && rt != null) {
+                    val pr = RouteExtras.project(rt, s0.pos, 1500.0, progress) ?: continue
+                    if (pr.first < progress - 100) continue
+                    out += Nearby(Place(s0.name, s0.sub, s0.pos), pr.first - progress, "", s0.cents, detour(pr.second), true, unit = EuFuel.unit(cc))
+                } else if (Geo.dist(centre, s0.pos) <= radius) out += Nearby(Place(s0.name, s0.sub, s0.pos), Geo.dist(origin, s0.pos), "", s0.cents, unit = EuFuel.unit(cc))
+            }
+            if (out.isNotEmpty()) return out
+        }
+        // lorry parks and services that take lorries: OpenStreetMap only (TomTom's and Mapbox's place searches don't tell them apart)
+        if (kind == "lorrypark") {
+            return if (alongRoute && rt != null) {
+                Overpass.nearbyAlong("lorrypark", RouteExtras.line(rt, progress, progress + 120_000.0, 1500.0, 60), 1500).mapNotNull { n ->
+                    val pr = RouteExtras.project(rt, n.place.pos, 2000.0, progress) ?: return@mapNotNull null
+                    if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
+                }
+            } else Overpass.nearby("lorrypark", centre, 25_000).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
+        }
+        // bioethanol: only stations mapped as selling E85 (TomTom's search can't tell which do)
+        val e85 = kind == "fuel" && (fuelType == "E85" || fuelType == "LPG")
+        // (LPG the same way: stations mapped as selling it, where no price service covers the country: TheDMAI)
+        val osmKind = if (fuelType == "LPG") "fuel_lpg" else "fuel_e85"
+        if (e85) {
+            return if (alongRoute && rt != null) {
+                Overpass.nearbyAlong(osmKind, RouteExtras.line(rt, progress, progress + 60_000.0, 1500.0, 45), 1500).mapNotNull { n ->
+                    val pr = RouteExtras.project(rt, n.place.pos, 2000.0, progress) ?: return@mapNotNull null
+                    if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
+                }
+            } else Overpass.nearby(osmKind, centre, 15_000).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
+        }
+        // TomTom's place search first (quick, and it knows the detour time along a route); OpenStreetMap if that fails
+        if (hasOnline && online()) {
+            val tt = try {
+                if (alongRoute && rt != null && provider == "tomtom") {
+                    val line = RouteExtras.line(rt, progress, progress + 80_000.0, 600.0, 140)
+                    TomTomRest.poiAlong(apiKey, kind, line, if (evDetour > 0) evDetour * 60 else 900).mapNotNull { (n, secs) ->
+                        val pr = RouteExtras.project(rt, n.place.pos, 3000.0, progress) ?: return@mapNotNull null
+                        if (pr.first < progress - 100) null
+                        else n.copy(dist = pr.first - progress, detourMin = if (secs >= 0) Math.round(secs / 60.0).toInt() else detour(pr.second), ahead = true)
+                    }
+                } else if (alongRoute && rt != null) null   // (along the route: Mapbox can't search along a line, so OpenStreetMap does it below)
+                else netPoiNearby(kind, centre, radius).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
+            } catch (e: Exception) { null }
+            if (!tt.isNullOrEmpty()) return tt
+        }
+        return if (alongRoute && rt != null) {
+            val line = RouteExtras.line(rt, progress, progress + 60_000.0, 1500.0, 45)
+            // Mapbox first (a few points along the next 40 km, asked all at once: a second or two); the free OpenStreetMap
+            // servers only when it finds nothing or there's no Mapbox key (they're often busy and can take a long time)
+            val fromMapbox = if (mbToken.isNotBlank() && online()) (try { mapboxAlong(kind, line, evOffM) } catch (e: Exception) { emptyList() }) else emptyList()
+            val raw = fromMapbox.ifEmpty { Overpass.nearbyAlong(kind, line, if (evOffM > 900.0) evOffM.toInt() else if (kind == "services") 400 else 900) }
+            raw.mapNotNull { n ->
+                val pr = RouteExtras.project(rt, n.place.pos, maxOf(1200.0, evOffM), progress) ?: return@mapNotNull null
+                if (pr.first < progress - 100) null else n.copy(dist = pr.first - progress, detourMin = detour(pr.second), ahead = true)
+            }
+        } else Overpass.nearby(kind, centre, radius).map { it.copy(dist = Geo.dist(origin, it.place.pos)) }
+    }
+
+    // ---- the stops page of the trip card: places ahead in the card itself, without the list and map of a nearby search ----
+    /** The first few places of [cardStopsKind] ahead (for parking: near the destination); null while they're looked for. */
+    var cardStops by mutableStateOf<List<Nearby>?>(null)
+        private set
+    private var cardStopsKind = ""
+    private var cardStopsRoute: Route? = null
+    private var cardStopsFrom = 0.0
+    private var cardStopsAt = 0L
+    private var cardStopsJob: kotlinx.coroutines.Job? = null
+
+    /** Looks for [kind] along the route, unless that was just done. */
+    fun findCardStops(kind: String) {
+        val rt = route ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val fresh = kind == cardStopsKind && rt === cardStopsRoute && now - cardStopsAt < 300_000L && curProgress - cardStopsFrom < 3000.0
+        if (fresh && (cardStops != null || cardStopsJob?.isActive == true)) {
+            // (the ones driven past since are taken off)
+            val gone = curProgress - cardStopsFrom
+            if (kind != "parking" && gone > 50.0) cardStops = cardStops?.mapNotNull { n -> (n.dist - gone).let { if (it < 0) null else n.copy(dist = it) } }?.also { cardStopsFrom = curProgress }
+            return
+        }
+        val here = fix?.pos ?: rt.pts.firstOrNull() ?: return
+        val end = dest?.pos
+        val park = kind == "parking"
+        val progress = curProgress
+        cardStopsKind = kind; cardStopsRoute = rt; cardStopsFrom = progress; cardStopsAt = now; cardStops = null
+        cardStopsJob?.cancel()
+        val fuelType = prefs.s(PreferenceKeys.FUEL_TYPE, "E10")
+        val fuelLive = kind == "fuel" && FuelFinder.configured(prefs) && fuelType != "E85" && fuelType != "LPG"
+        cardStopsJob = scope.launch {
+            val work = searchScope.async {
+                try {
+                    if (park) findNearby(kind, end ?: here, end ?: here, rt, false, progress, 900, 0, 0.0, fuelType, false, false)
+                    else findNearby(kind, here, here, rt, true, progress, 6000, 0, 0.0, fuelType, fuelLive, false)
+                } catch (e: Exception) { emptyList() }
+            }
+            val found = kotlinx.coroutines.withTimeoutOrNull(30_000L) { work.await() }
+            if (found == null) work.cancel()
+            // (nothing, perhaps for want of a signal: asked again sooner)
+            if (found.isNullOrEmpty()) cardStopsAt = now - 270_000L
+            val list = if (kind == "charging") found?.let { filterChargers(it) } else found
+            cardStops = list.orEmpty().filter { it.dist >= 0.0 }.distinctBy { it.place.name + Math.round(it.dist / 100.0) }.sortedBy { it.dist }.take(3)
         }
     }
 
@@ -9309,21 +9360,21 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** The markers of the route bar and route band: everything known along the route, the most important first. */
     private fun updateBar(r: Route, progress: Double, pl: Placed?) {
-        if (!prefs.b(PreferenceKeys.ROUTEBAR, true)) return
+        // (with the bar switched off too: the trip card's road and list show them as well)
         val ev = ArrayList<BarEvent>()
-        if (incFor === r) for ((inc, off, _) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat))
+        if (incFor === r) for ((inc, off, label) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat), label, inc.delaySec / 60)
         if (camerasOn() && camsRoute === r) for ((_, off) in routeCams) ev += BarEvent(off, "camera")
         if (pl != null) {
-            for (a in pl.avg) ev += BarEvent(a.start, "avg")
+            for (a in pl.avg) ev += BarEvent(a.start, "avg", limit = a.def.limit)
             if (prefs.b(PreferenceKeys.RAILFORD, true)) for (h in pl.hz) if (h.poi.kind == "rail" || h.poi.kind == "ford") ev += BarEvent(h.off, h.poi.kind)
-            for (o in pl.stops) ev += BarEvent(o, "stop")
-            for ((_, o) in pl.zones) ev += BarEvent(o, "zone")
+            for ((i, o) in pl.stops.withIndex()) ev += BarEvent(o, "stop", if (pl.stops.size == via.size) via[i].name else "")
+            for ((name, o) in pl.zones) ev += BarEvent(o, "zone", name)
             // (services only with the services card on: switching that off in Settings didn't take them off the bar)
-            if (prefs.b(PreferenceKeys.SERVICESCARD, true)) for (s in pl.services) if (s.side < 400.0) ev += BarEvent(s.off, "services")
+            if (prefs.b(PreferenceKeys.SERVICESCARD, true)) for (s in pl.services) if (s.side < 400.0) ev += BarEvent(s.off, "services", s.poi.name)
         }
         val shown = ev.filter { it.off >= progress - 30.0 && it.off <= r.len }
         var bs = shown.size
-        for (e in shown) bs = bs * 31 + e.off.toInt() / 50 + e.kind.hashCode()
+        for (e in shown) bs = bs * 31 + e.off.toInt() / 50 + e.kind.hashCode() + e.name.hashCode() + e.delayMin
         if (bs != barSig) { barSig = bs; barEvents = shown }
     }
 
