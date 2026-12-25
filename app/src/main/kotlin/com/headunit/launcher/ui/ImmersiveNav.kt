@@ -1303,10 +1303,15 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         ) { OptionsSheet(engine, shareEta, wide = !narrow && maxWidth >= 860.dp && maxHeight < maxWidth, onSettings = { sheet = false; onSettings() }, voice = voice) { sheet = false } }
         // Add a stop: a panel down the side with the map still showing (where "all locations" goes); while the places of a kind
         // along the route are listed, that list takes its place. The phone's Back button goes back a step
-        if (engine.stopsEditor && engine.chain == null && !engine.chainBusy)
-            // (a phone held upright: along the bottom like the list it opens, lifted above the keyboard while you type)
-            StopsPanel(engine, (if (narrow) Modifier.align(Alignment.BottomCenter).imePadding() else Modifier.align(side(Alignment.TopStart))).zIndex(6f).padding(16.dp)
-                .then(if (narrow) Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.6f) else Modifier.width(420.dp).heightIn(max = maxHeight - 32.dp)),
+        // (a phone held upright: a sheet along the bottom, over the trip card and as wide, lifted above the keyboard while you type)
+        val stopsUp = engine.stopsEditor && engine.chain == null && !engine.chainBusy
+        if (narrow) AnimatedVisibility(stopsUp, modifier = Modifier.align(Alignment.BottomCenter).zIndex(6f).imePadding(),
+            enter = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideInVertically(tween(300)) { it } + fadeIn(tween(160)) else androidx.compose.animation.EnterTransition.None,
+            exit = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideOutVertically(tween(220)) { it } + fadeOut(tween(200)) else androidx.compose.animation.ExitTransition.None) {
+            StopsSheet(engine, Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().heightIn(max = screenH * 0.74f)) { engine.stopsEditor = false }
+        }
+        else if (stopsUp)
+            StopsPanel(engine, Modifier.align(side(Alignment.TopStart)).zIndex(6f).padding(16.dp).width(420.dp).heightIn(max = maxHeight - 32.dp),
                 onClose = { engine.stopsEditor = false })
         BackHandler(enabled = engine.stopsEditor) { if (engine.chain != null || engine.chainBusy) engine.closeChain(back = true) else engine.stopsEditor = false }
     }

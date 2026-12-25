@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- New stops page on an upright screen: search by typing or speaking, kinds of place with their names, drag a stop to change the order, and see what each stop adds and the new arrival time before you update the route
 - Live navigation notification in your phone's own colours: the next turn with a bold arrow, a bar showing how far along the route you are with a dot for each turn ahead, and buttons for End, Mute and Fuel. On Android 16 it is a Live Update, with the distance in the status bar
 - Stops page of the trip card: scroll for more places, tap one to see it on the map, and a wide button for any other stop
 - Three new speedometers (round dial, the limit sign as the dial, filling level): swipe left or right on it to switch, or pick the original in Settings

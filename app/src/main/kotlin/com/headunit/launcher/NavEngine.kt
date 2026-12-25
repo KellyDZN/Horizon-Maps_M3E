@@ -2119,6 +2119,47 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         startRoute(d, departMin, true, startNow = route != null && !previewing)
     }
 
+    /** A trip with a list of stops worked out ahead, without changing the route: seconds in all, when each stop is reached
+     *  (seconds and metres from here), and what each adds (seconds; null: not known). */
+    class StopPlan(val secs: Double, val reach: List<Pair<Double, Double>?>, val adds: List<Double?>)
+
+    private val planTimes = LinkedHashMap<String, Route>()
+    private var planFrom: LL? = null
+    private var planAt = 0L
+
+    /** Works out [stops] for the stops card: the trip with all of them, and without each in turn (up to four, so few requests are made). */
+    suspend fun planStops(stops: List<Place>): StopPlan? {
+        val d = dest?.pos ?: return null
+        val f = fix ?: return null
+        if (!online() || !hasOnline) return null
+        val now = android.os.SystemClock.elapsedRealtime()
+        // (what's been worked out is used again for a few minutes, as long as you haven't got far)
+        val from = planFrom
+        if (from == null || Geo.dist(from, f.pos) > 700.0 || now - planAt > 240_000L) { planTimes.clear(); planFrom = f.pos; planAt = now }
+        val start = planFrom ?: f.pos
+        val heading = if (f.speed > 2.0) f.heading else -1.0
+        suspend fun trip(list: List<Place>): Route? {
+            val key = list.joinToString(";") { "${it.pos.lat},${it.pos.lon}" } + "|${d.lat},${d.lon}"
+            planTimes[key]?.let { return it }
+            val was = lastRouteProvider
+            val r = withContext(Dispatchers.IO) {
+                try { netRoutes(start, d, false, via = list.map { it.pos }, headingDeg = heading).firstOrNull() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } finally { lastRouteProvider = was }
+            } ?: return null
+            planTimes[key] = r
+            return r
+        }
+        val all = trip(stops) ?: return null
+        var at = 0.0
+        val reach = stops.map { s ->
+            RouteExtras.project(all, s.pos, 500.0, at)?.let { (off, _) -> at = off; Pair((all.time - remainFrom(all, off)).coerceAtLeast(0.0), off) }
+        }
+        val adds = if (stops.size > 4) stops.map { null } else stops.indices.map { i ->
+            trip(stops.filterIndexed { n, _ -> n != i })?.let { (all.time - it.time).coerceAtLeast(0.0) }
+        }
+        return StopPlan(all.time, reach, adds)
+    }
+
     /** Which clean air / low emission zones the chosen route goes into, for the route options. */
     private fun updateRouteZones() {
         val r = route ?: run { routeZones = emptyList(); return }
