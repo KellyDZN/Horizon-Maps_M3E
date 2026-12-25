@@ -4459,12 +4459,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         c.translate((if (limit > 0) 22f else 23f) - 13.2f, 26f - 13.2f)
         c.scale(1.1f, 1.1f)
         val u = 1f
-        val u = px / 24f
-        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val colour = intArrayOf(0xFFFF5D5D.toInt(), 0xFFE8771A.toInt(), 0xFFC79500.toInt(), 0xFF8E5BD8.toInt())[kind.coerceIn(0, 3)]
-        fill.color = android.graphics.Color.WHITE; c.drawCircle(12 * u, 12 * u, 12 * u, fill)
-        fill.color = colour; c.drawCircle(12 * u, 12 * u, 10.4f * u, fill)
-        fill.color = android.graphics.Color.WHITE
+        fill.color = white
         fun box(l: Float, t: Float, r: Float, bt: Float) = c.drawRoundRect(l * u, t * u, r * u, bt * u, u, u, fill)
         fun triangle(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float) {
             val path = android.graphics.Path()
