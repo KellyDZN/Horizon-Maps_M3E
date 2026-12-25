@@ -33,6 +33,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed
+- Speedometer and trip display: both circles are the same size, and the limit plate lines up with the pill across from it
 - The list of turns closes with a tap anywhere along its top, folds away smoothly and no longer has the map buttons across it
 - The invitation to the Google Play version no longer shows
 - Arrival time on Mapbox routes: it now follows growing or clearing traffic, not only the colours on the route

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
+import com.headunit.launcher.WazeLink
 
 /**
  * The slim bottom bar as a route band: every warning still ahead takes its own piece of the band, with its symbol (a "W" on the
@@ -86,6 +87,15 @@ private fun Stat(icon: ImageVector, value: String, modifier: Modifier, shape: Ro
     }
 }
 
+/** Like the plain route bar's colours, but deep enough for a white symbol, and roadworks in the same orange as Waze's. */
+private fun bandColour(kind: String): Color = when (kind) {
+    "works" -> wazeColour(WazeLink.WORKS)
+    "incident" -> wazeColour(WazeLink.HAZARD)
+    "jam" -> wazeColour(WazeLink.JAM)
+    "rail", "ford" -> Color(0xFF5B6B8C)
+    else -> barColor(kind)
+}
+
 private class Slot(val x: Dp, val colour: Color, val icon: ImageVector, val waze: Boolean)
 
 @Composable
@@ -103,14 +113,24 @@ private fun RouteBand(engine: NavEngine) {
         // Waze first, so where two would sit on top of each other the camera or warning from Waze is the one shown
         val slots = remember(own, waze, w, frac, len) {
             val out = ArrayList<Slot>()
+            val taken = ArrayList<Pair<String, Double>>()
+            val low = (w * frac).coerceAtLeast(0.dp)
+            val high = maxOf(0.dp, w - slot - 26.dp)
             for (e in waze.sortedBy { it.kind } + own) {
                 val f = (e.off / len).toFloat()
                 if (f <= frac || f > 1f) continue
-                val x = (w * f - slot / 2).coerceIn(0.dp, maxOf(0.dp, w - slot - 26.dp))
-                if (out.any { kotlin.math.abs((it.x - x).value) < slot.value }) continue
-                val kind = e.kind.removePrefix("waze").toIntOrNull()
-                out.add(if (e.kind.startsWith("waze") && kind != null) Slot(x, wazeColour(kind), wazeIcon(kind), true)
-                    else Slot(x, barColor(e.kind), barIcon(e.kind), false))
+                val kind = if (e.kind.startsWith("waze")) e.kind.removePrefix("waze").toIntOrNull() else null
+                val group = when (kind) { null -> e.kind; WazeLink.CAMERA -> "camera"; WazeLink.WORKS -> "works"; WazeLink.HAZARD -> "incident"; else -> "jam" }
+                // (the same thing from two sources is shown once)
+                if (taken.any { it.first == group && kotlin.math.abs(it.second - e.off) < 300.0 }) continue
+                val at = (w * f - slot / 2).coerceIn(0.dp, high)
+                fun free(x: Dp) = out.none { kotlin.math.abs((it.x - x).value) < slot.value - 0.5f }
+                // its own place, or right beside the one that's already there: on a long route two warnings can be a few pixels apart
+                val x = if (free(at)) at else out.flatMap { listOf(it.x - slot, it.x + slot) }
+                    .filter { it >= low && it <= high && kotlin.math.abs((it - at).value) <= slot.value * 1.5f && free(it) }
+                    .minByOrNull { kotlin.math.abs((it - at).value) } ?: continue
+                taken.add(group to e.off)
+                out.add(if (kind != null) Slot(x, wazeColour(kind), wazeIcon(kind), true) else Slot(x, bandColour(e.kind), barIcon(e.kind), false))
             }
             out
         }

@@ -194,7 +194,7 @@ private fun SignDial(engine: NavEngine, s: SpeedState) {
     }
     // (a guessed limit is marked with ~)
     Box(Modifier.size(104.dp), contentAlignment = Alignment.BottomCenter) {
-        Box(Modifier.offset(y = 7.dp).widthIn(min = 40.dp).panel(4.dp, RoundedCornerShape(50), Color.White)
+        Box(Modifier.widthIn(min = 40.dp).panel(4.dp, RoundedCornerShape(50), Color.White)
             .padding(horizontal = 9.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
             Number((if (s.estimated) "~" else "") + s.limit, 15.sp, Color(0xFF111111))
         }

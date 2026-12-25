@@ -191,11 +191,14 @@ private fun Face(engine: NavEngine, style: String, open: Boolean) {
     if (open) {
         if (engine.prefs.s(PreferenceKeys.TRIP_PANEL, "") == "watch") Stopwatch(v, k, engine.imperial) else Balance(v)
     } else when (style) {
-        "s" -> RouteRing(v, k)
+        "s" -> RouteRing(v, k, ringEdge(engine))
         "r" -> Race(v, k)
-        else -> BalanceRing(v, k)
+        else -> BalanceRing(v, k, ringEdge(engine))
     }
 }
+
+/** How far in the ring starts: as on the speedometer beside it, so both circles look the same size. */
+private fun ringEdge(engine: NavEngine): Dp = if (speedStyle(engine) == "round") 6.dp else 1.dp
 
 private fun num(v: Double?, k: Double) = if (v == null) "–" else "${Math.round(v * k)}"
 
@@ -226,27 +229,27 @@ private fun DrawScope.ringArc(color: Color, start: Float, sweep: Float, stroke: 
 private fun Dial(ring: DrawScope.() -> Unit, pill: String, pillText: Color, pillFill: Color, content: @Composable () -> Unit) {
     val c = LocalVw.current
     Box(Modifier.size(104.dp)) {
-        Box(Modifier.size(104.dp).panel(10.dp, dialShape(c), c.surface)) { Canvas(Modifier.size(104.dp), ring) }
+        Box(Modifier.size(104.dp).panel(10.dp, CircleShape, c.surface)) { Canvas(Modifier.size(104.dp), ring) }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
-        Box(Modifier.align(Alignment.BottomCenter).width(68.dp).height(23.dp).clip(CircleShape).background(pillFill), contentAlignment = Alignment.Center) {
-            Figure(pill, 13.sp, pillText)
+        Box(Modifier.align(Alignment.BottomCenter).width(58.dp).height(23.dp).clip(CircleShape).background(pillFill), contentAlignment = Alignment.Center) {
+            Figure(pill, if (pill.length > 6) 10.sp else 13.sp, pillText)
         }
     }
 }
 
 /** Design 1: the ring runs from the top, green to the right when early, red to the left when late (±10 minutes fill a side). */
 @Composable
-private fun BalanceRing(v: TripValues, k: Double) {
+private fun BalanceRing(v: TripValues, k: Double, edge: Dp) {
     val c = LocalVw.current
     val secs = gain(v)
     val color = tint(secs, c.text)
     val time = clock(Math.abs(secs).toLong())
     Dial({
-        val sw = 8.dp.toPx(); val inset = 5.dp.toPx()
+        val sw = 8.dp.toPx(); val inset = edge.toPx()
         ringArc(c.tile, 135f, 270f, sw, inset)
         val sweep = (Math.abs(secs) / 600f).coerceAtMost(1f) * 135f
         if (secs > 0) ringArc(Good, -90f, sweep, sw, inset) else if (secs < 0) ringArc(Bad, -90f - sweep, sweep, sw, inset)
-        drawLine(c.text, Offset(this.size.width / 2, 3.dp.toPx()), Offset(this.size.width / 2, 17.dp.toPx()), 3.5.dp.toPx(), StrokeCap.Round)
+        drawLine(c.text, Offset(this.size.width / 2, inset + 1.dp.toPx()), Offset(this.size.width / 2, inset + sw + 3.dp.toPx()), 3.5.dp.toPx(), StrokeCap.Round)
     }, "Ø " + num(v.avg, k), c.text, c.tile) {
         Figure(time, if (time.length > 5) 20.sp else 27.sp, color)
         Figure(L.t("Minutes"), 9.sp, c.sub, weight = FontWeight.Bold)
@@ -255,7 +258,7 @@ private fun BalanceRing(v: TripValues, k: Double) {
 
 /** Design 3: the route in twelve pieces, each coloured by how it went. */
 @Composable
-private fun RouteRing(v: TripValues, k: Double) {
+private fun RouteRing(v: TripValues, k: Double, edge: Dp) {
     val c = LocalVw.current
     val secs = gain(v)
     Dial({
@@ -263,7 +266,7 @@ private fun RouteRing(v: TripValues, k: Double) {
         for (i in 0 until Sectors.COUNT) {
             val s = v.sectors.getOrNull(i)
             val color = if (s == null) c.tile else if (s > 0) Good else if (s < 0) Bad else c.accent
-            ringArc(color, 135f + i * step + 4f, step - 8f, 5.dp.toPx(), 6.dp.toPx())
+            ringArc(color, 135f + i * step + 4f, step - 8f, 6.dp.toPx(), edge.toPx())
         }
     }, signed(secs), tint(secs, c.sub), if (secs == 0) c.tile else tint(secs, c.tile).copy(alpha = 0.22f).compositeOver(c.surface)) {
         Figure(num(v.avg, k), 30.sp, c.text)

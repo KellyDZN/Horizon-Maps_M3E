@@ -4219,7 +4219,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         cancelWaiting()
         map.stopFly()
         faster = null; resume = null; prefs.put(PreferenceKeys.RESUME, "{}")
-        incMatches = emptyList(); incidentAhead = null; incAt = 0L; incAlerted.clear()
+        incMatches = emptyList(); incidentAhead = null; incAt = 0L; incFor = null; incAlerted.clear()
         routeCams = emptyList(); camsRoute = null; camsAt = 0L; camsCount = -1; hazardSig = 0; policeSig = 0; map.setHazards(emptyList())
         clearRouteLimitIfNeeded(); routeFracBase = 0f
         via = emptyList(); stopMode = false; destRain = null; routeWx = emptyList(); stopEtas = emptyList(); choose = null
@@ -7303,73 +7303,67 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun withoutDuplicates(dgt: List<Incident>, others: List<Incident>): List<Incident> =
         dgt.filter { d -> others.none { o -> o.pts.isNotEmpty() && Geo.dist(o.pts.first(), d.pts.first()) < 100.0 } }
 
+    /** TomTom's incidents in an area, kept for a few minutes so another route through it needn't ask again. */
+    private class AreaIncidents(val at: Long, val south: Double, val north: Double, val west: Double, val east: Double, val list: List<Incident>) {
+        fun covers(s: Double, n: Double, w: Double, e: Double) = s >= south - 0.002 && n <= north + 0.002 && w >= west - 0.002 && e <= east + 0.002
+    }
+    private class FoundIncidents(val found: List<Triple<Incident, Double, String>>, val kept: AreaIncidents?, val again: Boolean)
+    private var ttIncidents: AreaIncidents? = null
+    private var incFor: Route? = null
+    private var incBusy = false
+
+    /** The incidents on the next 40 km of [r] from every source there is, each once, with how far along they begin (blocking). */
+    private fun findIncidents(r: Route, progress: Double, useTt: Boolean, dgt: Boolean, had: AreaIncidents?, now: Long): FoundIncidents {
+        val from = progress - 200; val to = progress + 40_000
+        var minLat = 90.0; var maxLat = -90.0; var minLon = 180.0; var maxLon = -180.0
+        for (n in r.pts.indices) {
+            if (r.cum[n] < from || r.cum[n] > to) continue
+            val q = r.pts[n]
+            minLat = min(minLat, q.lat); maxLat = max(maxLat, q.lat); minLon = min(minLon, q.lon); maxLon = max(maxLon, q.lon)
+        }
+        if (minLat > maxLat) return FoundIncidents(emptyList(), had, false)
+        fun place(all: List<Incident>) = all.mapNotNull { inc -> IncidentMatch.offset(r, inc.pts, from, to)?.let { Triple(inc, it, incidentLabel(inc)) } }
+        var kept = had
+        var again = false
+        val tt = if (!useTt) emptyList() else if (had != null && now - had.at < 170_000L && had.covers(minLat, maxLat, minLon, maxLon)) had.list
+            else try {
+                TomTomRest.incidents(apiKey, minLon - 0.01, minLat - 0.01, maxLon + 0.01, maxLat + 0.01).also {
+                    kept = AreaIncidents(now, minLat - 0.01, maxLat + 0.01, minLon - 0.01, maxLon + 0.01, it)
+                }
+            } catch (e: Exception) { again = true; had?.takeIf { now - it.at < 600_000L }?.list ?: emptyList() }
+        val dg = if (dgt) try { DgtIncidents.near(minLon - 0.01, minLat - 0.01, maxLon + 0.01, maxLat + 0.01) } catch (e: Exception) { emptyList() } else emptyList()
+        val first = place(tt + withoutDuplicates(dg, tt))
+        return FoundIncidents(IncidentMatch.merge(first, place(r.incidents)), kept, again)
+    }
+
     private fun checkIncidents(r: Route, progress: Double) {
         try { if (camerasOn()) updateRouteCams(r, progress); pushHazards(progress) } catch (e: Exception) { }
         try { pushJams(progress) } catch (e: Exception) { }
-        // TomTom's incident data when there's a key; otherwise the incidents that came with a Mapbox route
-        val fromRoute = (!hasKey || ttDown()) && r.incidents.isNotEmpty()
+        // TomTom's incidents when there's a key, together with the ones that came with a Mapbox route
+        val useTt = hasKey && !ttDown()
         val here = r.pts.getOrNull(r.cum.indexOfFirst { it >= progress }.coerceAtLeast(0)) ?: r.pts.firstOrNull()
         val dgt = here != null && dgtOn(here)
-        if ((!hasKey && !fromRoute && !dgt) || simMode != 0 || !prefs.b(PreferenceKeys.INCIDENTS, true)) { incidentAhead = null; return }
+        if ((!hasKey && r.incidents.isEmpty() && !dgt) || simMode != 0 || !prefs.b(PreferenceKeys.INCIDENTS, true)) { incidentAhead = null; return }
         val now = System.currentTimeMillis()
-        if (now - incAt > 180_000) {
-            incAt = now
+        // (where they lie is worked out per route: on another route the old places mean nothing, and waiting for the next check
+        // left the bar without its roadworks for the first minutes when a different route was picked)
+        if (incFor !== r) { incFor = r; incAt = 0L; incMatches = emptyList() }
+        if (now - incAt > 180_000 && !incBusy) {
+            incAt = now; incBusy = true
+            val had = ttIncidents
             scope.launch {
-                val found = withContext(Dispatchers.IO) {
-                    try {
-                        var minLat = 90.0; var maxLat = -90.0; var minLon = 180.0; var maxLon = -180.0
-                        var any = false
-                        for (n in r.pts.indices) {
-                            if (r.cum[n] < progress - 200 || r.cum[n] > progress + 40_000) continue
-                            val q = r.pts[n]; any = true
-                            minLat = min(minLat, q.lat); maxLat = max(maxLat, q.lat); minLon = min(minLon, q.lon); maxLon = max(maxLon, q.lon)
-                        }
-                        if (!any) emptyList() else {
-                            val dg = if (dgt) try { DgtIncidents.near(minLon - 0.01, minLat - 0.01, maxLon + 0.01, maxLat + 0.01) } catch (e: Exception) { emptyList() } else emptyList()
-                            val base = when {
-                                fromRoute -> r.incidents
-                                hasKey -> try { TomTomRest.incidents(apiKey, minLon - 0.01, minLat - 0.01, maxLon + 0.01, maxLat + 0.01) } catch (e: Exception) { if (dg.isEmpty()) throw e else emptyList() }
-                                else -> emptyList()
-                            }
-                            val list = base + withoutDuplicates(dg, base)
-                            val out = ArrayList<Triple<Incident, Double, String>>()
-                            for (inc in list) {
-                                var bestOff = -1.0
-                                // A point incident has no direction metadata: require it to be very close to this route.
-                                // A line incident must also follow the route's direction; nearby parallel roads are not enough.
-                                val line = inc.pts
-                                val threshold = if (line.size >= 2) 32.0 else 20.0
-                                var bestD = threshold
-                                for (j in line.indices) {
-                                    val q = line[j]
-                                    val incHeading = when {
-                                        line.size < 2 -> null
-                                        j < line.lastIndex -> Geo.bearing(q, line[j + 1])
-                                        else -> Geo.bearing(line[j - 1], q)
-                                    }
-                                    for (k in 0 until r.pts.lastIndex) {
-                                        if (r.cum[k + 1] < progress - 200 || r.cum[k] > progress + 40_000) continue
-                                        val d = Geo.dist(r.pts[k], q)
-                                        if (d >= bestD) continue
-                                        if (incHeading != null) {
-                                            val routeHeading = Geo.bearing(r.pts[k], r.pts[k + 1])
-                                            if (abs(angDiff(incHeading, routeHeading)) > 65.0) continue
-                                        }
-                                        bestD = d
-                                        bestOff = r.cum[k]
-                                    }
-                                }
-                                if (bestOff >= 0) out += Triple(inc, bestOff, incidentLabel(inc))
-                            }
-                            out
-                        }
-                    } catch (e: Exception) { null }
-                }
-                if (found != null) {
-                    incMatches = found
-                    try { applyIncidentSev(r, found) } catch (e: Exception) { }
-                    if (route === r && !previewing && simMode == 0) try { avoidClosuresAhead(r, found, curProgress) } catch (e: Exception) { }
-                }
+                try {
+                    val got = withContext(Dispatchers.IO) { try { findIncidents(r, progress, useTt, dgt, had, now) } catch (e: Exception) { null } }
+                    if (got == null) { if (incFor === r) incAt = now - 120_000L; return@launch }
+                    ttIncidents = got.kept
+                    if (incFor !== r) return@launch
+                    // (TomTom didn't answer: asked again in a minute, with Mapbox's shown meanwhile)
+                    if (got.again) incAt = now - 120_000L
+                    incMatches = got.found
+                    try { applyIncidentSev(r, got.found) } catch (e: Exception) { }
+                    // (with TomTom's data, only its closures lead to a new route: Mapbox has planned round the ones it knows)
+                    if (route === r && !previewing && simMode == 0) try { avoidClosuresAhead(r, if (useTt) got.found.filter { !it.first.id.startsWith("mb-") } else got.found, curProgress) } catch (e: Exception) { }
+                } finally { incBusy = false }
             }
         }
         // "Roadworks warnings" off (Settings > Hazards): roadworks stay on the map but give no line, pop-up or voice
@@ -7436,6 +7430,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // its hold-up in the time left, unless the route's own traffic already has it: the delay given, or for a jam with none
             // given, the stretch at a crawl (about 25, 15 or 7 km/h by how bad it is)
             if (inc.cat.equals("roadClosed", true)) continue
+            // (Mapbox's own times already have its incidents in them)
+            if (hasKey && inc.id.startsWith("mb-")) continue
             val len = endOff - startOff
             val est = if (inc.delaySec > 0) inc.delaySec.toDouble() else if (jam) {
                 val crawl = when (inc.mag) { 3 -> 7.0; 2 -> 15.0; else -> 25.0 } / 3.6
@@ -9131,6 +9127,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         }
         val pl = placed?.takeIf { it.route === r }
+        // (before anything that needs the map data: cameras and incidents show even while OpenStreetMap is slow to answer)
+        updateBar(r, progress, pl)
         if (pl == null) { if (avgInfo != null) avgInfo = null; return }
         val sp = fix?.speed ?: 0.0
 
@@ -9307,23 +9305,26 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             servicesSig = ss
             servicesAhead = nextSvc.map { ServiceAhead(it.poi.name, it.off - progress, pl.serviceFuel[it.poi].orEmpty(), it.poi.pos, it.off) }
         }
+    }
 
-        // route bar markers
-        if (prefs.b(PreferenceKeys.ROUTEBAR, true)) {
-            val span = r.len
-            val ev = ArrayList<BarEvent>()
-            if (camerasOn()) for ((_, off) in routeCams) ev += BarEvent(off, "camera")
-            for ((inc, off, _) in incMatches) ev += BarEvent(off, if (inc.cat.contains("work", true)) "works" else "incident")
-            // (services only with the services card on: switching that off in Settings didn't take them off the bar)
-            if (prefs.b(PreferenceKeys.SERVICESCARD, true)) for (s in pl.services) if (s.side < 400.0) ev += BarEvent(s.off, "services")
+    /** The markers of the route bar and route band: everything known along the route, the most important first. */
+    private fun updateBar(r: Route, progress: Double, pl: Placed?) {
+        if (!prefs.b(PreferenceKeys.ROUTEBAR, true)) return
+        val ev = ArrayList<BarEvent>()
+        if (incFor === r) for ((inc, off, _) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat))
+        if (camerasOn() && camsRoute === r) for ((_, off) in routeCams) ev += BarEvent(off, "camera")
+        if (pl != null) {
             for (a in pl.avg) ev += BarEvent(a.start, "avg")
+            if (prefs.b(PreferenceKeys.RAILFORD, true)) for (h in pl.hz) if (h.poi.kind == "rail" || h.poi.kind == "ford") ev += BarEvent(h.off, h.poi.kind)
             for (o in pl.stops) ev += BarEvent(o, "stop")
             for ((_, o) in pl.zones) ev += BarEvent(o, "zone")
-            val shown = ev.filter { it.off >= progress - 30.0 && it.off <= span }
-            var bs = shown.size
-            for (e in shown) bs = bs * 31 + e.off.toInt() / 50 + e.kind.hashCode()
-            if (bs != barSig) { barSig = bs; barEvents = shown }
+            // (services only with the services card on: switching that off in Settings didn't take them off the bar)
+            if (prefs.b(PreferenceKeys.SERVICESCARD, true)) for (s in pl.services) if (s.side < 400.0) ev += BarEvent(s.off, "services")
         }
+        val shown = ev.filter { it.off >= progress - 30.0 && it.off <= r.len }
+        var bs = shown.size
+        for (e in shown) bs = bs * 31 + e.off.toInt() / 50 + e.kind.hashCode()
+        if (bs != barSig) { barSig = bs; barEvents = shown }
     }
 
     fun speakForce(text: String) {

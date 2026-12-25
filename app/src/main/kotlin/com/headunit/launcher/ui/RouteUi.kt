@@ -72,6 +72,10 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CarCrash
+import androidx.compose.material.icons.rounded.Traffic
+import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
@@ -129,6 +133,11 @@ internal fun barIcon(kind: String): ImageVector = when (kind) {
     "camera" -> Icons.Rounded.CameraAlt
     "works" -> Icons.Rounded.Construction
     "incident" -> Icons.Rounded.PriorityHigh
+    "accident" -> Icons.Rounded.CarCrash
+    "closed" -> Icons.Rounded.Block
+    "jam" -> Icons.Rounded.Traffic
+    "rail" -> Icons.Rounded.Train
+    "ford" -> Icons.Rounded.WaterDrop
     "services" -> Icons.Rounded.LocalCafe
     "avg" -> Icons.Rounded.Speed
     "stop" -> Icons.Rounded.Place
@@ -137,8 +146,8 @@ internal fun barIcon(kind: String): ImageVector = when (kind) {
 }
 
 internal fun barColor(kind: String): Color = when (kind) {
-    "camera", "avg" -> Bad
-    "works", "incident" -> Warn
+    "camera", "avg", "closed", "accident" -> Bad
+    "works", "incident", "jam" -> Warn
     "services" -> Color(0xFF4C8DFF)
     "zone" -> Good
     else -> Color(0xFF8E5CF0)
