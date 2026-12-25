@@ -1866,7 +1866,7 @@ private fun SpeedWithNext(engine: NavEngine) {
     val k = if (engine.imperial) 2.23694 else 3.6
     // with the speedometer ring, the limit sign pokes up above the ring's top corner: the gap leaves room for it, so the two
     // don't overlap (on the car screen they did)
-    val ringSign = engine.prefs.b(PreferenceKeys.SPEEDRING, true) && shownLimit(engine) != null && engine.prefs.b(PreferenceKeys.MAPSPEED, true) && !carCompactSpeed(engine)
+    val ringSign = (engine.prefs.b(PreferenceKeys.SPEEDRING, true) || speedStyle(engine) != "stock") && shownLimit(engine) != null && engine.prefs.b(PreferenceKeys.MAPSPEED, true) && !carCompactSpeed(engine)
     // (on the car screen the upcoming limit follows Speed-limit sign size, like the main sign: it was small on an 8-inch screen)
     val ls = if (shownCar(engine)) engine.prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).coerceIn(80, 170) / 100f else 1f
     val dNext = LocalDensity.current
@@ -1956,6 +1956,8 @@ private fun SpeedBlockFixedText(engine: NavEngine) {
     if (lim == null && !show) return
     val k = if (engine.imperial) 2.23694 else 3.6
     if (carCompactSpeed(engine)) { SpeedPill(engine, show, k); return }
+    // the new speedometers (this screen only; the car screen has its own settings)
+    if (show && !shownCar(engine)) speedStyle(engine).let { if (it != "stock") { SpeedDesign(engine, it, k); return } }
     // swapped round (Settings > Speed display > Big speed limit sign): only with a limit known, else the speedometer as usual
     if (show && lim != null && engine.prefs.b(PreferenceKeys.SPEED_SWAP, false)) { SwappedSpeed(engine, k); return }
     // the Horizon theme: the limit sign on top of a dark block with your speed in it, as in Mapbox's navigation demo

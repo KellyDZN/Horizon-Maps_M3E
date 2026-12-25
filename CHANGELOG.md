@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Three new speedometers (round dial, the limit sign as the dial, filling level): swipe left or right on it to switch, or pick the original in Settings
 - Average speed display: it flips over to the timer when tapped, and a swipe left or right switches its design
 - Movable music player: hold the cover and slide it up or down; in the lower half it opens upwards
 - Movable map buttons: hold the compass or menu button and slide it up or down, and it stays there; they are no longer cut off while the map menu opens or closes, and the menu opens from where you moved them: downwards near the top, upwards near the bottom, with a calmer animation and a slower way shut

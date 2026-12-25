@@ -1584,6 +1584,7 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it },
                 L.t("How the map menu opens, at the middle of the right side")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
             SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
+            SChoice(L.t("Speedometer"), listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"), speedStyle(engine), wrap = true) { prefs.put(PreferenceKeys.SPEED_STYLE, it) }
             SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
                 L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }
             SChoice(L.t("Music player"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),

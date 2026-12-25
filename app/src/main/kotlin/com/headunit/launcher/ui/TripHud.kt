@@ -129,6 +129,7 @@ internal fun TripHud(engine: NavEngine, style: String, size: Float, modifier: Mo
                 scaleX = s; scaleY = s
                 cameraDistance = 12f * density
                 translationX = slide.value
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 alpha = 1f - 0.7f * (kotlin.math.abs(slide.value) / this.size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
             }) {
                 if (back) Controls(v, style) { engine.toggleTripPause() } else if (style == "c") TripPills(v, k) else TripRing(v, k)
