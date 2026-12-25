@@ -172,6 +172,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
         var place by remember { mutableStateOf(engine.prefs.i(PreferenceKeys.MAP_KEYS_Y, 0).coerceIn(-1000, 1000) / 1000f) }
         var areaH by remember { mutableStateOf(0) }
         var keysH by remember { mutableStateOf(0) }
+        var menuH by remember { mutableStateOf(0) }
         val haptic = LocalHapticFeedback.current
         Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp).onSizeChanged { areaH = it.height }, contentAlignment = Alignment.CenterEnd) {
           androidx.compose.animation.AnimatedContent(open, contentAlignment = Alignment.CenterEnd, label = "mapMenu", transitionSpec = {
@@ -232,10 +233,13 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 val closer = MapKey(L.t("Closer"), Glyphs.plus) { engine.zoom(1.0) }
                 val further = MapKey(L.t("Further"), Glyphs.minus) { engine.zoom(-1.0) }
                 val close = { setOpen(false) }
+                // the menu opens at the height the two buttons were slid to, and stays between the same two edges
+                Box(Modifier.offset { IntOffset(0, (place * ((areaH - menuH) / 2f).coerceAtLeast(0f)).toInt()) }.onSizeChanged { menuH = it.height }) {
                 when (style) {
                     "cookie" -> PillMenu(engine, keys + listOfNotNull(closer, further, save), ::tap, close)
                     "sheet" -> SheetMenu(engine, keys + listOfNotNull(save), closer, further, saved, ::tap, close)
                     else -> ColumnMenu(engine, keys, listOfNotNull(closer, further, save), ::tap, close)
+                }
                 }
             }
           }
