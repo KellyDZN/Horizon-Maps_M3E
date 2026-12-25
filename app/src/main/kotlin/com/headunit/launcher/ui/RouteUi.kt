@@ -547,7 +547,7 @@ fun StopsPanel(engine: NavEngine, modifier: Modifier, onClose: () -> Unit) {
         }
         // your own places, added to the list below (then Update route)
         val mine = remember { listOfNotNull(engine.places.slot("home")?.let { L.t("Home") to it }, engine.places.slot("work")?.let { L.t("Work") to it }) +
-            engine.places.favourites().take(4).map { "★ " + it.name to it } }
+            engine.places.contacts().map { it.name to it.place.copy(name = it.name, sub = it.place.name) } + engine.places.favourites().take(4).map { "★ " + it.name to it } }
         if (mine.isNotEmpty()) {
             Text(L.t("Your places"), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

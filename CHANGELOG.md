@@ -5,6 +5,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Places and contacts on the stops page (upright screen): save your own places with a symbol, and the people you visit with a colour or picture, and add them as a stop with one tap. Tap Places or Contacts again to fold them away, hold one to change it. Contacts stay on your phone
+- Stops page: search, voice and close now sit in one row. Swipe a stop to the right to take it out, with five seconds to bring it back; tap it to change it or save it as a place or contact. Buttons change shape as you press them
 - New stops page on an upright screen: search by typing or speaking, kinds of place with their names, drag a stop to change the order, and see what each stop adds and the new arrival time before you update the route
 - Live navigation notification in your phone's own colours: the next turn with a bold arrow, a bar showing how far along the route you are with a dot for each turn ahead, and buttons for End, Mute and Fuel. On Android 16 it is a Live Update, with the distance in the status bar
 - Stops page of the trip card: scroll for more places, tap one to see it on the map, and a wide button for any other stop
@@ -69,6 +71,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Stops page: arrival times and the time each stop adds were missing while standing still or with a weak signal
 - Turn list: it now spans the full width on an upright phone, and the trip values stay on screen while it is open
 - Lines under the turn card: the road works, speed camera and other lines under the turn card now take the card's colour, so a blue card no longer has a green strip (thanks to TheHairforce, #616)
 - Roundabout picture: the roads drawn round the roundabout on the turn card are now the real ones, so the exit you take lines up with its number (thanks to desko1973, #613)

@@ -150,6 +150,9 @@ internal object PreferenceKeys {
     const val VOICE = "voice"
     const val TRIPS = "trips"
     const val PLACES_CUSTOM = "places_custom"
+    /** The stops page: the people you visit, and which of the two lists is open ("places", "contacts" or "" for folded away). */
+    const val PLACES_CONTACTS = "places_contacts"
+    const val STOPS_TAB = "stopstab"
     const val PLACES_FAVOURITES = "places_fav"
     /** Settings > On the map: your favourites as stars on the map (#249). */
     const val FAVS_ON_MAP = "favsonmap"

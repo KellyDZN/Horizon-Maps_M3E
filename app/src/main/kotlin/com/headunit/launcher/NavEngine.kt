@@ -966,7 +966,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         // holding on a place you've just tapped on the map goes there by its name (a shop, a station...), anywhere else to a dropped pin
         // (while you're driving a route, holding adds the place as a stop on the way instead of replacing where you're going)
-        map.onLongPress = { p ->
+        map.onLongPress = press@{ p ->
+            pickSpot?.let { it(Place("", "", p)); return@press }
             val t = tappedPoi
             val place = if (t != null && Geo.dist(t.second, p) < 60.0 && android.os.SystemClock.uptimeMillis() - tappedAt < 120_000L) { tappedPoi = null; Place(t.first, "", t.second) }
                 else Place("Dropped pin", "", p)
@@ -978,7 +979,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.onAlprTap = { who -> toast(L.t("Number-plate camera") + (if (who.isNotBlank()) " · $who" else ""), 3500) }
         map.onReportTap = { p -> reportAt(p)?.let { r -> showReportCard(r) } }
         // a shop or business tapped on the map: its preview card (it used to only say to hold on it)
-        map.onPoiTap = { name, p, kind ->
+        map.onPoiTap = tap@{ name, p, kind ->
+            pickSpot?.let { it(Place(name, "", p)); return@tap }
             // (one of the app's own fuel / charger / car park icons can sit on the map's own label for the same place, and both
             // report the tap: the card opens once)
             val tapNow = android.os.SystemClock.uptimeMillis()
@@ -2128,9 +2130,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var planAt = 0L
 
     /** Works out [stops] for the stops card: the trip with all of them, and without each in turn (up to four, so few requests are made). */
-    suspend fun planStops(stops: List<Place>): StopPlan? {
+    suspend fun planStops(stops: List<Place>, soFar: (StopPlan) -> Unit = {}): StopPlan? {
         val d = dest?.pos ?: return null
-        val f = fix ?: return null
+        // (with no GPS yet, indoors say: from where the route starts)
+        val f = fix ?: Fix(route?.pts?.firstOrNull() ?: return null, 0.0, 0.0, 0.0)
         if (!online() || !hasOnline) return null
         val now = android.os.SystemClock.elapsedRealtime()
         // (what's been worked out is used again for a few minutes, as long as you haven't got far)
@@ -2154,6 +2157,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val reach = stops.map { s ->
             RouteExtras.project(all, s.pos, 500.0, at)?.let { (off, _) -> at = off; Pair((all.time - remainFrom(all, off)).coerceAtLeast(0.0), off) }
         }
+        // (the times are shown at once; what each stop adds takes a request each)
+        if (stops.size in 1..4) soFar(StopPlan(all.time, reach, stops.map { null }))
         val adds = if (stops.size > 4) stops.map { null } else stops.indices.map { i ->
             trip(stops.filterIndexed { n, _ -> n != i })?.let { (all.time - it.time).coerceAtLeast(0.0) }
         }
@@ -3944,7 +3949,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                         else L.t("No signal: this route will start by itself as soon as there is a connection"), 6000)
                     if (waitingFor !== to) waitForSignal(to, departInMin, keepVia)
                 } else toast(L.t("Route failed: {0}", m), 6000)
-            } finally { busy = false }
+            } finally {
+                busy = false
+                // (the stops' times wait for the new route; standing still, no GPS position came to work them out afterwards)
+                val r = route; val e = eta
+                if (r != null && e != null && via.isNotEmpty()) try { updateStopEtas(r, curProgress, e.secs) } catch (_: Exception) { }
+            }
         }
     }
 
@@ -7279,12 +7289,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      * Where you are now, as a place to save as Home or Work (GitHub #263): the road and town from Mapbox when there's signal, or
      * just the spot ("Your location") without. Null with no GPS fix yet.
      */
-    suspend fun placeHereNow(): Place? {
-        val p = fix?.pos ?: return null
+    suspend fun placeHereNow(): Place? = fix?.pos?.let { placeAt(it, L.t("Your location")) }
+
+    /** Waiting for a spot to be held (or a shop tapped) on the map, for a saved place or contact: it goes there instead of opening a card. */
+    var pickSpot: ((Place) -> Unit)? = null
+
+    /** The road and town at [p], or [none] when they can't be looked up. */
+    suspend fun placeAt(p: LL, none: String): Place {
         val tok = mbToken
         val info = withContext(Dispatchers.IO) { try { if (tok.isNotBlank() && online()) MapboxRest.whatsHere(tok, p) else null } catch (e: Exception) { null } }
         val road = info?.road.orEmpty(); val area = info?.place.orEmpty()
-        return Place(road.ifBlank { area.ifBlank { L.t("Your location") } }, if (road.isNotBlank()) area else "", p)
+        return Place(road.ifBlank { area.ifBlank { none } }, if (road.isNotBlank()) area else "", p)
     }
 
     fun hereSave(): Boolean {
@@ -8091,6 +8106,18 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             ?: ((if (r.len > 0) left / r.len else 0.0).let { f -> r.freeFlow * f + if (r.delays.isEmpty()) r.delay * f else delays(r.delays) })
     }
 
+    /** When each stop is reached, [secs] being the time left to the end of the trip. */
+    private fun updateStopEtas(r: Route, progress: Double, secs: Double) {
+        val offs = stopOffsFor(r, progress)
+        val base = remainFrom(r, progress)
+        val now = System.currentTimeMillis()
+        stopEtas = via.mapIndexed { n, v ->
+            val o = offs.getOrElse(n) { r.len }
+            val s = if (base > 0) secs * (1.0 - remainFrom(r, o) / base).coerceIn(0.0, 1.0) else 0.0
+            StopEta(v, Clock.hm(now + (s * 1000).toLong()), max(0.0, o - progress), s)
+        }
+    }
+
     private fun updateGuidance(progress: Double, light: Boolean = false) {
         val r = route ?: return
         val rem = max(0.0, r.len - progress)
@@ -8161,14 +8188,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // being worked out the last ones stay
             if (via.isEmpty()) { if (stopEtas.isNotEmpty()) stopEtas = emptyList() }
             else if (!busy) {
-                val offs = stopOffsFor(r, progress)
-                val base = remainFrom(r, progress)
-                val now = System.currentTimeMillis()
-                stopEtas = via.mapIndexed { n, v ->
-                    val o = offs.getOrElse(n) { r.len }
-                    val s = if (base > 0) secs * (1.0 - remainFrom(r, o) / base).coerceIn(0.0, 1.0) else 0.0
-                    StopEta(v, Clock.hm(now + (s * 1000).toLong()), max(0.0, o - progress), s)
-                }
+                updateStopEtas(r, progress, secs)
             }
             // #287: the new route begins at the current position; scale its local progress into the trip still remaining.
             routeFrac = (routeFracBase + (1f - routeFracBase) * (1.0 - frac).toFloat()).coerceIn(0f, 1f)

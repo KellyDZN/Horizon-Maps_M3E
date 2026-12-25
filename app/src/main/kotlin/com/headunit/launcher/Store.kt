@@ -5,7 +5,11 @@ import org.json.JSONObject
 
 /** A place you saved yourself under your own name ("Mum's", "Gym"). */
 /** [pinned]: shown in the row next to Home and Work (the star in Settings › Places & trips › Your places, GitHub bijindas). */
-class LabeledPlace(val label: String, val place: Place, val group: String = "", val pinned: Boolean = true)
+/** [icon]: the picture picked for it on the stops page ("" = a star). */
+data class LabeledPlace(val label: String, val place: Place, val group: String = "", val pinned: Boolean = true, val icon: String = "")
+
+/** Someone you visit: a name, where they are, a colour, and a picture ([photo]: its file's name in "contacts", or ""). Only ever kept on this device. */
+data class PlaceContact(val id: Long, val name: String, val place: Place, val color: Int = 0, val photo: String = "")
 
 /** Saved places (home, work, your own labelled places, favourites, recents), stored as JSON in [Prefs]. */
 class PlaceStore(private val prefs: Prefs) {
@@ -45,13 +49,13 @@ class PlaceStore(private val prefs: Prefs) {
         if (s.isBlank()) return emptyList()
         return try {
             val a = JSONArray(s)
-            (0 until a.length()).mapNotNull { i -> try { val o = a.getJSONObject(i); LabeledPlace(o.optString("l"), dec(o), o.optString("g"), !o.optBoolean("h", false)) } catch (e: Exception) { null } }
+            (0 until a.length()).mapNotNull { i -> try { val o = a.getJSONObject(i); LabeledPlace(o.optString("l"), dec(o), o.optString("g"), !o.optBoolean("h", false), o.optString("i")) } catch (e: Exception) { null } }
         } catch (e: Exception) { emptyList() }
     }
 
     private fun writeCustoms(list: List<LabeledPlace>) {
         val a = JSONArray()
-        list.forEach { a.put(enc(it.place).put("l", it.label).also { o -> if (it.group.isNotBlank()) o.put("g", it.group); if (!it.pinned) o.put("h", true) }) }
+        list.forEach { a.put(enc(it.place).put("l", it.label).also { o -> if (it.group.isNotBlank()) o.put("g", it.group); if (!it.pinned) o.put("h", true); if (it.icon.isNotBlank()) o.put("i", it.icon) }) }
         prefs.put(PreferenceKeys.PLACES_CUSTOM, a.toString())
     }
 
@@ -60,27 +64,59 @@ class PlaceStore(private val prefs: Prefs) {
         val l = label.trim().take(24).ifBlank { p.name.take(24) }
         // (a place saved again keeps the group it was in)
         val old = customs().firstOrNull { it.label.equals(l, true) || same(it.place, p) }
-        writeCustoms(customs().filterNot { it.label.equals(l, true) || same(it.place, p) } + LabeledPlace(l, p, old?.group.orEmpty(), old?.pinned ?: true))
+        writeCustoms(customs().filterNot { it.label.equals(l, true) || same(it.place, p) } + LabeledPlace(l, p, old?.group.orEmpty(), old?.pinned ?: true, old?.icon.orEmpty()))
     }
+
+    /** Saves a place from the stops page: a new one ([was] null), or [was] changed where it stands in the list. */
+    fun saveCustom(was: String?, label: String, p: Place, icon: String) {
+        val l = label.trim().take(24).ifBlank { p.name.take(24) }
+        val all = customs()
+        val old = all.firstOrNull { it.label == was }
+        val rest = all.filterNot { it !== old && (it.label.equals(l, true) || same(it.place, p)) }
+        val new = LabeledPlace(l, p, old?.group.orEmpty(), old?.pinned ?: true, icon)
+        writeCustoms(if (old != null) rest.map { if (it === old) new else it } else rest + new)
+    }
+
+    // ---- people you visit ----
+    fun contacts(): List<PlaceContact> {
+        val s = prefs.s(PreferenceKeys.PLACES_CONTACTS, "")
+        if (s.isBlank()) return emptyList()
+        return try {
+            val a = JSONArray(s)
+            (0 until a.length()).mapNotNull { i -> try { val o = a.getJSONObject(i); PlaceContact(o.getLong("id"), o.optString("l"), dec(o), o.optInt("c", 0), o.optString("ph")) } catch (e: Exception) { null } }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    private fun writeContacts(list: List<PlaceContact>) {
+        val a = JSONArray()
+        list.forEach { a.put(enc(it.place).put("id", it.id).put("l", it.name).put("c", it.color).put("ph", it.photo)) }
+        prefs.put(PreferenceKeys.PLACES_CONTACTS, a.toString())
+    }
+
+    fun saveContact(k: PlaceContact) {
+        val all = contacts()
+        writeContacts(if (all.any { it.id == k.id }) all.map { if (it.id == k.id) k else it } else all + k)
+    }
+    fun removeContact(id: Long) = writeContacts(contacts().filterNot { it.id == id })
 
     fun removeCustom(label: String) = writeCustoms(customs().filterNot { it.label == label })
     fun renameCustom(old: String, new: String) {
         val n = new.trim().take(24); if (n.isBlank()) return
-        writeCustoms(customs().map { if (it.label == old) LabeledPlace(n, it.place, it.group, it.pinned) else it })
+        writeCustoms(customs().map { if (it.label == old) it.copy(label = n) else it })
     }
 
     /** The groups your places are filed in (GitHub #138), in the order they first appear. */
     fun groups(): List<String> = customs().map { it.group }.filter { it.isNotBlank() }.distinct()
     /** Puts the place [label] in [group] ("" for no group). */
     fun setGroup(label: String, group: String) =
-        writeCustoms(customs().map { if (it.label == label) LabeledPlace(it.label, it.place, group.trim().take(24), it.pinned) else it })
+        writeCustoms(customs().map { if (it.label == label) it.copy(group = group.trim().take(24)) else it })
     /** Takes every place out of [group], keeping them all in Your places. */
     fun ungroup(group: String) =
-        writeCustoms(customs().map { if (it.group == group) LabeledPlace(it.label, it.place, "", it.pinned) else it })
+        writeCustoms(customs().map { if (it.group == group) it.copy(group = "") else it })
     /** Renames a group for every place in it. */
     fun renameGroup(old: String, new: String) {
         val n = new.trim().take(24); if (n.isBlank()) return
-        writeCustoms(customs().map { if (it.group == old) LabeledPlace(it.label, it.place, n, it.pinned) else it })
+        writeCustoms(customs().map { if (it.group == old) it.copy(group = n) else it })
     }
     fun moveCustom(label: String, by: Int) {
         val l = customs().toMutableList(); val i = l.indexOfFirst { it.label == label }; val j = i + by
@@ -89,7 +125,7 @@ class PlaceStore(private val prefs: Prefs) {
     }
     /** Shows [label] in the row next to Home and Work, or not. */
     fun setPinned(label: String, pinned: Boolean) =
-        writeCustoms(customs().map { if (it.label == label) LabeledPlace(it.label, it.place, it.group, pinned) else it })
+        writeCustoms(customs().map { if (it.label == label) it.copy(pinned = pinned) else it })
     fun customAt(p: Place): LabeledPlace? = customs().firstOrNull { same(it.place, p) }
 
     fun favourites(): List<Place> = readList("places_fav")
@@ -201,6 +237,7 @@ class PlaceStore(private val prefs: Prefs) {
         slot("home")?.let { pool += Place("Home", it.name, it.pos) }
         slot("work")?.let { pool += Place("Work", it.name, it.pos) }
         for (c in customs()) pool += Place(c.label, c.place.name, c.place.pos)
+        for (k in contacts()) pool += Place(k.name, k.place.name, k.place.pos)
         pool += favourites(); pool += recents(); pool += readList("places_seen")
         val uniq = ArrayList<Place>()
         for (p in pool) if (uniq.none { same(it, p) }) uniq += p
