@@ -1523,6 +1523,14 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
             prefs.s(PreferenceKeys.MUSIC_HUD, "5"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
             wrap = true) { prefs.put(PreferenceKeys.MUSIC_HUD, it) }
         if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
+        SChoice(L.t("Waze alerts"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"), prefs.s(PreferenceKeys.WAZE_ALERTS, "off"),
+            L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country")) { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }
+        if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+            SToggle(prefs, L.t("Speed camera") + " / " + L.t("Police"), PreferenceKeys.WAZE_CAM, true)
+            SToggle(prefs, L.t("Roadworks"), PreferenceKeys.WAZE_WORKS, true)
+            SToggle(prefs, L.t("Hazard"), PreferenceKeys.WAZE_HAZARD, true)
+            SToggle(prefs, L.t("Traffic jam"), PreferenceKeys.WAZE_JAM, false)
+        }
     }
     SGroup(L.t("Speed display")) {
         SToggle(prefs, L.t("Show speed limits"), PreferenceKeys.SHOW_LIMITS, true, L.t("Off hides the speed limit sign, the warnings for going over it and the limit signs on the map"))

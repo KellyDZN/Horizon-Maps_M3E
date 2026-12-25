@@ -26,6 +26,11 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <queries>
+        <!-- alerts from a patched Waze (Settings > HUD > Waze alerts): finding its service to start it in the background -->
+        <package android:name="com.waze" />
+        <intent>
+            <action android:name="org.ungoogled.waze.WAKE" />
+        </intent>
         <!-- voice search and the contact picker for sharing your ETA -->
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />

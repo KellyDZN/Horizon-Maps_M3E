@@ -263,6 +263,11 @@ internal object PreferenceKeys {
     const val MUSIC_OPEN = "musicopen"
     /** Settings > HUD > Turn card design: "stock", "a" (default), "b", "d". */
     const val TURN_DESIGN = "turndesign"
+    const val WAZE_ALERTS = "wazealerts"
+    const val WAZE_CAM = "wazecam"
+    const val WAZE_WORKS = "wazeworks"
+    const val WAZE_HAZARD = "wazehazard"
+    const val WAZE_JAM = "wazejam"
     /** The Clean view button on the map: 0 full view, 2 map only. Value 1 is the retired Minimal view (#358). */
     const val CLEAN_VIEW = "cleanview"
     /** Map buttons switched off in Settings > Map buttons, comma separated (compass, report, sound, routes, clean, overview). Overview starts off. */

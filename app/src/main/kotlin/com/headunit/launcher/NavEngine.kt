@@ -32,6 +32,17 @@ import kotlin.math.min
 
 class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding) : LocationListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** Alerts from a patched Waze on this phone (Settings > HUD > Waze alerts); looked at once a second. */
+    val waze by lazy { WazeLink(ctx.applicationContext, this) }
+    init {
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(1000L)
+                try { waze.tick() } catch (e: Exception) { android.util.Log.w("NavEngine", "waze", e) }
+            }
+        }
+    }
+    fun wazeBeep() = chime(android.media.ToneGenerator.TONE_PROP_BEEP2)
     /** Place searches run here, apart from everything else, so one stuck on a slow server can just be left behind. */
     private val searchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -1183,6 +1194,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     fun shutdown() {
         RouteSync.unregister(this)
+        try { waze.stop() } catch (e: Exception) { }
         stopLocation(); simJob?.cancel(); tts?.shutdown(); try { clearVia() } catch (e: Exception) { }
         // everything this engine had running (its timers, lookups and the map glide) stops with it: the car screen makes a new
         // engine each time the phone is plugged in, and the old one must not keep going in the background

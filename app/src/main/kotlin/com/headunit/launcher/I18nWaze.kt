@@ -1,0 +1,60 @@
+package com.headunit.launcher
+
+/** The Waze alerts setting. */
+internal object I18nWaze {
+    private val en: List<String> = listOf("Waze alerts",
+        "Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country")
+
+    private val t: Map<String, List<String>> = mapOf(
+        "nl" to listOf("Waze-meldingen", "Toont waarschuwingen van een gepatchte Waze op deze telefoon. Flitserwaarschuwingen zijn niet in elk land toegestaan"),
+        "de" to listOf("Waze-Meldungen", "Zeigt Warnungen aus einem gepatchten Waze auf diesem Handy. Blitzerwarnungen sind nicht in jedem Land erlaubt"),
+        "fr" to listOf("Alertes Waze", "Affiche les alertes d'un Waze modifié sur ce téléphone. Les alertes radar ne sont pas autorisées dans tous les pays"),
+        "es" to listOf("Avisos de Waze", "Muestra avisos de un Waze parcheado en este teléfono. Los avisos de radar no están permitidos en todos los países"),
+        "it" to listOf("Avvisi Waze", "Mostra gli avvisi di un Waze modificato su questo telefono. Gli avvisi autovelox non sono consentiti in tutti i paesi"),
+        "pt" to listOf("Alertas do Waze", "Mostra avisos de um Waze modificado neste telemóvel. Os avisos de radar não são permitidos em todos os países"),
+        "ptbr" to listOf("Alertas do Waze", "Mostra avisos de um Waze modificado neste celular. Avisos de radar não são permitidos em todos os países"),
+        "pl" to listOf("Alerty Waze", "Pokazuje ostrzeżenia ze zmodyfikowanej aplikacji Waze na tym telefonie. Ostrzeżenia o fotoradarach nie są dozwolone w każdym kraju"),
+        "th" to listOf("การแจ้งเตือนจาก Waze", "แสดงคำเตือนจาก Waze ที่แก้ไขแล้วในโทรศัพท์นี้ การเตือนกล้องจับความเร็วไม่ได้รับอนุญาตในทุกประเทศ"),
+        "ja" to listOf("Wazeの通知", "この端末のパッチ適用済みWazeからの警告を表示します。速度取締機の警告は禁止されている国があります"),
+        "id" to listOf("Peringatan Waze", "Menampilkan peringatan dari Waze yang dimodifikasi di ponsel ini. Peringatan kamera kecepatan tidak diizinkan di semua negara"),
+        "bg" to listOf("Сигнали от Waze", "Показва предупреждения от модифициран Waze на този телефон. Предупрежденията за камери не са разрешени във всяка държава"),
+        "sl" to listOf("Opozorila Waze", "Prikazuje opozorila iz prilagojene aplikacije Waze v tem telefonu. Opozorila na radarje niso dovoljena v vseh državah"),
+        "ro" to listOf("Alerte Waze", "Afișează avertismente de la un Waze modificat pe acest telefon. Avertismentele de radar nu sunt permise în toate țările"),
+        "eu" to listOf("Waze abisuak", "Telefono honetako Waze aldatu baten abisuak erakusten ditu. Radar-abisuak ez daude herrialde guztietan baimenduta"),
+        "zh" to listOf("Waze 警示", "顯示此手機上修改版 Waze 的警告。並非所有國家都允許測速照相警告"),
+        "zhhk" to listOf("Waze 警示", "顯示此手機上修改版 Waze 的警告。並非所有國家都容許偵速攝影機警告"),
+        "zhs" to listOf("Waze 警报", "显示本手机上修改版 Waze 的警告。并非所有国家都允许测速摄像头警告"),
+        "el" to listOf("Ειδοποιήσεις Waze", "Εμφανίζει προειδοποιήσεις από τροποποιημένο Waze σε αυτό το τηλέφωνο. Οι προειδοποιήσεις για κάμερες δεν επιτρέπονται σε όλες τις χώρες"),
+        "cs" to listOf("Upozornění Waze", "Zobrazuje varování z upravené aplikace Waze v tomto telefonu. Varování před radary není povoleno ve všech zemích"),
+        "sk" to listOf("Upozornenia Waze", "Zobrazuje varovania z upravenej aplikácie Waze v tomto telefóne. Varovania pred radarmi nie sú povolené vo všetkých krajinách"),
+        "fi" to listOf("Waze-hälytykset", "Näyttää varoitukset tämän puhelimen muokatusta Wazesta. Nopeuskameravaroitukset eivät ole sallittuja kaikissa maissa"),
+        "da" to listOf("Waze-advarsler", "Viser advarsler fra en patchet Waze på denne telefon. Fartkameraadvarsler er ikke tilladt i alle lande"),
+        "nb" to listOf("Waze-varsler", "Viser varsler fra en patchet Waze på denne telefonen. Fotoboksvarsler er ikke tillatt i alle land"),
+        "sv" to listOf("Waze-varningar", "Visar varningar från en patchad Waze på den här telefonen. Fartkameravarningar är inte tillåtna i alla länder"),
+        "hr" to listOf("Waze upozorenja", "Prikazuje upozorenja iz prilagođene aplikacije Waze na ovom telefonu. Upozorenja na radare nisu dopuštena u svim zemljama"),
+        "bs" to listOf("Waze upozorenja", "Prikazuje upozorenja iz prilagođene aplikacije Waze na ovom telefonu. Upozorenja na radare nisu dozvoljena u svim zemljama"),
+        "sr" to listOf("Waze upozorenja", "Prikazuje upozorenja iz prilagođene aplikacije Waze na ovom telefonu. Upozorenja na radare nisu dozvoljena u svim zemljama"),
+        "mk" to listOf("Предупредувања од Waze", "Прикажува предупредувања од изменет Waze на овој телефон. Предупредувањата за радари не се дозволени во секоја земја"),
+        "ms" to listOf("Amaran Waze", "Memaparkan amaran daripada Waze yang diubah suai pada telefon ini. Amaran kamera had laju tidak dibenarkan di semua negara"),
+        "hu" to listOf("Waze riasztások", "A telefonon lévő módosított Waze figyelmeztetéseit mutatja. A traffipax-figyelmeztetés nem minden országban engedélyezett"),
+        "tr" to listOf("Waze uyarıları", "Bu telefondaki yamalı Waze'den gelen uyarıları gösterir. Hız kamerası uyarıları her ülkede yasal değildir"),
+        "ar" to listOf("تنبيهات Waze", "يعرض تحذيرات من تطبيق Waze معدّل على هذا الهاتف. تنبيهات كاميرات السرعة غير مسموحة في كل البلدان"),
+        "he" to listOf("התראות Waze", "מציג אזהרות מ-Waze ערוך בטלפון הזה. התראות על מצלמות מהירות אינן מותרות בכל מדינה"),
+        "ur" to listOf("Waze انتباہات", "اس فون پر ترمیم شدہ Waze کی وارننگز دکھاتا ہے۔ سپیڈ کیمرہ وارننگز ہر ملک میں جائز نہیں"),
+        "ru" to listOf("Оповещения Waze", "Показывает предупреждения из изменённого Waze на этом телефоне. Предупреждения о камерах разрешены не во всех странах"),
+        "uk" to listOf("Сповіщення Waze", "Показує попередження зі зміненого Waze на цьому телефоні. Попередження про камери дозволені не в усіх країнах"),
+        "vi" to listOf("Cảnh báo Waze", "Hiển thị cảnh báo từ Waze đã chỉnh sửa trên điện thoại này. Cảnh báo camera tốc độ không được phép ở mọi quốc gia"),
+        "kn" to listOf("Waze ಎಚ್ಚರಿಕೆಗಳು", "ಈ ಫೋನ್‌ನಲ್ಲಿರುವ ಮಾರ್ಪಡಿಸಿದ Waze ನ ಎಚ್ಚರಿಕೆಗಳನ್ನು ತೋರಿಸುತ್ತದೆ. ವೇಗ ಕ್ಯಾಮೆರಾ ಎಚ್ಚರಿಕೆಗಳಿಗೆ ಎಲ್ಲ ದೇಶಗಳಲ್ಲಿ ಅನುಮತಿ ಇಲ್ಲ"),
+        "mr" to listOf("Waze सूचना", "या फोनवरील बदललेल्या Waze च्या सूचना दाखवते. वेग कॅमेरा सूचना प्रत्येक देशात परवानगी नाहीत"),
+        "ml" to listOf("Waze മുന്നറിയിപ്പുകൾ", "ഈ ഫോണിലെ പാച്ച് ചെയ്ത Waze-ൽ നിന്നുള്ള മുന്നറിയിപ്പുകൾ കാണിക്കുന്നു. സ്പീഡ് ക്യാമറ മുന്നറിയിപ്പുകൾ എല്ലാ രാജ്യങ്ങളിലും അനുവദനീയമല്ല"),
+        "ta" to listOf("Waze எச்சரிக்கைகள்", "இந்த ஃபோனில் மாற்றியமைக்கப்பட்ட Waze எச்சரிக்கைகளைக் காட்டும். வேகக் கேமரா எச்சரிக்கைகள் எல்லா நாடுகளிலும் அனுமதிக்கப்படுவதில்லை"),
+        "te" to listOf("Waze హెచ్చరికలు", "ఈ ఫోన్‌లోని మార్చిన Waze హెచ్చరికలను చూపిస్తుంది. స్పీడ్ కెమెరా హెచ్చరికలు అన్ని దేశాల్లో అనుమతించబడవు"),
+        "ko" to listOf("Waze 알림", "이 휴대전화의 패치된 Waze 경고를 표시합니다. 과속 카메라 경고는 일부 국가에서 허용되지 않습니다"),
+        "ca" to listOf("Avisos de Waze", "Mostra avisos d'un Waze modificat en aquest telèfon. Els avisos de radar no estan permesos a tots els països"),
+        "sq" to listOf("Njoftime Waze", "Shfaq paralajmërime nga një Waze i modifikuar në këtë telefon. Paralajmërimet për radarë nuk lejohen në çdo vend"),
+        "esar" to listOf("Avisos de Waze", "Muestra avisos de un Waze parcheado en este teléfono. Los avisos de radar no están permitidos en todos los países"),
+        "esmx" to listOf("Avisos de Waze", "Muestra avisos de un Waze parcheado en este teléfono. Los avisos de radar no están permitidos en todos los países"),
+    )
+
+    fun rows(code: String): List<Pair<String, String>> = t[code]?.let { en.zip(it) } ?: emptyList()
+}

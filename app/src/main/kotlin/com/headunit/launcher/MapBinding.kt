@@ -3241,6 +3241,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-hazards-badge", "dl-hazards").filter(Expression.has("badge")).iconAnchor(IconAnchor.BOTTOM)
             .iconImage(Expression.get("badge")).iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
             .iconSize(sized("dl-hazards-badge") { signSize("dl-hz-work", SIGN_HAZ, perFeature = true) }).minZoom(12.0))
+        for (k in 0..3) addImg(st, "dl-waze-$k", wazeBitmap(k))
+        addS(st, GeoJsonSource.Builder("dl-waze").featureCollection(empty()).build())
+        addL(st, SymbolLayer("dl-waze", "dl-waze").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true)
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(zoomed(1.0, 11 to 0.6, 16 to 1.0)).minZoom(11.0))
+        pushWaze()
         // where you parked (on the phone, after Android Auto disconnects)
         addImg(st, "dl-car-pin", parkedBitmap())
         addS(st, GeoJsonSource.Builder("dl-parked").featureCollection(FeatureCollection.fromFeatures(
@@ -4407,6 +4412,52 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * as kind + 16 * badge: 1 a green tick (another driver's report, confirmed), 2-9 how many are grouped there, 10 "9+".
      */
     fun setHazards(list: List<Pair<LL, Int>>) { hazards = list; pushHazards() }
+
+    // ---- alerts from Waze (see WazeLink): a round pin per alert, coloured by its kind ----
+    private var wazePins: List<Pair<LL, Int>> = emptyList()
+    fun setWaze(list: List<Pair<LL, Int>>) { wazePins = list; pushWaze() }
+    private fun pushWaze() {
+        val s = src("dl-waze") ?: return
+        s.featureCollection(FeatureCollection.fromFeatures(wazePins.map { (p, k) ->
+            Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("img", "dl-waze-$k") }
+        }))
+    }
+    private fun wazeBitmap(kind: Int): Bitmap {
+        val dm = ctx.resources.displayMetrics
+        val px = (34 * dm.density).toInt().coerceAtLeast(34)
+        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        b.density = dm.densityDpi
+        val c = android.graphics.Canvas(b)
+        val u = px / 24f
+        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val colour = intArrayOf(0xFFFF5D5D.toInt(), 0xFFE8771A.toInt(), 0xFFC79500.toInt(), 0xFF8E5BD8.toInt())[kind.coerceIn(0, 3)]
+        fill.color = android.graphics.Color.WHITE; c.drawCircle(12 * u, 12 * u, 12 * u, fill)
+        fill.color = colour; c.drawCircle(12 * u, 12 * u, 10.4f * u, fill)
+        fill.color = android.graphics.Color.WHITE
+        fun box(l: Float, t: Float, r: Float, bt: Float) = c.drawRoundRect(l * u, t * u, r * u, bt * u, u, u, fill)
+        fun triangle(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float) {
+            val path = android.graphics.Path()
+            path.moveTo(ax * u, ay * u); path.lineTo(bx * u, by * u); path.lineTo(cx * u, cy * u); path.close()
+            c.drawPath(path, fill)
+        }
+        when (kind) {
+            WazeLink.CAMERA -> {
+                box(6f, 9f, 18f, 17f); box(9.5f, 7f, 14.5f, 10f)
+                fill.color = colour; c.drawCircle(12 * u, 13 * u, 2.8f * u, fill)
+                fill.color = android.graphics.Color.WHITE; c.drawCircle(12 * u, 13 * u, 1.4f * u, fill)
+            }
+            WazeLink.WORKS -> {
+                triangle(12f, 5f, 16.5f, 16f, 7.5f, 16f); box(6f, 16f, 18f, 18f)
+                fill.color = colour; box(8f, 11f, 16f, 12.6f)
+            }
+            WazeLink.HAZARD -> {
+                triangle(12f, 5f, 19f, 17.5f, 5f, 17.5f)
+                fill.color = colour; box(11.1f, 9.5f, 12.9f, 13.8f); box(11.1f, 14.8f, 12.9f, 16.5f)
+            }
+            else -> { box(6f, 7f, 18f, 9.2f); box(6f, 11f, 18f, 13.2f); box(6f, 15f, 18f, 17.2f) }
+        }
+        return b
+    }
 
     // ---- the speed camera badge's size (Settings > Map look > On your route > Speed camera size): 50% to 350% ----
     private var camScale = 1.0

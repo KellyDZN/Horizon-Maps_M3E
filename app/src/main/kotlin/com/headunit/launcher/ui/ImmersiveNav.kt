@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.headunit.launcher.L
 
@@ -385,6 +386,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         var mediaHPx by remember { mutableStateOf(0) }
         // where the speedometer starts (in pixels), so zoom only moves beside the panel when it would really touch it
         var speedTopPx by remember { mutableStateOf(-1) }
+        var speedRightPx by remember { mutableStateOf(0) }
         // where the map buttons are, so the trip display never runs into them
         var railRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         // the map buttons' width down the speed's side (for the speed display set to Middle or Top, which sits just inside them)
@@ -976,12 +978,28 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 speedPos == "middle" -> Modifier.align(side(Alignment.CenterEnd)).sides(end = besideButtons)
                 else -> Modifier.align(side(Alignment.BottomEnd)).sides(end = if (landReach) besideButtons else 16.dp, bottom = if ((narrow || speedShareTrip) && tripPx > 0) tripH + if (narrow) 4.dp else 8.dp else 16.dp)
             }
-                .onGloballyPositioned { val t = it.boundsInParent().top.toInt(); if (it.size.height > 0 && t != speedTopPx) speedTopPx = t; if (it.size.width != speedWPx) speedWPx = it.size.width; if (it.size.height != speedHPx) speedHPx = it.size.height }
+                .onGloballyPositioned { val t = it.boundsInParent().top.toInt(); if (it.size.height > 0 && t != speedTopPx) speedTopPx = t; if (it.size.width != speedWPx) speedWPx = it.size.width; val r = it.boundsInParent().right.toInt(); if (it.size.width > 0 && r != speedRightPx) speedRightPx = r; if (it.size.height != speedHPx) speedHPx = it.size.height }
         ) {
             val baseSpeedDensity = LocalDensity.current
             // (sized by Settings > Screen & sizes > Speed limit and speedometer size, inside ImmSpeed)
             val speedSize = 1f
             CompositionLocalProvider(LocalDensity provides Density(baseSpeedDensity.density * speedSize, baseSpeedDensity.fontScale)) { ImmSpeed(engine) }
+        }
+        // ---- the Waze warning: above the speedometer, ending flush with the limit sign (below it where the speed is at the top)
+        if (!previewing && !altFocus && !hudOff && !walkUp && !sheetOpenUp && speedHPx > 0 && speedRightPx > 0 &&
+            engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+            val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
+            val onLeft = speedRightPx < boxW / 2f
+            val x: Int; val below: Boolean; val y: Int
+            with(dens) {
+                // (on the left the sign reaches 30 past the speedometer's right edge; the pill ends where the sign does)
+                x = if (onLeft) speedRightPx - (104 * pct).dp.roundToPx() else speedRightPx - (WAZE_PILL_DP * pct).dp.roundToPx()
+                below = speedTopPx < 120.dp.toPx()
+                // (36: the sign's 18 above the speedometer and as much again of air)
+                y = if (below) speedTopPx + speedHPx + (18 * pct).dp.roundToPx() else (boxH - speedTopPx).toInt() + (36 * pct).dp.roundToPx()
+            }
+            WazePill(engine, Modifier.align(if (below) androidx.compose.ui.AbsoluteAlignment.TopLeft else androidx.compose.ui.AbsoluteAlignment.BottomLeft)
+                .absoluteOffset { androidx.compose.ui.unit.IntOffset(x.coerceAtLeast(0), if (below) y else -y) })
         }
         // ---- the trip display, in the bottom corner across from the speedometer
         var hudW = 0
@@ -1897,7 +1915,20 @@ private fun SpeedPill(engine: NavEngine, show: Boolean, k: Double) {
 @Composable
 private fun SpeedBlock(engine: NavEngine) {
     val d = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density, 1f)) { SpeedBlockFixedText(engine) }
+    CompositionLocalProvider(LocalDensity provides Density(d.density, 1f)) {
+        if (shownCar(engine) || engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") == "off" || !engine.prefs.b(PreferenceKeys.MAPSPEED, true)) SpeedBlockFixedText(engine)
+        else {
+            // the dot goes on the corner away from the limit sign
+            var onLeftHalf by remember { mutableStateOf(engine.mirrored) }
+            Box(Modifier.onGloballyPositioned { lc ->
+                val rootW = lc.findRootCoordinates().size.width
+                if (rootW > 0) { val left = lc.positionInRoot().x + lc.size.width / 2f < rootW / 2f; if (left != onLeftHalf) onLeftHalf = left }
+            }) {
+                SpeedBlockFixedText(engine)
+                WazeDot(engine, Modifier.align(if (onLeftHalf) Alignment.TopStart else Alignment.TopEnd))
+            }
+        }
+    }
 }
 
 @Composable
