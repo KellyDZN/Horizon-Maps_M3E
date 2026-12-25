@@ -153,6 +153,8 @@ internal object PreferenceKeys {
     /** The stops page: the people you visit, and which of the two lists is open ("places", "contacts" or "" for folded away). */
     const val PLACES_CONTACTS = "places_contacts"
     const val STOPS_TAB = "stopstab"
+    /** Settings > HUD: how the places found by Fuel, Parking, Toilets... look, in the list and on the map: "1" (default) to "5", or "stock". */
+    const val FIND_LOOK = "findlook"
     const val PLACES_FAVOURITES = "places_fav"
     /** Settings > On the map: your favourites as stars on the map (#249). */
     const val FAVS_ON_MAP = "favsonmap"

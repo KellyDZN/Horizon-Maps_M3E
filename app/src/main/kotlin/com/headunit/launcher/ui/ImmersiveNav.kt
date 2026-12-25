@@ -156,6 +156,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.drawWithCache
@@ -426,6 +427,17 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // the stops page on an upright screen: cards floating on the map, so what's usually along the bottom steps aside for them
         val stopsCards = narrow && engine.stopsEditor && engine.chain == null && !engine.chainBusy
         var stopsPx by remember { mutableStateOf(0) }
+        // the places found along the route, in the same place: how tall their sheet is
+        var findPx by remember { mutableStateOf(0) }
+        val findUp = narrow && (engine.chain != null || engine.chainBusy) && findLook(engine) != "stock"
+        val sheetPx = if (stopsCards) stopsPx else if (findUp) findPx else 0
+        // (the results' own pins go with their sheet: an upright screen only)
+        val pinCard = c.surface.copy(alpha = 1f).toArgb(); val pinText = c.text.toArgb(); val pinAccent = c.accent.toArgb(); val pinOn = accentInk(c).toArgb()
+        androidx.compose.runtime.SideEffect {
+            val was = engine.pinInks
+            if (!narrow) engine.pinInks = null
+            else if (was == null || was[0] != pinCard || was[1] != pinText || was[2] != pinAccent || was[3] != pinOn) engine.pinInks = intArrayOf(pinCard, pinText, pinAccent, pinOn)
+        }
         val underStops = androidx.compose.animation.core.animateFloatAsState(if (stopsCards) 0f else 1f, if (com.headunit.launcher.AppLook.anim) tween(180) else androidx.compose.animation.core.snap(), label = "stops")
         var altSideL by remember { mutableStateOf(0f) }
         var altSideR by remember { mutableStateOf(0f) }
@@ -517,8 +529,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 val typing = searchFocused || q.isNotEmpty()
                 val openNow = engine.homeSheetOpen && !engine.cruising
                 fun clear() { q = ""; engine.results = emptyList() }
-                FloatCard(elevation = 6.dp) { StopSearch(q, { if (it.isEmpty()) clear() else q = it }, if (typingLocked) L.t("Tap the mic to search while driving") else L.t("Where to?"), false, false, focus,
-                    c.surface.copy(alpha = 1f), voice, locked = typingLocked, up = !typing && !openNow,
+                StopSearch(q, { if (it.isEmpty()) clear() else q = it }, if (typingLocked) L.t("Tap the mic to search while driving") else L.t("Where to?"), false, false, focus,
+                    LocalVw.current.surface.copy(alpha = 1f), voice, locked = typingLocked, up = !typing && !openNow,
                     downLabel = if (typing) L.t("Close") else if (openNow) L.t("Hide saved and recent") else L.t("Show saved and recent"),
                     onFocus = { f -> searchFocused = f; if (f) engine.homeTucked = false else focusLostAt = android.os.SystemClock.uptimeMillis() },
                     onSearch = { engine.search(q) },
@@ -526,7 +538,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         if (typing) { clear(); keys.clearFocus() }
                         else if (openNow) engine.homeSheetOpen = false
                         else if (!engine.cruising) { engine.homeSheetOpen = true; engine.homeTucked = false }
-                    }) }
+                    })
             } else ImmSearch(engine, q, { q = it }, typingLocked, focus, voice, showFold = !sheetMode,
                 onFocus = { f -> searchFocused = f; if (!f) focusLostAt = android.os.SystemClock.uptimeMillis(); if (f && !narrow) { landOpen = true; engine.homeTucked = false } },
                 foldOpen = if (narrow) null else landOpen && !engine.homeTucked,
@@ -566,7 +578,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             }
             AnimatedVisibility(!routing && !previewing && !compact && !walking, enter = fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(260)), exit = fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically(tween(220))) {
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!searchAtBottom) searchBar()
+                if (!searchAtBottom) { if (sheetMode) FloatCard(elevation = 6.dp) { searchBar() } else searchBar() }
                 // (moving the map tucks everything under the search bar away, apart from search results: [NavEngine.homeTucked])
                 val tucked = engine.homeTucked
                 // the weather where you are, small, just under the search bar (not while you search)
@@ -849,9 +861,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     engine.setPanel(2, 0f, 0f, 0f, 0f)
                 }
                 // (out of the way while the list of turns is open: they'd be drawn across it)
-                androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen && (!stopsCards || boxH - (turnBottomPx - boxTopPx) - stopsPx > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(5f),
+                androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen && (sheetPx == 0 || boxH - (turnBottomPx - boxTopPx) - sheetPx > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(5f),
                     enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
-                    MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, turnBottomPx - boxTopPx, tripPx.toFloat(), if (stopsCards) (stopsPx - tripPx).toFloat().coerceAtLeast(0f) else hudReservePx.toFloat(), away, sheet, cleanView,
+                    MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, turnBottomPx - boxTopPx, tripPx.toFloat(), if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else hudReservePx.toFloat(), away, sheet, cleanView,
                         onClean = {
                             cleanView = if (cleanView == 0) 2 else 0
                             engine.prefs.put(PreferenceKeys.CLEAN_VIEW, cleanView)
@@ -967,7 +979,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         if (engine.chain != null || engine.chainBusy) {
             // (a phone held upright: along the bottom, under the places it lists, which the map fits into the top part of the screen;
             // at the top it covered them)
-            ChainPanel(engine, (if (narrow) Modifier.align(Alignment.BottomCenter) else Modifier.align(side(Alignment.TopStart))).zIndex(6f).padding(16.dp)
+            if (narrow && findLook(engine) != "stock") FindSheet(engine, Modifier.align(Alignment.BottomCenter).zIndex(6f).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth()
+                .heightIn(max = maxHeight * 0.56f).onSizeChanged { findPx = it.height })
+            else ChainPanel(engine, (if (narrow) Modifier.align(Alignment.BottomCenter) else Modifier.align(side(Alignment.TopStart))).zIndex(6f).padding(16.dp)
                 .then(if (narrow) Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.45f) else Modifier.width(420.dp).fillMaxHeight()))
             if (engine.chainMoved || (engine.chainBusy && engine.chain != null))
                 ChainSearchHere(engine, Modifier.align(Alignment.TopCenter).zIndex(6f)
@@ -1113,23 +1127,21 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if (engine.results.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth()
                     .imePadding().padding(start = 10.dp, end = 10.dp, bottom = tripH + 8.dp)
                     .heightIn(max = (screenH - imeDp - tripH - 56.dp).coerceAtLeast(140.dp))) { ImmResults(engine, q) { q = "" } }
-                val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 val sheetBelow = homeSheetUp && !searchFocused
-                Column(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().imePadding()
+                Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().imePadding()
                     .onSizeChanged { tripPx = it.height; tripWPx = it.width }.onGloballyPositioned { report(1, it.boundsInParent()) }) {
-                    // (the sheet has the navigation bar's room itself; without it, and with no keyboard, the bar keeps clear of it)
-                    if (homeDraft == null) Box(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp).then(if (sheetBelow || imeUp) Modifier else Modifier.navigationBarsPadding())) { searchBar() }
-                    if (sheetBelow) HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
-                        { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft) { homeDraft = it }
+                    HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
+                        { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = sheetBelow, search = searchBar) { homeDraft = it }
                 }
             } else if (nearbySheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }) {
-                NearbyCard(engine, sheet = true, screenH = screenH)
+                if ((engine.nearbyKind ?: "") in FIND_KINDS && findLook(engine) != "stock") FindSheet(engine, Modifier.fillMaxWidth().heightIn(max = screenH * 0.56f))
+                else NearbyCard(engine, sheet = true, screenH = screenH)
             } else if (homeSheetUp) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }) {
                 // (in the trip card's place: everything that keeps clear of the trip card, the speed, re-centre and your arrow, keeps
                 // clear of the sheet the same way)
-                HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft) { homeDraft = it }
+                HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = true, search = null) { homeDraft = it }
             } else
             Box(Modifier.align(tripAlign).graphicsLayer { alpha = underStops.value }.then(if (narrow) Modifier.fillMaxWidth().sides(end = 16.dp) else Modifier).onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }) {
@@ -2669,13 +2681,13 @@ private fun SlotTraffic(engine: NavEngine) {
 }
 
 /**
- * The upright home screen under its search card, as cards floating on the map: the music, your places and contacts with the kinds of
- * place to look for, any notices (a planned trip, updates), and opened your recent places. Folded, or while you drive, only the row of
- * places stays. [draft]: a place or contact being added or changed, whose form takes their place.
+ * The upright home screen's sheet: the [search] (unless it's kept at the top), the music, your places and contacts with the kinds of
+ * place to look for, any notices (a planned trip, updates) and your recent places. A swipe down leaves the search and the row of
+ * places, another the search alone; it's never all open while you drive. [rest] false: the search alone, while you type.
+ * [draft]: a place or contact being added or changed, whose form takes the place of it all.
  */
 @Composable
-private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline: () -> Unit, draft: PlaceDraft?, edit: (PlaceDraft?) -> Unit) {
-    val c = LocalVw.current
+private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline: () -> Unit, draft: PlaceDraft?, rest: Boolean, search: (@Composable () -> Unit)?, edit: (PlaceDraft?) -> Unit) {
     var open by engine::homeSheetOpen
     val cruising = engine.cruising
     // moving the map or driving folds it; a route you can carry on with opens it, so that card is seen
@@ -2683,52 +2695,58 @@ private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline:
     LaunchedEffect(engine.resume != null) { if (engine.resume != null && !cruising) open = true }
     // a place sent from your phone opens it too, so it's seen straight away
     LaunchedEffect(engine.phoneDest) { if (engine.phoneDest != null && !cruising) open = true }
-    val outer = Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-    if (draft != null) {
-        FloatCard(outer.imePadding(), 6.dp) { PlaceEditor(engine, draft) { edit(null) } }
-        return
-    }
-    // a swipe up or down on the cards opens or folds them
-    val swipe = Modifier.pointerInput(cruising) {
-        var dragged = 0f
-        detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {
-            if (dragged < -40f && !cruising) { open = true; engine.homeTucked = false } else if (dragged > 40f) open = false
-        }) { ch, dy: Float -> ch.consume(); dragged += dy }
-    }
-    // (the cards keep taps and drags off the map under them)
-    Column(outer.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }.heightIn(max = screenH * 0.68f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (engine.cruisePillWanted) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CruisePill(engine) }
-        if (media) FloatCard(swipe, 6.dp) { MediaBar() }
-        FloatCard(swipe, 6.dp) { Quick(engine, home = true, folded = !open || cruising, kinds = true, edit = { edit(it) }) { engine.startRoute(it) } }
-        // the notices, most important first: a planned trip, where you left the car, when to leave, the weather and fuel, the offline
-        // map, updates. Folded, only the first two show on a normal screen (none on a short one: just how many there are), and a line
-        // says how many more there are. Settings › Trip card › On an upright screen › Show every notice keeps them all showing.
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        val noticeLevel = com.headunit.launcher.ScreenFit.heightClass(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)
-        val noticeBudget = when {
-            open || engine.prefs.b(PreferenceKeys.SHEET_ALL_NOTICES, false) || noticeLevel == com.headunit.launcher.ScreenFit.HeightClass.TALL -> Int.MAX_VALUE
-            noticeLevel == com.headunit.launcher.ScreenFit.HeightClass.SHORT -> 0
-            else -> 2
-        }
-        NoticeStack(noticeBudget, { n -> if (noticeLevel == com.headunit.launcher.ScreenFit.HeightClass.SHORT) L.t("{0} notices", n) else L.t("{0} more", n) },
-            onMore = { if (!cruising) { open = true; engine.homeTucked = false } },
-            notices = buildList<@Composable () -> Unit> {
-                if (!cruising) add { PlannedCard(engine) }
-                if (!cruising) add { ParkedCard(engine) }
-                add { DepartureNudge(engine) }
-                add { SheetGlance(engine) }
-                if (!cruising) add { Box(Modifier.panel(6.dp, RoundedCornerShape(16.dp), c.surface)) { OfflineHealth(engine, onOffline) } }
-                if (!cruising) add { AppUpdateCard(engine) }
-                if (!cruising) add { if (engine.dataUpdates.isNotEmpty()) DataUpdateCard(engine) else PackAgeCard(engine) }
-            })
-        AnimatedVisibility(open && !cruising, enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(tween(240)),
-            exit = fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
-            // a place sent from your phone, then a trip to carry on with, then your recent places
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                engine.phoneDest?.let { pd -> PhoneDestCard(engine, pd) }
-                ImmQuick(engine, showSaved = true, listAlways = true, parked = false, soft = true)
+    val size = if (cruising) minOf(engine.homeSheetSize, 1) else engine.homeSheetSize
+    val plain = LocalVw.current
+    SheetCard(Modifier.fillMaxWidth().imePadding().heightIn(max = screenH * 0.8f),
+        up = { if (draft == null && rest) { if (cruising) engine.homeSheetSize = 1 else { open = true; engine.homeTucked = false } } },
+        down = { if (draft == null && rest) engine.homeSheetSize = (size - 1).coerceAtLeast(if (search == null) 1 else 0) }) {
+        if (draft != null) { PlaceEditor(engine, draft) { edit(null) }; return@SheetCard }
+        search?.invoke()
+        if (!rest) return@SheetCard
+        val grow = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(0.85f, 450f)) else androidx.compose.animation.EnterTransition.None
+        val shrink = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(110)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(0.9f, 500f)) else androidx.compose.animation.ExitTransition.None
+        AnimatedVisibility(size >= 1, Modifier.weight(1f, fill = false), enter = grow, exit = shrink) {
+            Column(Modifier.padding(top = if (search != null) 10.dp else 0.dp)) {
+                if (engine.cruisePillWanted) Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) { CruisePill(engine) }
+                if (media) Box(Modifier.padding(bottom = 8.dp)) { MediaBar() }
+                Quick(engine, home = true, folded = size < 2, kinds = true, edit = { edit(it) }) { engine.startRoute(it) }
+                // the notices, most important first: a planned trip, where you left the car, when to leave, the weather and fuel, the
+                // offline map, updates. Folded, only the first two show on a normal screen (none on a short one: just how many there
+                // are), and a line says how many more there are. Settings › Trip card › On an upright screen › Show every notice keeps
+                // them all showing.
+                Column(Modifier.weight(1f, fill = false).calmScroll()) {
+                    // (nothing in the sheet casts a shadow of its own: its cards take the dark fill, a touch see-through so they're drawn
+                    // without one, and their icon circles the lighter one)
+                    val deep = LocalVw.current
+                    val flat = remember(deep, plain) { deep.copy(surface = deep.tile.copy(alpha = minOf(deep.tile.alpha, 0.985f)), tile = plain.tile) }
+                    CompositionLocalProvider(LocalVw provides flat) { Column(Modifier.padding(top = 9.dp)) {
+                val noticeLevel = com.headunit.launcher.ScreenFit.heightClass(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)
+                val noticeBudget = when {
+                    open || engine.prefs.b(PreferenceKeys.SHEET_ALL_NOTICES, false) || noticeLevel == com.headunit.launcher.ScreenFit.HeightClass.TALL -> Int.MAX_VALUE
+                    noticeLevel == com.headunit.launcher.ScreenFit.HeightClass.SHORT -> 0
+                    else -> 2
+                }
+                NoticeStack(noticeBudget, { n -> if (noticeLevel == com.headunit.launcher.ScreenFit.HeightClass.SHORT) L.t("{0} notices", n) else L.t("{0} more", n) },
+                    onMore = { if (!cruising) { open = true; engine.homeTucked = false } },
+                    notices = buildList<@Composable () -> Unit> {
+                        if (!cruising) add { PlannedCard(engine) }
+                        if (!cruising) add { ParkedCard(engine) }
+                        add { DepartureNudge(engine) }
+                        add { SheetGlance(engine) }
+                        if (!cruising) add { Box(Modifier) { OfflineHealth(engine, onOffline) } }
+                        if (!cruising) add { AppUpdateCard(engine) }
+                        if (!cruising) add { if (engine.dataUpdates.isNotEmpty()) DataUpdateCard(engine) else PackAgeCard(engine) }
+                    })
+                    } }
+                    AnimatedVisibility(size == 2, enter = grow, exit = shrink) {
+                        // a place sent from your phone, then a trip to carry on with, then your recent places
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            engine.phoneDest?.let { pd -> CompositionLocalProvider(LocalVw provides flat) { PhoneDestCard(engine, pd) } }
+                            ImmQuick(engine, showSaved = true, listAlways = true, parked = false, soft = true)
+                        }
+                    }
+                }
             }
-        }
         }
     }
 }
@@ -3254,8 +3272,8 @@ private fun ImmQuick(engine: NavEngine, showSaved: Boolean = true, listAlways: B
         // three places on show to keep the map clear; "All" opens the rest (it used to be a list up to five tall)
         AnimatedVisibility(showSaved && (listAlways || engine.prefs.b(PreferenceKeys.QUICKLIST, true)),
             enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(tween(240)), exit = fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
-        // ([soft]: the home cards' look, each place a row of its own in a rounded card)
-        Column(if (soft) Modifier.fillMaxWidth().panel(6.dp, RoundedCornerShape(36.dp), c.surface).padding(10.dp) else Modifier.fillMaxWidth().panel(10.dp, Look.CardShape, c.surface).padding(vertical = 6.dp)) {
+        // ([soft]: the home sheet's look, each place a row of its own)
+        Column(if (soft) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().panel(10.dp, Look.CardShape, c.surface).padding(vertical = 6.dp)) {
             if (!soft) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(L.t("Recent").uppercase(L.locale), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
             }

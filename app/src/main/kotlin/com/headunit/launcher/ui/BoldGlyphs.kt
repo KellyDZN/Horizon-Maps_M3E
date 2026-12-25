@@ -14,13 +14,18 @@ import androidx.compose.ui.unit.dp
  * set's. Each is made of a filled shape with rounded edges and thick lines.
  */
 
+/** What a sign is drawn from, for the pins on the map, which are painted as pictures. */
+internal class GlyphData(val solid: String?, val edge: Float, val lines: String?, val width: Float)
+private val drawnFrom = java.util.IdentityHashMap<ImageVector, GlyphData>()
+internal fun glyphData(v: ImageVector): GlyphData? = drawnFrom[v]
+
 /** [solid]: a filled shape, its edges rounded by a line of width [edge]; [lines]: thick lines of width [width]. */
 private fun bold(solid: String? = null, edge: Float = 2.4f, lines: String? = null, width: Float = 2.4f): ImageVector {
     val b = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
     val ink = SolidColor(Color.Black)
     if (solid != null) b.addPath(addPathNodes(solid), pathFillType = PathFillType.EvenOdd, fill = ink, stroke = ink, strokeLineWidth = edge, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
     if (lines != null) b.addPath(addPathNodes(lines), stroke = ink, strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-    return b.build()
+    return b.build().also { drawnFrom[it] = GlyphData(solid, edge, lines, width) }
 }
 
 internal object BoldGlyphs {

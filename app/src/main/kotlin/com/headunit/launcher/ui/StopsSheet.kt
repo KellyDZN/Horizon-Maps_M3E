@@ -173,7 +173,6 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
     val fits = plan?.takeIf { it.first == all }?.second
     val changed = stops != engine.via || goal != engine.dest
     val along = engine.route != null && engine.dest != null
-    val solid = c.surface.copy(alpha = 1f)
     val field = remember { FocusRequester() }
 
     fun take(p: Place) {
@@ -185,32 +184,37 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
     BackHandler(enabled = swap >= 0 || draft != null) { if (draft != null) draft = null else { swap = -1; q = ""; focus.clearFocus() } }
 
     fun undo() { stops = engine.via; goal = engine.dest; gone = null; swap = -1 }
-    // (taps between the cards stay here too: the map isn't moved by a near miss)
-    Box(modifier.pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }.navigationBarsPadding().padding(10.dp)) {
+    // swiped down it shows less: 2 everything, 1 the search and the row of places, 0 the search alone
+    var size by remember { mutableIntStateOf(2) }
+    SheetCard(modifier, up = { if (draft == null) size = 2 }, down = { if (draft == null) { focus.clearFocus(); if (size > 0) size-- } }, tap = { focus.clearFocus() }) {
         AnimatedContent(draft, transitionSpec = {
             if (AppLook.anim) (fadeIn(tween(200, 60)) + slideInVertically(spring(0.75f, 500f)) { it / 8 }) togetherWith fadeOut(tween(90)) using SizeTransform(true) { _, _ -> spring(0.85f, 450f) }
             else EnterTransition.None togetherWith ExitTransition.None using SizeTransform(true) { _, _ -> snap() }
         }, label = "stops") { d ->
-            if (d != null) FloatCard { PlaceEditor(engine, d) { draft = null } }
-            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (d != null) PlaceEditor(engine, d) { draft = null }
+            else Column {
                 val changing = all.getOrNull(swap)
                 val speak = rememberVoiceInput(L.t("Search for a stop to add")) { said -> q = said }
-                FloatCard { StopSearch(q, { q = it }, if (changing != null) L.t("New place for {0}", changing.name) else L.t("Add a stop"), busy, changing != null, field, solid, speak,
+                val grow = if (AppLook.anim) expandVertically(spring(0.85f, 450f)) + fadeIn(tween(180)) else EnterTransition.None
+                val shrink = if (AppLook.anim) shrinkVertically(spring(0.9f, 500f)) + fadeOut(tween(110)) else ExitTransition.None
+                StopSearch(q, { q = it }, if (changing != null) L.t("New place for {0}", changing.name) else L.t("Add a stop"), busy, changing != null, field, LocalVw.current.surface.copy(alpha = 1f), speak,
                     // the keyboard's search key: everything matching along the route, on the map
                     onSearch = { if (q.trim().length >= 2 && along && swap < 0) engine.openStopSearch(q.trim()) },
-                    onDown = { if (swap >= 0) { swap = -1; q = ""; focus.clearFocus() } else onClose() }) }
-                Column(Modifier.weight(1f, fill = false).clip(RoundedCornerShape(36.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (q.trim().length >= 3) {
-                        val rows = results.take(8)
-                        val map = along && swap < 0
-                        val lead = if (map) 1 else 0
-                        if (map || rows.isNotEmpty()) FloatCard { Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            if (map) Found(corners(true, rows.isEmpty()), Icons.Rounded.Map, L.t("See them along your route"), L.t("On the map, with the time each adds")) { engine.openStopSearch(q.trim()) }
-                            rows.forEachIndexed { i, p -> Found(corners(i + lead == 0, i == rows.size - 1), if (swap >= 0) Icons.Rounded.Check else Icons.Rounded.Add, p.name, p.sub) { take(p) } }
-                        } }
-                    } else {
-                        FloatCard { Quick(engine, home = false, folded = false, kinds = along, edit = { draft = it }) { take(it) } }
-                        if (all.isNotEmpty()) FloatCard { StopRows(engine, all, goal != null, fits, !changed, swap,
+                    onDown = { if (swap >= 0) { swap = -1; q = ""; focus.clearFocus() } else onClose() })
+                if (q.trim().length >= 3) {
+                    val rows = results.take(8)
+                    val map = along && swap < 0
+                    val lead = if (map) 1 else 0
+                    Column(Modifier.weight(1f, fill = false).padding(top = 10.dp).calmScroll(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (map) Found(corners(true, rows.isEmpty()), Icons.Rounded.Map, L.t("See them along your route"), L.t("On the map, with the time each adds")) { engine.openStopSearch(q.trim()) }
+                        rows.forEachIndexed { i, p -> Found(corners(i + lead == 0, i == rows.size - 1), if (swap >= 0) Icons.Rounded.Check else Icons.Rounded.Add, p.name, p.sub) { take(p) } }
+                    }
+                } else {
+                    AnimatedVisibility(size >= 1, enter = grow, exit = shrink) {
+                        Box(Modifier.padding(top = 10.dp)) { Quick(engine, home = false, folded = size < 2, kinds = along, edit = { draft = it }) { take(it) } }
+                    }
+                    AnimatedVisibility(size == 2 && all.isNotEmpty(), Modifier.weight(1f, fill = false), enter = grow, exit = shrink) {
+                        Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(24.dp)).calmScroll()) { StopRows(engine, all, goal != null, fits, !changed, swap,
                             change = { l -> if (goal != null && l.isNotEmpty()) { stops = l.dropLast(1); goal = l.last() } else stops = l; gone = null; swap = -1 },
                             remove = { i -> stops.getOrNull(i)?.let { p -> stops = stops.filterIndexed { n, _ -> n != i }; gone = Gone(p, i); swap = -1 } },
                             swapFor = { i ->
@@ -221,18 +225,57 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
                     }
                 }
                 gone?.let { g ->
-                    key(g) { FloatCard { UndoBar(g.place.name, { if (gone === g) gone = null }) { stops = stops.toMutableList().also { it.add(g.at.coerceIn(0, it.size), g.place) }; gone = null } } }
+                    key(g) { Box(Modifier.padding(top = 10.dp)) { UndoBar(g.place.name, { if (gone === g) gone = null }) { stops = stops.toMutableList().also { it.add(g.at.coerceIn(0, it.size), g.place) }; gone = null } } }
                 }
-                if (changed) FloatCard { UpdateRow(engine, fits, { undo() }) { goal?.let { engine.setTrip(stops, it) }; onClose() } }
+                if (changed) Box(Modifier.padding(top = 10.dp)) { UpdateRow(engine, fits, { undo() }) { goal?.let { engine.setTrip(stops, it) }; onClose() } }
             }
         }
     }
 }
 
-/** One of the cards the home screen and the stops page are made of, floating on the map. */
+/** The colours inside the upright screen's sheets: what lies in them is as dark as the turn card's own fields, instead of the lighter grey of tiles. */
+internal fun deepVw(c: Vw): Vw = if (!c.dark || c.surface.luminance() < 0.004f) c else c.copy(tile = lerp(c.surface.copy(alpha = 1f), Color.Black, 0.32f))
+
+/** Scrolls only once there's more than fits, so that until then a swipe reaches the sheet. */
+@Composable
+internal fun Modifier.calmScroll(): Modifier { val s = rememberScrollState(); return verticalScroll(s, enabled = s.maxValue > 0) }
+
+/** A sheet along the bottom of the upright screen: one card with a handle. A swipe down shows less of it ([down]), one up all of it ([up]). */
+@Composable
+internal fun SheetCard(modifier: Modifier, up: () -> Unit, down: () -> Unit, tap: () -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val c0 = LocalVw.current
+    val c = remember(c0) { deepVw(c0) }
+    val scope = rememberCoroutineScope()
+    val pull = remember { Animatable(0f) }
+    val goUp by rememberUpdatedState(up)
+    val goDown by rememberUpdatedState(down)
+    val tapped by rememberUpdatedState(tap)
+    Column(modifier.graphicsLayer { translationY = pull.value }.panel(14.dp, ExpressiveSheetShape, c.surface.copy(alpha = 1f))
+        // (taps and drags stay here: the map isn't moved by a near miss)
+        .pointerInput(Unit) { detectTapGestures { tapped() } }
+        .pointerInput(Unit) {
+            var far = 0f
+            fun settle() { scope.launch { pull.animateTo(0f, if (AppLook.anim) spring(0.7f, 450f) else snap()) } }
+            detectVerticalDragGestures(onDragStart = { far = 0f }, onDragEnd = {
+                if (far > 44.dp.toPx()) goDown() else if (far < -36.dp.toPx()) goUp()
+                settle()
+            }, onDragCancel = { settle() }) { ch, dy ->
+                ch.consume(); far += dy
+                val to = (far * 0.55f).coerceIn(0f, 80.dp.toPx())
+                scope.launch { pull.snapTo(to) }
+            }
+        }
+        .navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 5.dp).background(c.sub.copy(alpha = 0.45f), CircleShape)) }
+        androidx.compose.runtime.CompositionLocalProvider(LocalVw provides c) { content() }
+    }
+}
+
+/** A card of its own on the map, in the sheets' colours: the search bar when it's kept at the top. */
 @Composable
 internal fun FloatCard(modifier: Modifier = Modifier, elevation: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxWidth().panel(elevation, RoundedCornerShape(36.dp), LocalVw.current.surface.copy(alpha = 1f)).padding(10.dp)) { content() }
+    val c = deepVw(LocalVw.current)
+    Box(modifier.fillMaxWidth().panel(elevation, RoundedCornerShape(36.dp), c.surface.copy(alpha = 1f)).padding(10.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalVw provides c) { content() } }
 }
 
 private fun clockIn(secs: Double) = Clock.hm(System.currentTimeMillis() + (secs * 1000).toLong())
@@ -256,8 +299,8 @@ internal fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Bo
     val wide by animateFloatAsState(if (listening) 1f else 0f, if (AppLook.anim) spring(0.6f, 380f) else snap(), label = "wide")
     val edge by animateColorAsState(if (changing || focused) c.accent else Color.Transparent, if (AppLook.anim) tween(180) else snap(), label = "edge")
     val m = mic.coerceIn(0f, 1f); val w = wide.coerceIn(0f, 1.2f)
-    val under = c.accent.copy(alpha = 0.26f).compositeOver(solid)
-    val middle = c.accent.copy(alpha = 0.5f).compositeOver(solid)
+    val under = c.tile.compositeOver(solid)
+    val middle = c.accent.copy(alpha = 0.26f).compositeOver(solid)
     // each pill has a gap round it in the colour of the page, where it lies over the next
     fun Modifier.gap() = drawBehind {
         val g = 5.dp.toPx()
@@ -350,7 +393,7 @@ internal fun Quick(engine: NavEngine, home: Boolean, folded: Boolean, kinds: Boo
 
 /** The one colour of the buttons round your places. */
 @Composable
-private fun quiet(): Color { val c = LocalVw.current; return c.sub.copy(alpha = 0.06f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f))) }
+private fun quiet(): Color { val c = LocalVw.current; return c.tile.compositeOver(c.surface.copy(alpha = 1f)) }
 
 @Composable
 private fun Tab(icon: ImageVector, name: String, sub: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {

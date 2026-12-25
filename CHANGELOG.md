@@ -5,8 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
-- New home screen on an upright screen: search, your places and contacts, and recent places as rounded cards floating at the bottom, each place with its drive time. The arrow, a swipe down or moving the map folds them to one row. The search bar can go back to the top in Settings
-- Stops page: the same floating cards, with new bolder signs, and the destination can be moved too: drag it up and whatever stands last becomes the destination
+- Fuel, parking and toilets (upright screen): five new designs for the places found, along your route and near you, each with matching pins on the map: a list, cards to swipe through, a line along the route, the best two first, and a price board. Pick one under Settings › HUD
+- New home screen on an upright screen: search, your places and contacts, and recent places in one dark sheet at the bottom, each place with its drive time. Swipe down, tap the arrow or move the map to see less of it. The search bar can go back to the top in Settings
+- Stops page: one dark sheet that matches the turn card, with new bolder signs; swipe it down to see more of the map. The destination can be moved too: drag it up and whatever stands last becomes the destination
 - Places and contacts on the stops page (upright screen): save your own places with a symbol, and the people you visit with a colour or picture, and add them as a stop with one tap. Tap Places or Contacts again to fold them away, hold one to change it. Contacts stay on your phone
 - Stops page: search, voice and close now sit in one row. Swipe a stop to the right to take it out, with five seconds to bring it back; tap it to change it or save it as a place or contact. Buttons change shape as you press them
 - New stops page on an upright screen: search by typing or speaking, kinds of place with their names, drag a stop to change the order, and see what each stop adds and the new arrival time before you update the route

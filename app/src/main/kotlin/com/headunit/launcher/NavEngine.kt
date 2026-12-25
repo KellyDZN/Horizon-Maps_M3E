@@ -3432,22 +3432,68 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (back) try { recenter() } catch (e: Exception) { }
     }
 
+    /** What was looked for along the route, as one of the kinds near you ("fuel", "parking"...), or "" for a shop or a name. */
+    fun chainKind(): String = when (chainQuery) {
+        "petrol station" -> "fuel"; "EV charging station" -> "charging"; "parking" -> "parking"; "public toilet" -> "toilets"; "coffee" -> "coffee"; "restaurant" -> "food"; else -> ""
+    }
+
+    /** The upright screen's colours for the results' own pins: card, text, accent, text on the accent; null while the usual pins are used. */
+    var pinInks: IntArray? = null
+
+    /**
+     * The pins for the places found, in the design picked for their list (Settings > HUD). [items] in the order of the list, [sel]
+     * the one picked, [plus]: the minutes are a detour. Beyond the first ten only dots, so a long list doesn't hide the map.
+     */
+    private fun findLooks(items: List<FindPolicy.Item>, units: List<String>, sel: Int, kind: String, plus: Boolean): List<MapBinding.PinLook>? {
+        val ink = pinInks ?: return null
+        val design = prefs.s(PreferenceKeys.FIND_LOOK, "1")
+        if (design == "stock") return null
+        val (card, words, accent, onAccent) = ink
+        val dark = 0xFF14162A.toInt(); val white = 0xFFFFFFFF.toInt(); val green = 0xFF34C759.toInt()
+        val tint = com.headunit.launcher.ui.findSign(kind).second.let { c -> android.graphics.Color.argb(255, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) }
+        val low = items.mapNotNull { it.price }.minOrNull()
+        val best = if (design == "4") FindPolicy.best(items) else emptyList()
+        fun time(i: Int, short: Boolean) = items[i].let { if (it.mins < 0) Geo.fmtDist(it.dist, imperial) else if (short && plus) "+${it.mins}" else L.t(if (plus) "+{0} min" else "{0} min", it.mins) }
+        fun price(i: Int): String? = items[i].price?.let { p -> if (units[i] == "€") String.format(L.locale, "%.3f €", p / 100.0) else fmtFuelPrice(p, units[i]) }
+        return items.indices.map { i ->
+            val on = i == sel
+            val dot = MapBinding.PinLook("dot", kind, "", tint, dark, card, false)
+            if (!on && i >= 10 && best.none { it.index == i }) return@map dot
+            when (design) {
+                "2" -> MapBinding.PinLook("sign", kind, "", if (on) tint else card, if (on) dark else tint, if (on) white else tint, on)
+                "3" -> MapBinding.PinLook("number", kind, "${i + 1}", if (on) accent else card, if (on) onAccent else accent, if (on) white else accent, on)
+                "4" -> {
+                    val b = best.indexOfFirst { it.index == i }
+                    if (b >= 0) MapBinding.PinLook("pill", kind, when (best[b].why) { "cheap" -> L.t("Cheapest"); "quick" -> L.t("Quickest"); else -> L.t("Nearest") }, if (b == 0) green else accent, if (b == 0) dark else onAccent, 0, on)
+                    else if (on) MapBinding.PinLook("pill", kind, price(i) ?: time(i, false), white, dark, 0, true) else dot
+                }
+                "5" -> { val cheap = low != null && (items[i].price ?: 1e9) <= low
+                    MapBinding.PinLook("price", kind, price(i) ?: time(i, false), if (on) white else if (cheap) green else card, if (on || cheap) dark else words, 0, on) }
+                else -> MapBinding.PinLook("pill", kind, time(i, !on), if (on) accent else card, if (on) onAccent else words, 0, on)
+            }
+        }
+    }
+
     /** Puts the branches on the map (the selected one bigger, with a dotted line to it), and fits them all in. */
     fun drawChain(fit: Boolean = true) {
         val c = chain ?: return
         val sorted = chainSorted()
         val nearest = c.spots.minByOrNull { if (it.secs >= 0) it.secs else it.dist / 9.0 }
+        val detours = c.forStop || chainSort == "route"
+        val looks = findLooks(sorted.map { s -> val t = if (detours) s.detour else s.secs
+            FindPolicy.Item(s.price, if (t < 0) -1 else Math.max(1, Math.round(t / 60.0).toInt()), if (c.forStop) s.ahead else s.dist) }, sorted.map { it.unit }, sorted.indexOfFirst { it === chainSel }, chainKind(), detours)
         val pins = c.spots.map { s ->
             val label = if (c.forStop) L.t("+{0} min", Math.max(1, Math.round(s.detour / 60.0).toInt()))
                 else if (s.secs >= 0) L.t("{0} min", Math.max(1, Math.round(s.secs / 60.0).toInt())) else Geo.fmtDist(s.dist, imperial)
-            MapBinding.ChainPin(s.place.pos, label + if (s === nearest && s === chainSel) L.t(" · nearest") else "", Logos.cached(Logos.domainFor(s.place)), s === chainSel)
+            MapBinding.ChainPin(s.place.pos, label + if (s === nearest && s === chainSel) L.t(" · nearest") else "", Logos.cached(Logos.domainFor(s.place)), s === chainSel,
+                looks?.getOrNull(sorted.indexOfFirst { it === s }))
         }
         // adding a stop: the dashed line runs from the nearest point of the route to the one picked, and the whole route is shown
         val r = route
         val lineFrom = if (c.forStop && r != null) chainSel?.let { s -> r.pts.minByOrNull { Geo.dist(it, s.place.pos) } } else fix?.pos
         try { map.showChain(pins, lineFrom) } catch (e: Exception) { }
         val routePts = if (c.forStop && r != null) { val st = maxOf(1, r.pts.size / 60); r.pts.filterIndexed { i, _ -> i % st == 0 } + r.pts.last() } else emptyList()
-        if (fit) try { map.fitChain(c.spots.map { it.place.pos } + listOfNotNull(fix?.pos) + routePts, layoutMirrored) } catch (e: Exception) { }
+        if (fit) try { map.fitChain(c.spots.map { it.place.pos } + listOfNotNull(fix?.pos) + routePts, layoutMirrored, looks != null) } catch (e: Exception) { }
         if (sorted.isEmpty()) return
     }
 
@@ -4345,7 +4391,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      */
     var homeTucked by mutableStateOf(false)
     /** The upright home sheet is pulled up (its recent places showing): the map buttons and the speed sign step out of its way. */
-    var homeSheetOpen by mutableStateOf(true)
+    var homeSheetOpen: Boolean
+        get() = homeSheetSize == 2
+        set(v) { if (v) homeSheetSize = 2 else if (homeSheetSize == 2) homeSheetSize = 1 }
+    /** How much of the home sheet shows: 2 all of it, 1 the search and the row of places, 0 the search alone. */
+    var homeSheetSize by mutableIntStateOf(2)
 
     fun recenter(byUser: Boolean = false) {
         homeTucked = false
@@ -4911,11 +4961,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val list = nearby
         val pins = ArrayList<MapBinding.ChainPin>()
         val pts = ArrayList<LL>()
+        val kind = nearbyKind ?: ""
+        val looks = if (!findOwn()) null
+            else findLooks(list.map { FindPolicy.Item(it.price, it.detourMin, it.dist) }, list.map { it.unit }, nearbySel, kind, true)
         for (i in list.indices) {
             val no = nearbyPinNo(i)
             if (no == 0) continue
             val pl = list[i].place
-            pins += MapBinding.ChainPin(pl.pos, no.toString(), Logos.cached(Logos.domainFor(pl)), i == nearbySel)
+            pins += MapBinding.ChainPin(pl.pos, no.toString(), Logos.cached(Logos.domainFor(pl)), i == nearbySel, looks?.getOrNull(i))
             pts += pl.pos
         }
         if (pins.isEmpty()) {
@@ -4929,9 +4982,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (!nearbyFitted) nearbyWasFollowing = following
             following = false
             nearbyFitted = true
-            try { map.fitChain(pts + listOfNotNull(fix?.pos), layoutMirrored) } catch (e: Exception) { }
+            try { map.fitChain(pts + listOfNotNull(fix?.pos), layoutMirrored, looks != null) } catch (e: Exception) { }
         }
     }
+
+    /** The places near you are shown in the results' own designs, which always have one picked. */
+    private fun findOwn() = pinInks != null && route == null && prefs.s(PreferenceKeys.FIND_LOOK, "1") != "stock" && (nearbyKind ?: "") in com.headunit.launcher.ui.FIND_KINDS
 
     /** A row picked in the list: its pin is picked on the map too. */
     fun selectNearby(i: Int) { nearbySel = i; drawNearby(false) }
@@ -4939,7 +4995,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** A numbered pin tapped: picks its row; tapped again, it goes there (or adds it as a stop), as a second tap on the row does. */
     fun nearbyTapped(no: Int) {
         val i = (0 until nearby.size).firstOrNull { nearbyPinNo(it) == no } ?: return
-        if (nearbySel != i) { selectNearby(i); return }
+        // (with the results' own designs a pin only picks: the button beside the place goes there)
+        if (nearbySel != i || findOwn()) { selectNearby(i); return }
         val p = nearby[i].place
         if (stopMode || route != null) addStop(p) else startRoute(p)
     }
@@ -5003,6 +5060,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     return@launch
                 }
                 nearby = sortNearby(list).take(15)
+                if (nearby.isNotEmpty() && findOwn()) selectNearby(0)
                 if (kind == "charging") fillChargerAvailability()
                 if (nearby.isEmpty()) toast(L.t(if (alongRoute) "Nothing found along the route ahead" else "Nothing found nearby"), 3000)
             } catch (e: Exception) { toast(searchFailText(e), 4500) }
@@ -5472,7 +5530,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
     }
 
-    fun changeNearbySort(mode: String) { nearbySort = mode; nearbySel = -1; nearby = sortNearby(nearby) }
+    fun changeNearbySort(mode: String) { nearbySort = mode; nearbySel = if (findOwn()) 0 else -1; nearby = sortNearby(nearby) }
 
     /** The services list: motorway services only (rest and picnic areas left out), remembered for next time (d3stiny999, #437). */
     var servicesMotorwayOnly by mutableStateOf(prefs.b(PreferenceKeys.SERVICES_MW_ONLY, false))

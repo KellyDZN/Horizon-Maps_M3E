@@ -28,13 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -417,7 +415,7 @@ internal fun PlaceEditor(engine: NavEngine, d: PlaceDraft, close: () -> Unit) {
             }
             MorphBox(c.tile, 17.dp, Modifier.size(48.dp), { leave() }) { Icon(Icons.Rounded.Close, L.t("Cancel"), tint = c.text, modifier = Modifier.size(25.dp).turning(it)) }
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f, fill = false).calmScroll(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!slot) Field(name, { name = it.take(24) }, L.t("Name"), if (person) Icons.Rounded.Person else Icons.Rounded.Edit, ImeAction.Next)
             // (the address chosen shows in the box until another is typed)
             Field(q, { q = it }, at?.let { listOf(it.name, it.sub).filter { t -> t.isNotBlank() }.joinToString(", ") } ?: L.t("Search for the address or postcode"), Icons.Rounded.Place, ImeAction.Search, strong = at != null, busy = busy)

@@ -6382,7 +6382,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      */
     // ---- "See all locations" ----
     /** One branch on the map: where, its drive time (or distance), its logo if there is one, and whether it's the one picked. */
-    class ChainPin(val pos: LL, val label: String, val logo: Bitmap?, val selected: Boolean)
+    class ChainPin(val pos: LL, val label: String, val logo: Bitmap?, val selected: Boolean, val look: PinLook? = null)
+    /** A pin in the app's own designs: "pill" and "price" (standing on a point), "sign" and "number" (on the spot itself), or a "dot". [kind]: what sign it carries. */
+    data class PinLook(val shape: String, val kind: String, val text: String, val ground: Int, val ink: Int, val ring: Int, val big: Boolean) {
+        val stands: Boolean get() = shape == "pill" || shape == "price"
+    }
     private var chainPins: List<ChainPin> = emptyList()
     private var chainYou: LL? = null
     var onChainTap: ((Int) -> Unit)? = null
@@ -6566,8 +6570,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (chainPins.isEmpty()) { s.featureCollection(empty()); line?.featureCollection(empty()); return }
         val fs = ArrayList<Feature>()
         chainPins.forEachIndexed { i, p ->
-            val id = "dl-chain-$i-" + (if (p.selected) "s" else "n") + "-" + (p.label.hashCode() and 0xffff) + (if (p.logo != null) "L" else "")
-            try { if (!st.hasStyleImage(id)) addImg(st, id, chainPinBitmap(p)) } catch (e: Throwable) { }
+            val id = "dl-chain-$i-" + (if (p.selected) "s" else "n") + "-" + (p.label.hashCode() and 0xffff) + (if (p.logo != null) "L" else "") + (p.look?.let { "-" + it.hashCode() } ?: "")
+            try { if (!st.hasStyleImage(id)) addImg(st, id, p.look?.let { lookBitmap(it) } ?: chainPinBitmap(p)) } catch (e: Throwable) { }
             val f = Feature.fromGeometry(Point.fromLngLat(p.pos.lon, p.pos.lat))
             f.addStringProperty("img", id); f.addNumberProperty("i", i); f.addNumberProperty("z", if (p.selected) 1 else 0)
             fs += f
@@ -6578,6 +6582,84 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         line?.featureCollection(if (sel != null && you != null)
             FeatureCollection.fromFeature(Feature.fromGeometry(com.mapbox.geojson.LineString.fromLngLats(listOf(Point.fromLngLat(you.lon, you.lat), Point.fromLngLat(sel.pos.lon, sel.pos.lat)))))
         else empty())
+    }
+
+    private val pinFont: android.graphics.Typeface by lazy {
+        try { androidx.core.content.res.ResourcesCompat.getFont(mapView.context, R.font.gsflex_rounded_extrabold) } catch (e: Throwable) { null } ?: android.graphics.Typeface.DEFAULT_BOLD
+    }
+
+    /** One sign (com.headunit.launcher.ui.BoldGlyphs) painted [size] pixels wide round [cx], [cy]. */
+    private fun paintSign(cv: android.graphics.Canvas, kind: String, cx: Float, cy: Float, size: Float, color: Int) {
+        val g = com.headunit.launcher.ui.glyphData(com.headunit.launcher.ui.findSign(kind).first) ?: return
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        val save = cv.save()
+        cv.translate(cx - size / 2, cy - size / 2); cv.scale(size / 24f, size / 24f)
+        g.solid?.let { d ->
+            val path = androidx.core.graphics.PathParser.createPathFromPathData(d).apply { fillType = android.graphics.Path.FillType.EVEN_ODD }
+            paint.strokeWidth = g.edge
+            // (filled and edged apart: together they'd close the holes)
+            paint.style = android.graphics.Paint.Style.FILL; cv.drawPath(path, paint)
+            paint.style = android.graphics.Paint.Style.STROKE; cv.drawPath(path, paint)
+        }
+        g.lines?.let { d ->
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = g.width
+            cv.drawPath(androidx.core.graphics.PathParser.createPathFromPathData(d), paint)
+        }
+        cv.restoreToCount(save)
+    }
+
+    /** A pin of the results' own designs. The place itself is always the middle of the picture. */
+    private fun lookBitmap(k: PinLook): Bitmap {
+        val dm = mapView.resources.displayMetrics
+        val d = dm.density
+        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = pinFont; color = k.ink }
+        val b: Bitmap
+        if (k.stands) {
+            val h = (if (k.big) 38f else 30f) * d
+            text.textSize = (if (k.big) 17f else 13.5f) * d
+            val sign = if (k.shape == "pill") (if (k.big) 20f else 16f) * d else 0f
+            val gap = if (sign > 0f && k.text.isNotEmpty()) 5 * d else 0f
+            val pad = (if (k.big) 13f else 10f) * d
+            val w = (pad * 2 + sign + gap + text.measureText(k.text)).coerceAtLeast(h)
+            val point = 8 * d; val edge = 5 * d
+            b = Bitmap.createBitmap((w + 2 * edge).toInt() + 1, ((h + point + edge) * 2).toInt(), Bitmap.Config.ARGB_8888)
+            val cv = android.graphics.Canvas(b)
+            val cx = b.width / 2f; val cy = b.height / 2f
+            val top = cy - point - h
+            val round = if (k.shape == "price") 13 * d else h / 2
+            val body = android.graphics.Path().apply {
+                addRoundRect(android.graphics.RectF(cx - w / 2, top, cx + w / 2, top + h), round, round, android.graphics.Path.Direction.CW)
+                val tail = android.graphics.Path().apply { moveTo(cx - 8 * d, top + h - 1); lineTo(cx + 8 * d, top + h - 1); lineTo(cx, cy); close() }
+                op(tail, android.graphics.Path.Op.UNION)
+            }
+            fill.color = android.graphics.Color.argb(90, 0, 0, 0)
+            cv.save(); cv.translate(0f, 2 * d); cv.drawPath(body, fill); cv.restore()
+            fill.color = k.ground
+            cv.drawPath(body, fill)
+            var x = cx - w / 2 + pad
+            if (sign > 0f) { paintSign(cv, k.kind, x + sign / 2, top + h / 2, sign, k.ink); x += sign + gap }
+            cv.drawText(k.text, if (sign > 0f) x else cx - text.measureText(k.text) / 2, top + h / 2 - (text.ascent() + text.descent()) / 2, text)
+        } else {
+            val s = (if (k.shape == "dot") 15f else if (k.shape == "number") (if (k.big) 40f else 29f) else (if (k.big) 48f else 32f)) * d
+            val line = (if (k.shape == "dot") 2.5f else if (k.big) 4f else 3f) * d
+            val side = (s + 2 * line + 8 * d).toInt() + 1
+            b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            val cv = android.graphics.Canvas(b)
+            val m = side / 2f
+            fun box(r: Float) = android.graphics.RectF(m - r, m - r, m + r, m + r)
+            val corner = if (k.shape == "sign") 0.36f else 0.5f
+            fun square(r: Float, y: Float, c: Int) { fill.color = c; val q = box(r).apply { offset(0f, y) }; cv.drawRoundRect(q, 2 * r * corner, 2 * r * corner, fill) }
+            square(s / 2 + line, 2 * d, android.graphics.Color.argb(90, 0, 0, 0))
+            square(s / 2 + line, 0f, k.ring)
+            square(s / 2, 0f, k.ground)
+            if (k.shape == "sign") paintSign(cv, k.kind, m, m, s * 0.62f, k.ink)
+            else if (k.shape == "number") { text.textSize = s * 0.47f; cv.drawText(k.text, m - text.measureText(k.text) / 2, m - (text.ascent() + text.descent()) / 2, text) }
+        }
+        b.density = dm.densityDpi
+        return b
     }
 
     /** A branch's pin: its logo in a white circle (a blue ring and a blue time tag when picked), the drive time underneath. */
@@ -6640,11 +6722,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         fitFrac(listOf(LL(pos.lat - dLat, pos.lon - dLon), LL(pos.lat + dLat, pos.lon + dLon)), left + 0.02, top + 0.02, right + 0.02, bottom + 0.02)
     }
 
-    fun fitChain(points: List<LL>, mirrored: Boolean) {
+    fun fitChain(points: List<LL>, mirrored: Boolean, sheet: Boolean = false) {
         val side = if (mapView.width > mapView.height) 0.40 else 0.06
         // (upright: the list is along the bottom and the turn card across the top, so the places go in the space between)
         val wide = mapView.width > mapView.height
-        fitFrac(points, if (mirrored) 0.06 else side, if (wide) 0.12 else 0.2, if (mirrored) side else 0.06, if (wide) 0.10 else 0.52)
+        fitFrac(points, if (mirrored) 0.06 else side, if (wide) 0.12 else if (sheet) 0.15 else 0.2, if (mirrored) side else 0.06, if (wide) 0.10 else if (sheet) 0.58 else 0.52)
     }
 
     /** A tap near a branch's pin (within about 30 dp). */
@@ -6654,7 +6736,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (px.size != chainPins.size) return null
         val r = 30.0 * mapView.resources.displayMetrics.density
         var best: Int? = null; var bd = r
-        px.forEachIndexed { i, p -> val dd = Math.hypot(p.x - sp.x, p.y - sp.y); if (dd < bd) { bd = dd; best = i } }
+        // (a pin standing on its point is above the place, and that's where it's tapped)
+        val up = 24.0 * mapView.resources.displayMetrics.density
+        px.forEachIndexed { i, p -> val dd = Math.hypot(p.x - sp.x, p.y - (if (chainPins[i].look?.stands == true) up else 0.0) - sp.y); if (dd < bd) { bd = dd; best = i } }
         return best
     }
 

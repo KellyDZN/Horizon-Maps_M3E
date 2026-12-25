@@ -106,7 +106,7 @@ internal fun SeeAllRow(engine: NavEngine, q: String, count: Int, onOpen: () -> U
 private fun mins(secs: Double) = Math.max(1, Math.round(secs / 60.0).toInt())
 
 /** A branch's road and area from its address: "Portswood Road" and "Portswood, Southampton". */
-private fun roadOf(p: Place): Pair<String, String> {
+internal fun roadOf(p: Place): Pair<String, String> {
     val parts = p.sub.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     if (parts.isEmpty()) return p.name to ""
     // (a house number in front goes: "123 Portswood Road" -> "Portswood Road")
