@@ -1100,6 +1100,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return bmp
     }
 
+    /** The pin where the map was held: the results' pins' look, standing on its point. */
+    private fun tapPinBitmap(): Bitmap {
+        val bmp = Bitmap.createBitmap(96, 128, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val path = Path().apply { addCircle(48f, 46f, 38f, Path.Direction.CW); op(Path().apply { moveTo(26f, 74f); lineTo(70f, 74f); lineTo(48f, 118f); close() }, Path.Op.UNION) }
+        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); setShadowLayer(8f, 0f, 3f, 0x77000000) })
+        c.drawCircle(48f, 46f, 31f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8AB4F8.toInt() })
+        paintSign(c, "", 48f, 46f, 36f, 0xFF0C1C38.toInt())
+        return bmp
+    }
+
     private fun pinBitmap(): Bitmap {
         val bmp = Bitmap.createBitmap(96, 128, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -3339,7 +3350,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconSize(zoomed(1.0, 9 to 0.75, 13 to 0.9, 16 to 1.0)))
         pushJams()
         // the spot you tapped or held on the map (while its card is open): the destination's red pin, a little smaller
-        addImg(st, "dl-tap-pin", pinBitmap())
+        addImg(st, "dl-tap-pin", tapPinBitmap())
         addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin").iconAnchor(IconAnchor.BOTTOM)
             .iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconSize(0.48))

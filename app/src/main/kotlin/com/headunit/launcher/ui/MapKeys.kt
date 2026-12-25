@@ -150,12 +150,12 @@ private fun zoomText(v: Double) = (if (v >= 0) "+" else "") + String.format(java
 
 /**
  * [style]: "column", "cookie" or "sheet". [topPx] and [bottomPx] keep clear of the turn card and the trip values;
- * [hudPx] is the extra room the folded buttons leave for the speed and trip read-outs.
+ * [home]: with no route, without the buttons that are about one. [hudPx] is the extra room the folded buttons leave for the speed and trip read-outs.
  */
 @Composable
 internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (Boolean) -> Unit, topPx: Float, bottomPx: Float, hudPx: Float,
                      away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onReport: () -> Unit,
-                     modifier: Modifier) {
+                     modifier: Modifier, home: Boolean = false) {
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
     val dens = LocalDensity.current
@@ -219,10 +219,10 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 if ("compass" !in hidden) keys.add(MapKey(L.t("North up"), null, active = engine.northUp, compass = true) { engine.toggleNorthUp() })
                 keys.add(MapKey(L.t("Layers"), Glyphs.layers, active = optionsOpen, act = shut(onOptions)))
                 if ("sound" !in hidden) keys.add(MapKey(L.t("Sound"), soundIcon(engine.soundMode), tint = if (engine.soundMode == 2) Bad else null) { engine.cycleSound() })
-                if ("routes" !in hidden) keys.add(MapKey(L.t("Routes"), Glyphs.routes, act = shut { engine.findAlternatives() }))
-                if ("clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
+                if (!home && "routes" !in hidden) keys.add(MapKey(L.t("Routes"), Glyphs.routes, act = shut { engine.findAlternatives() }))
+                if (!home && "clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
                     if (cleanView == 0) Glyphs.eye else Glyphs.eyeOff, active = cleanView != 0, act = onClean))
-                if ("overview" !in hidden) keys.add(MapKey(L.t("Overview"), Glyphs.overview, act = shut { engine.overview() }))
+                if (!home && "overview" !in hidden) keys.add(MapKey(L.t("Overview"), Glyphs.overview, act = shut { engine.overview() }))
                 if (engine.simMode != 0) {
                     keys.add(MapKey(L.t("Demo") + " ${engine.simMode}×", Icons.Rounded.PlayArrow, active = true) { engine.cycleSimSpeed() })
                     keys.add(MapKey(L.t("Demo"), Icons.Rounded.SkipNext) { engine.skipTurn() })
@@ -234,7 +234,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 // the zoom you set with + and -, kept for every route; with nothing changed the same button takes it back out
                 val changed = kotlin.math.abs(engine.zoomOffset) > 0.01
                 val saved = engine.navZoom
-                val save = if (engine.walk != null) null else {
+                val save = if (home || engine.walk != null) null else {
                     val resets = !changed && saved != 0.0
                     MapKey(if (resets) L.t("Reset zoom") else L.t("Save zoom"), if (resets) Glyphs.reset else Glyphs.save,
                         tint = SavedInk) { engine.saveNavZoom() }

@@ -951,6 +951,24 @@ object Weather {
         Now(cur.getDouble("temperature_2m"), shown)
     } catch (e: Exception) { null }
 
+    /** The weather at one place, for the bar on the home screen: now, and hour by hour. */
+    class Local(val at: LL, val name: String, val temp: Double, val feels: Double, val code: Int, val wind: Double, val day: Boolean, val hours: List<WeatherHints.Hour>, val got: Long)
+
+    /** The weather at [p] (Open-Meteo), null when it can't be had. */
+    fun local(p: LL, name: String): Local? = try {
+        // (to about a kilometre: weather is no finer than that, and a place looked at stays roughly between you and the app)
+        val url = String.format(java.util.Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f", p.lat, p.lon) +
+            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
+            "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,snowfall,wind_gusts_10m,relative_humidity_2m,is_day&forecast_hours=12&timeformat=unixtime&timezone=GMT"
+        val j = JSONObject(Http.text(url, connectMs = 10000, readMs = 15000, what = "open-meteo"))
+        val cur = j.getJSONObject("current"); val h = j.getJSONObject("hourly")
+        val times = h.getJSONArray("time")
+        fun num(key: String, i: Int) = h.optJSONArray(key)?.optDouble(i, 0.0)?.takeIf { !it.isNaN() } ?: 0.0
+        Local(p, name, cur.getDouble("temperature_2m"), cur.getDouble("apparent_temperature"), cur.getInt("weather_code"), cur.getDouble("wind_speed_10m"), cur.optInt("is_day", 1) == 1,
+            (0 until times.length()).map { i -> WeatherHints.Hour(times.getLong(i) * 1000L, num("temperature_2m", i), num("weather_code", i).toInt(), num("precipitation_probability", i).toInt(),
+                num("precipitation", i), num("snowfall", i), num("wind_gusts_10m", i), num("relative_humidity_2m", i).toInt(), num("is_day", i) > 0.5) }, System.currentTimeMillis())
+    } catch (e: Exception) { null }
+
     class Hour(val label: String, val temp: Double, val code: Int, val rain: Int)
     class Day(val label: String, val code: Int, val max: Double, val min: Double)
     class Forecast(

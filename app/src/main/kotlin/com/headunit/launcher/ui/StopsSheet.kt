@@ -184,9 +184,8 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
     BackHandler(enabled = swap >= 0 || draft != null) { if (draft != null) draft = null else { swap = -1; q = ""; focus.clearFocus() } }
 
     fun undo() { stops = engine.via; goal = engine.dest; gone = null; swap = -1 }
-    // swiped down it shows less: 2 everything, 1 the search and the row of places, 0 the search alone
-    var size by remember { mutableIntStateOf(2) }
-    SheetCard(modifier, up = { if (draft == null) size = 2 }, down = { if (draft == null) { focus.clearFocus(); if (size > 0) size-- } }, tap = { focus.clearFocus() }) {
+    // swiped down it closes, as with its arrow: back to the drive
+    SheetCard(modifier, up = {}, down = { if (draft == null) { focus.clearFocus(); onClose() } }, tap = { focus.clearFocus() }) {
         AnimatedContent(draft, transitionSpec = {
             if (AppLook.anim) (fadeIn(tween(200, 60)) + slideInVertically(spring(0.75f, 500f)) { it / 8 }) togetherWith fadeOut(tween(90)) using SizeTransform(true) { _, _ -> spring(0.85f, 450f) }
             else EnterTransition.None togetherWith ExitTransition.None using SizeTransform(true) { _, _ -> snap() }
@@ -195,8 +194,6 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
             else Column {
                 val changing = all.getOrNull(swap)
                 val speak = rememberVoiceInput(L.t("Search for a stop to add")) { said -> q = said }
-                val grow = if (AppLook.anim) expandVertically(spring(0.85f, 450f)) + fadeIn(tween(180)) else EnterTransition.None
-                val shrink = if (AppLook.anim) shrinkVertically(spring(0.9f, 500f)) + fadeOut(tween(110)) else ExitTransition.None
                 StopSearch(q, { q = it }, if (changing != null) L.t("New place for {0}", changing.name) else L.t("Add a stop"), busy, changing != null, field, LocalVw.current.surface.copy(alpha = 1f), speak,
                     // the keyboard's search key: everything matching along the route, on the map
                     onSearch = { if (q.trim().length >= 2 && along && swap < 0) engine.openStopSearch(q.trim()) },
@@ -210,11 +207,9 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
                         rows.forEachIndexed { i, p -> Found(corners(i + lead == 0, i == rows.size - 1), if (swap >= 0) Icons.Rounded.Check else Icons.Rounded.Add, p.name, p.sub) { take(p) } }
                     }
                 } else {
-                    AnimatedVisibility(size >= 1, enter = grow, exit = shrink) {
-                        Box(Modifier.padding(top = 10.dp)) { Quick(engine, home = false, folded = size < 2, kinds = along, edit = { draft = it }) { take(it) } }
-                    }
-                    AnimatedVisibility(size == 2 && all.isNotEmpty(), Modifier.weight(1f, fill = false), enter = grow, exit = shrink) {
-                        Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(24.dp)).calmScroll()) { StopRows(engine, all, goal != null, fits, !changed, swap,
+                    Box(Modifier.padding(top = 10.dp)) { Quick(engine, home = false, folded = false, kinds = along, edit = { draft = it }) { take(it) } }
+                    if (all.isNotEmpty()) {
+                        Column(Modifier.weight(1f, fill = false).padding(top = 10.dp).clip(RoundedCornerShape(24.dp)).calmScroll()) { StopRows(engine, all, goal != null, fits, !changed, swap,
                             change = { l -> if (goal != null && l.isNotEmpty()) { stops = l.dropLast(1); goal = l.last() } else stops = l; gone = null; swap = -1 },
                             remove = { i -> stops.getOrNull(i)?.let { p -> stops = stops.filterIndexed { n, _ -> n != i }; gone = Gone(p, i); swap = -1 } },
                             swapFor = { i ->

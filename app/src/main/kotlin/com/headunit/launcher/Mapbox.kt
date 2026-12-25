@@ -1151,6 +1151,13 @@ object MapboxRest {
      * null when it couldn't tell, -1 when the road has no limit known.
      */
     /** What's at [p] (Mapbox's map data round it): the road and its kind, what the land is, the place it's in. */
+    /** The town or village at [p], or "". */
+    fun townAt(token: String, p: LL): String = try {
+        val f = JSONObject(get("$API/search/geocode/v6/reverse?longitude=${p.lon}&latitude=${p.lat}&types=place,locality&access_token=${enc(token)}", 6000, 8000)).optJSONArray("features")
+        // (the smallest one first: the village rather than the town it belongs to)
+        f?.optJSONObject(0)?.optJSONObject("properties")?.optString("name").orEmpty()
+    } catch (e: Exception) { "" }
+
     class Here(val road: String, val roadKind: String, val land: String, val place: String, val roadClass: String = "", val ref: String = "", val landClass: String = "")
 
     fun whatsHere(token: String, p: LL): Here? = try {

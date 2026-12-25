@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Weather bar on the upright home screen: always there, with Settings in it. It shows the weather where you are, or where you move the map to; tap it for the next hours and what they mean for driving (rain, snow, slippery roads, strong wind, thunderstorms), each with how likely it is. Swipe between them
+- Holding a spot on the map opens a new sheet: pick car, on foot or by bike, then Go, or save it as a place or contact (upright screen)
+- The upright home screen has the same map buttons as while navigating, in the design you picked, and they move up out of the way of anything opened below them
 - Fuel, parking and toilets (upright screen): five new designs for the places found, along your route and near you, each with matching pins on the map: a list, cards to swipe through, a line along the route, the best two first, and a price board. Pick one under Settings › HUD
 - New home screen on an upright screen: search, your places and contacts, and recent places in one dark sheet at the bottom, each place with its drive time. Swipe down, tap the arrow or move the map to see less of it. The search bar can go back to the top in Settings
 - Stops page: one dark sheet that matches the turn card, with new bolder signs; swipe it down to see more of the map. The destination can be moved too: drag it up and whatever stands last becomes the destination
@@ -41,6 +44,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Swiping the stops page down closes it and goes back to the drive
+- The upright home screen no longer suggests where you might be going
 - Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed
 - Average speed display: counting starts once you have gone over 20 km/h, so a wandering GPS position no longer sets it off. Opened, it has a Pause button for a break; it ends when you tap it again or drive on. It opens and folds smoothly, without bouncing
 - Waze alerts stay until you have passed them, even when Waze has already dropped them. The settings show whether Waze is connected and can show a test warning

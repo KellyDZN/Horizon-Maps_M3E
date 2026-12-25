@@ -3,6 +3,11 @@ package com.headunit.launcher.ui
 import com.headunit.launcher.L
 
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Phone
@@ -238,6 +243,120 @@ internal fun HereCardView(engine: NavEngine, h: NavEngine.HereCard, maxH: androi
                 if (!d?.plugs.isNullOrEmpty()) HighlightLine(Icons.Rounded.EvStation, Color(0xFF34A853), L.t("Charger"), d!!.plugs.joinToString(" · "))
                 if (dropped && h.land.isNotBlank()) DetailLine(landIcon(h.landClass, false), h.land)
             }
+        }
+    }
+}
+
+/** What's here on an upright screen: a sheet like the home screen's, with the way to go there picked first (car, on foot, by bike) and Go under it. */
+@Composable
+internal fun HereSheet(engine: NavEngine, h: NavEngine.HereCard, modifier: Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var draft by remember(h.place) { mutableStateOf<PlaceDraft?>(null) }
+    SheetCard(modifier, up = {}, down = { if (draft == null) engine.here = null }) {
+        val c = LocalVw.current
+        draft?.let { d -> PlaceEditor(engine, d) { draft = null }; return@SheetCard }
+        val dropped = h.place.name == "Dropped pin" || h.place.name == L.t("Dropped pin")
+        val title = if (!dropped) h.place.name else h.road.ifBlank { if (h.loading) L.t("Looking…") else L.t("This spot") }
+        val d = h.details
+        val moving = (engine.fix?.speed ?: 0.0) > 3.0
+        val driving = engine.route != null && engine.dest != null
+        val kindName = when (d?.kind) { "fuel" -> L.t("Fuel"); "charging" -> L.t("Charger"); "cafe" -> L.t("Coffee"); "food" -> L.t("Food"); "parking" -> L.t("Parking"); "toilets" -> L.t("Toilets"); else -> "" }
+        val area = h.area.ifBlank { h.place.sub.substringBefore(',') }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                Words(title, 21.sp, c.text)
+                val sub = listOf(kindName, if (dropped) h.ref else "", area, if (h.distM >= 0) Geo.fmtDist(h.distM, engine.imperial) else "").filter { it.isNotBlank() && it != title }.distinct().joinToString(" · ")
+                if (sub.isNotEmpty()) Words(sub, 13.sp, c.sub, weight = FontWeight.Bold)
+                val st = d?.hours?.let { com.headunit.launcher.OpeningHours.state(it) }
+                if (st != null) Words((if (st.first) L.t("Open now") else L.t("Closed")) + (if (st.first) (if (st.second.isBlank()) " · " + L.t("Open 24 hours") else " · " + L.t("closes {0}", st.second))
+                    else if (st.second.isNotBlank()) " · " + L.t("opens {0}", st.second) else ""), 13.sp, if (st.first) Good else Bad)
+            }
+            if (dropped && h.limitMs > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MiniLimitSign(Math.round(h.limitMs * if (engine.imperial) 2.23694 else 3.6).toInt())
+                if (h.limitEstimated) Words(L.t("usual"), 10.sp, c.sub)
+            }
+            MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 24.dp, Modifier.size(48.dp), { engine.here = null }) { Icon(Glyphs.close, L.t("Close"), tint = c.text, modifier = Modifier.size(24.dp).turning(it)) }
+        }
+        // the ways there with their times (not on a route: walking or cycling would end it)
+        val walkSecs = remember(h.place, driving) { if (driving) null else engine.walkEstimateSecs(h.place.pos) }
+        val onPhone = remember { engine.onPhone() }
+        val bikeSecs = remember(h.place, driving) { if (driving || !onPhone) null else engine.walkEstimateSecs(h.place.pos, bike = true) }
+        var way by remember(h.place) { mutableStateOf("car") }
+        val ways = listOfNotNull(Triple("car", Icons.Rounded.DirectionsCar, h.etaSecs), walkSecs?.let { Triple("walk", Icons.Rounded.DirectionsWalk, it) }, bikeSecs?.let { Triple("bike", Icons.Rounded.DirectionsBike, it) })
+        if (ways.size > 1) Row(Modifier.padding(top = 11.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ways.forEachIndexed { i, (id, icon, secs) ->
+                val on = way == id
+                val fill by androidx.compose.animation.animateColorAsState(if (on) c.accent.copy(alpha = 0.28f).compositeOver(c.surface.copy(alpha = 1f)) else c.tile, label = "way")
+                fun side(end: Boolean) = if (end || on) 25.dp else 9.dp
+                MorphBox(fill, side(i == 0), Modifier.weight(1f).height(50.dp), { way = id }, endCorner = side(i == ways.size - 1)) { p ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Icon(icon, L.t(when (id) { "walk" -> "Walk"; "bike" -> "Cycle"; else -> "Go" }), tint = c.accent, modifier = Modifier.size(24.dp).turning(p))
+                        Words(if (secs > 0) Geo.fmtDur(secs) else "…", 15.sp, c.text)
+                    }
+                }
+            }
+        }
+        val secs = ways.firstOrNull { it.first == way }?.third ?: -1.0
+        val arrive = if (secs > 0) " · " + L.t("Arrive {0}", com.headunit.launcher.Clock.hm(System.currentTimeMillis() + (secs * 1000).toLong())) else ""
+        Row(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // (on a route, adding it as a stop comes first; going there instead is the other button)
+            MorphBox(c.accent, 28.dp, Modifier.weight(1f).height(56.dp), {
+                when {
+                    driving -> engine.hereGo(true)
+                    way == "car" -> engine.hereGo(false)
+                    else -> { engine.here = null; engine.walkTo(h.place.pos, title, bike = way == "bike") }
+                }
+            }) { p ->
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(if (driving) BoldGlyphs.plus else Icons.Rounded.Navigation, null, tint = accentInk(c), modifier = Modifier.size(24.dp).turning(p))
+                    Words(if (driving) L.t("Add stop") else L.t("Go") + arrive, 18.sp, accentInk(c))
+                }
+            }
+            if (driving) MorphBox(c.tile, 28.dp, Modifier.weight(1f).height(56.dp), { engine.hereGo(false) }) { Words(L.t("Go here instead"), 15.sp, c.text, Modifier.padding(horizontal = 12.dp)) }
+        }
+        // saving it as one of your places or contacts, sharing it, and what the place itself offers
+        val own = engine.places.customs().firstOrNull { Geo.dist(it.place.pos, h.place.pos) < 60.0 }
+        val fav = engine.places.favourites().firstOrNull { Geo.dist(it.pos, h.place.pos) < 60.0 }
+        val spot = com.headunit.launcher.Place(title, area, h.place.pos)
+        class Act(val icon: ImageVector, val name: String, val tint: Color, val act: () -> Unit)
+        val acts = buildList {
+            // (no typing while moving: a place is just marked then)
+            add(Act(if (own != null || fav != null) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkAdd, L.t("Place"), PlaceTint) {
+                if (moving) engine.hereSave()
+                else draft = if (own != null) PlaceDraft("place", own.label, own.place, own.label, own.icon.ifBlank { "star" }) else if (fav != null) PlaceDraft("place", fav.name.take(24), fav, fav = fav) else PlaceDraft("place", title.take(24), spot)
+            })
+            if (!moving) add(Act(Icons.Rounded.PersonAdd, L.t("Contact"), ContactTint) { draft = PlaceDraft("contact", place = spot) })
+            if (!moving && !d?.phone.isNullOrBlank()) add(Act(Icons.Rounded.Phone, L.t("Call"), Good) {
+                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + d!!.phone.replace(" ", ""))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+            })
+            if (!moving && !d?.website.isNullOrBlank()) add(Act(Icons.Rounded.Language, L.t("Website"), c.accent) {
+                val w = d!!.website.let { if (it.startsWith("http")) it else "https://$it" }
+                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(w)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+            })
+            add(Act(Icons.Rounded.Share, L.t("Share"), c.accent) {
+                val link = String.format(java.util.Locale.US, "https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=18/%.6f/%.6f", h.place.pos.lat, h.place.pos.lon, h.place.pos.lat, h.place.pos.lon)
+                val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "$title\n$link")
+                try { ctx.startActivity(android.content.Intent.createChooser(i, L.t("Share")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+            })
+            if (!driving) add(Act(Icons.Rounded.MyLocation, L.t("Start here"), Good) { engine.hereStartFrom() })
+        }
+        Row(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            acts.forEachIndexed { i, a ->
+                MorphBox(c.tile, if (i == 0) 24.dp else 9.dp, Modifier.weight(1f).height(66.dp), a.act, endCorner = if (i == acts.size - 1) 24.dp else 9.dp) { p ->
+                    Column(Modifier.padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Icon(a.icon, null, tint = a.tint, modifier = Modifier.size(26.dp).turning(p))
+                        Words(a.name, (if (a.name.length <= 9 && acts.size <= 4) 12f else 10.5f).sp, c.text)
+                    }
+                }
+            }
+        }
+        val addr = if (dropped) "" else d?.address?.ifBlank { null } ?: h.place.sub
+        val hrs = d?.hours?.let { com.headunit.launcher.OpeningHours.pretty(it) }.orEmpty()
+        if (addr.isNotBlank() || hrs.isNotBlank() || h.fuelPrice.isNotBlank() || !d?.plugs.isNullOrEmpty()) Column(Modifier.weight(1f, fill = false).padding(top = 11.dp, start = 4.dp, end = 4.dp).calmScroll(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (h.fuelPrice.isNotBlank()) HighlightLine(Icons.Rounded.LocalGasStation, Color(0xFFFFB020), L.t("Fuel"), h.fuelPrice)
+            if (!d?.plugs.isNullOrEmpty()) HighlightLine(Icons.Rounded.EvStation, Color(0xFF34A853), L.t("Charger"), d!!.plugs.joinToString(" · "))
+            if (addr.isNotBlank()) DetailLine(Icons.Rounded.Place, addr)
+            if (hrs.isNotBlank()) DetailLine(Icons.Rounded.Schedule, hrs)
         }
     }
 }

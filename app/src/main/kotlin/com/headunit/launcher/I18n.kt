@@ -847,6 +847,7 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nTripPause.rows(code))
         for (code in m.keys) addOwn(m, code, I18nStopPlaces.rows(code))
         for (code in m.keys) addOwn(m, code, I18nFind.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nWeatherBar.rows(code))
         for (code in m.keys) addOwn(m, code, I18nMapMenu.rows(code))
         for (code in m.keys) addOwn(m, code, I18nExtras.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSharedReports.rows(code))

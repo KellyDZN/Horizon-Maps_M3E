@@ -1891,6 +1891,42 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         scope.launch { weather = withContext(Dispatchers.IO) { Weather.fetch(at, key) } ?: weather }
     }
 
+    /** The weather shown on the upright home screen: where you are, or where the map has been moved to. */
+    var placeWx by mutableStateOf<Weather.Local?>(null)
+        private set
+    private val wxSeen = LinkedHashMap<String, Weather.Local>()
+
+    /** Keeps [placeWx] up to date while the home screen shows: looked up once the map has come to rest somewhere new, and every quarter of an hour. */
+    suspend fun watchPlaceWeather() {
+        var last: LL? = null
+        var retry = 0L
+        while (true) {
+            val p = (if (following) fix?.pos else null) ?: map.center() ?: fix?.pos
+            val rests = p != null && last?.let { Geo.dist(it, p) < 250.0 } == true
+            last = p
+            val now = System.currentTimeMillis()
+            val have = placeWx
+            fun fresh(w: Weather.Local) = now - w.got < 15 * 60_000L
+            if (p != null && rests && now >= retry && (have == null || !fresh(have) || Geo.dist(have.at, p) > 2_500.0)) {
+                val cell = "${Math.round(p.lat * 40)},${Math.round(p.lon * 28)}"
+                val known = wxSeen[cell]?.takeIf { fresh(it) }
+                if (known != null) placeWx = known
+                else if (!online()) retry = now + 10_000L
+                else {
+                    val tok = mbToken
+                    val got = withContext(Dispatchers.IO) { Weather.local(p, if (tok.isNotBlank()) MapboxRest.townAt(tok, p) else "") }
+                    if (got == null) retry = System.currentTimeMillis() + 30_000L
+                    else {
+                        placeWx = got
+                        wxSeen[cell] = got
+                        while (wxSeen.size > 30) wxSeen.remove(wxSeen.keys.first())
+                    }
+                }
+            }
+            delay(800)
+        }
+    }
+
     // ---- extras: journey times, rain at destination, stops, arriving home ----
     private fun loadRain(to: Place, routeSecs: Double) {
         destRain = null
