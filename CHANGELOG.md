@@ -5,12 +5,12 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
-- Route band: a new bottom bar where each warning ahead has its own piece of the route, with time, arrival and distance below or above it (Settings, HUD, Design A or B). Waze pins on the map now carry a "W" and the speed limit at cameras where known
+- Route band: a new bottom bar where each warning ahead has its own piece of the route, with large time, arrival and distance below or above it (Settings, HUD, Design A or B). Waze pins on the map now carry a "W" and the speed limit at cameras where known
 - Waze alerts: speed cameras, police, roadworks, hazards and traffic jams from a patched Waze on the same phone show on the map, with a warning above the speedometer and a beep. Two designs under Settings, HUD; off unless you turn it on. A green or red dot on the speedometer shows whether Waze is connected. Speed camera warnings are not allowed in every country
 - Music player under the turn card: a cover button with the song's progress; tap it for back, pause, next and volume; it stays open until you tap the cover again. Six designs under Settings › HUD (upright screen)
 - New turn card designs A, B and D with a lane bar and turn list to match, under Settings › HUD; the original is still there
 - Song title and artwork now also work in the APK from GitHub, after you allow notification access
-- New map buttons while navigating (upright screen): above the trip values, folded to the compass and More, opened as a dock (Design 2) or as tiles (Design 4). Choose under Settings, HUD, or keep the original
+- New map menu while navigating (upright screen): compass and menu one above the other at the middle of the right side, with new icons. It opens as a column, labelled pills or a tile sheet (Settings, HUD, Design 1 to 3), and you can save your own zoom, which still follows your speed. The original buttons are still there
 - AMOLED theme (Settings, App theme): M3E Extended on pure black, dark by day too, with a fine outline round each card. The map itself stays as it is
 - Compact bar while navigating: on an upright screen the bar along the bottom is about half as tall, with time left, arrival, distance and End in one row and a new route strip. Swipe up for Fuel, Add stop and Sound. Switch back under Settings, HUD
 - New app theme "M3E Extended" (Settings, App theme): Material 3 Expressive shapes and springy buttons in your phone's Material You colours

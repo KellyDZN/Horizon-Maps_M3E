@@ -1,19 +1,23 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -21,24 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AltRoute
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -61,151 +54,242 @@ import com.headunit.launcher.PreferenceKeys
 import kotlinx.coroutines.delay
 
 /*
- * The map buttons above the trip values while navigating on an upright screen (Settings, HUD): a "dock" of round buttons with
- * their names, or connected "tiles". Folded, both show just the compass and More. They follow Settings > Map buttons.
+ * The map buttons while navigating on an upright screen (Settings, HUD). Folded: compass and menu, one above the other, at the
+ * middle of the right side. Opened, one of three designs: a column, labelled pills or a sheet of tiles. They follow Settings >
+ * Map buttons.
  */
 
-/** One button of the opened panel. [compass]: draws the live compass instead of [icon]. */
+/** One button of the opened menu. [compass]: draws the live compass instead of [icon]. */
 private class MapKey(val label: String, val icon: ImageVector?, val tint: Color? = null, val active: Boolean = false,
                      val compass: Boolean = false, val act: () -> Unit)
 
+// ---- the menu's own icons: round and solid, in the Material 3 Expressive manner ----
+private fun glyph(fill: String? = null, stroke: String? = null, width: Float = 2.8f): ImageVector {
+    val b = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    if (fill != null) b.addPath(addPathNodes(fill), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black),
+        stroke = SolidColor(Color.Black), strokeLineWidth = 1.2f, strokeLineJoin = StrokeJoin.Round)
+    if (stroke != null) b.addPath(addPathNodes(stroke), stroke = SolidColor(Color.Black), strokeLineWidth = width,
+        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+    return b.build()
+}
+
+private fun dot(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
+
+private object Glyphs {
+    val layers = glyph("M12 3L21 8L12 13L3 8Z", "M3.5 13L12 17.7L20.5 13M3.5 17L12 21.7L20.5 17", 2.4f)
+    val routes = glyph(dot(6f, 19.5f, 2.6f) + dot(6f, 4.5f, 2.6f) + dot(18f, 5.5f, 2.6f), "M6 19V14Q6 11 9 11H15Q18 11 18 8V7M6 14V5")
+    val eye = glyph("M1.5 12Q6 4.5 12 4.5T22.5 12Q18 19.5 12 19.5T1.5 12Z" + dot(12f, 12f, 4.2f) + dot(12f, 12f, 2f))
+    val eyeOff = glyph("M1.5 12Q6 4.5 12 4.5T22.5 12Q18 19.5 12 19.5T1.5 12Z" + dot(12f, 12f, 4.2f), "M4 3L20 21")
+    val overview = glyph(dot(5f, 19f, 2.8f) + "M19 1.5a3.5 3.5 0 0 1 3.5 3.5c0 2.5-3.5 5.5-3.5 5.5s-3.5-3-3.5-5.5a3.5 3.5 0 0 1 3.5-3.5z",
+        "M8 19H15.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16")
+    val plus = glyph(stroke = "M12 4.5V19.5M4.5 12H19.5", width = 4f)
+    val minus = glyph(stroke = "M4.5 12H19.5", width = 4f)
+    val close = glyph(stroke = "M6 6L18 18M18 6L6 18", width = 3.6f)
+    val save = glyph("M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17.5L5 22ZM10.8 5.5H13.2V8.3H16V10.7H13.2V13.5H10.8V10.7H8V8.3H10.8Z")
+    val reset = glyph("M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17.5L5 22ZM8 8.3H16V10.7H8Z")
+    val menu = glyph("M3 3H11V11H3Z" + dot(17f, 7f, 4.2f) + dot(7f, 17f, 4.2f) + "M13 13H21V21H13Z")
+}
+
+/** A wavy round shape for the close button of the pill menu. */
+private val Cookie = GenericShape { size, _ ->
+    val r = size.minDimension / 2f
+    for (i in 0..90) {
+        val a = i / 90.0 * 2 * Math.PI
+        val d = r * (0.92 + 0.08 * kotlin.math.cos(9 * a))
+        val x = (size.width / 2 + d * kotlin.math.cos(a)).toFloat()
+        val y = (size.height / 2 + d * kotlin.math.sin(a)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/** The compass needle; the bearing is read only while drawing, so turning the map redraws without recomposing. */
 @Composable
-internal fun MapKeys(engine: NavEngine, tiles: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, maxHeightPx: Float, away: Boolean,
-                     optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onReport: () -> Unit, modifier: Modifier) {
+private fun CompassNeedle(engine: NavEngine, ink: Color, size: androidx.compose.ui.unit.Dp) {
+    val c = LocalVw.current
+    val north = remember { androidx.compose.ui.graphics.Path() }
+    val south = remember { androidx.compose.ui.graphics.Path() }
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        if (north.isEmpty) {
+            north.moveTo(w / 2, 0f); north.lineTo(w * 0.73f, h / 2); north.lineTo(w * 0.27f, h / 2); north.close()
+            south.moveTo(w / 2, h); south.lineTo(w * 0.73f, h / 2); south.lineTo(w * 0.27f, h / 2); south.close()
+        }
+        rotate(-engine.compassDeg.toFloat()) {
+            drawPath(north, Bad)
+            // (blue while north stays up)
+            drawPath(south, if (engine.northUp && ink != c.onAccent) c.accent else ink)
+        }
+    }
+}
+
+@Composable
+private fun KeyFace(engine: NavEngine, k: MapKey, ink: Color, size: androidx.compose.ui.unit.Dp) {
+    if (k.compass) CompassNeedle(engine, ink, size)
+    else Icon(k.icon!!, k.label, tint = ink, modifier = Modifier.size(size))
+}
+
+private fun zoomText(v: Double) = (if (v >= 0) "+" else "") + String.format(java.util.Locale.getDefault(), "%.1f", v)
+
+/**
+ * [style]: "column", "cookie" or "sheet". [topPx] and [bottomPx] keep clear of the turn card and the trip values;
+ * [hudPx] is the extra room the folded buttons leave for the speed and trip read-outs.
+ */
+@Composable
+internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (Boolean) -> Unit, topPx: Float, bottomPx: Float, hudPx: Float,
+                     away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onReport: () -> Unit,
+                     modifier: Modifier) {
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
-    val maxH = with(LocalDensity.current) { maxHeightPx.toDp() }.coerceAtLeast(140.dp)
+    val dens = LocalDensity.current
+    val top = with(dens) { topPx.coerceAtLeast(0f).toDp() }
+    val bottom = with(dens) { (bottomPx + if (open) 0f else hudPx).toDp() }
     // (folds again by itself after a while)
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(open, touched) { if (open) { delay(10_000L); setOpen(false) } }
-    Box(modifier) {
-        if (!open) {
-            val compass = "compass" !in hidden
-            if (tiles) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (compass) {
-                    val left = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp)
-                    Box(Modifier.size(width = 66.dp, height = 56.dp).panel(6.dp, left, c.surface), contentAlignment = Alignment.Center) { Needle(engine) }
-                }
-                val right = if (compass) RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 28.dp, bottomEnd = 28.dp) else RoundedCornerShape(28.dp)
-                Box(Modifier.size(width = 50.dp, height = 56.dp).panel(6.dp, right, c.surface).clickable { setOpen(true) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MoreHoriz, L.t("More"), tint = c.text, modifier = Modifier.size(28.dp))
+    fun tap(act: () -> Unit) { touched++; act() }
+    Box(modifier.fillMaxSize()) {
+        if (open && style == "cookie") Box(Modifier.fillMaxSize().background(Color(0x7305060A)).clickable { setOpen(false) })
+        Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp), contentAlignment = Alignment.CenterEnd) {
+            if (!open) {
+                // design 1, whichever menu is chosen: compass on top, menu below
+                Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if ("compass" !in hidden) Box(Modifier.size(width = 56.dp, height = 60.dp)
+                        .panel(6.dp, RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp), c.surface).clickable { engine.toggleNorthUp() },
+                        contentAlignment = Alignment.Center) { CompassNeedle(engine, c.text, 32.dp) }
+                    val shape = if ("compass" !in hidden) RoundedCornerShape(8.dp, 8.dp, 28.dp, 28.dp) else RoundedCornerShape(28.dp)
+                    Box(Modifier.size(width = 56.dp, height = 60.dp).panel(6.dp, shape, c.accent).clickable { setOpen(true) },
+                        contentAlignment = Alignment.Center) { Icon(Glyphs.menu, L.t("More"), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
                 }
             } else {
-                val pill = RoundedCornerShape(36.dp)
-                Row(Modifier.panel(6.dp, pill, c.surface).border(3.dp, c.tile, pill).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (compass) Box(Modifier.size(52.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) { Needle(engine) }
-                    Box(Modifier.size(52.dp).clip(CircleShape).background(c.tile).clickable { setOpen(true) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MoreHoriz, L.t("More"), tint = c.text, modifier = Modifier.size(28.dp))
+                fun shut(act: () -> Unit): () -> Unit = { setOpen(false); act() }
+                val keys = ArrayList<MapKey>()
+                if ("compass" !in hidden) keys.add(MapKey(L.t("North up"), null, active = engine.northUp, compass = true) { engine.toggleNorthUp() })
+                keys.add(MapKey(L.t("Layers"), Glyphs.layers, active = optionsOpen, act = shut(onOptions)))
+                if ("sound" !in hidden) keys.add(MapKey(L.t("Sound"), soundIcon(engine.soundMode), tint = if (engine.soundMode == 2) Bad else null) { engine.cycleSound() })
+                if ("routes" !in hidden) keys.add(MapKey(L.t("Routes"), Glyphs.routes, act = shut { engine.findAlternatives() }))
+                if ("clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
+                    if (cleanView == 0) Glyphs.eye else Glyphs.eyeOff, active = cleanView != 0, act = onClean))
+                if ("overview" !in hidden) keys.add(MapKey(L.t("Overview"), Glyphs.overview, act = shut { engine.overview() }))
+                if (engine.simMode != 0) {
+                    keys.add(MapKey(L.t("Demo") + " ${engine.simMode}×", Icons.Rounded.PlayArrow, active = true) { engine.cycleSimSpeed() })
+                    keys.add(MapKey(L.t("Demo"), Icons.Rounded.SkipNext) { engine.skipTurn() })
+                    keys.add(MapKey(L.t("End demo"), Icons.Rounded.Stop) { engine.stopSim() })
+                } else if (engine.prefs.b(PreferenceKeys.DEMO, false) && !(engine.driving && engine.prefs.b(PreferenceKeys.DRIVESIMPLE, true)))
+                    keys.add(MapKey(L.t("Demo"), Icons.Rounded.PlayArrow) { engine.cycleSim() })
+                if (away) keys.add(MapKey(L.t("Re-centre"), Icons.Rounded.MyLocation, tint = c.accent) { engine.recenter(byUser = true) })
+                if ("report" !in hidden) keys.add(MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Warn, act = shut(onReport)))
+                // the zoom you set with + and -, kept for every route; with nothing changed the same button takes it back out
+                val changed = kotlin.math.abs(engine.zoomOffset) > 0.01
+                val saved = engine.navZoom
+                val save = if (engine.walk != null) null else {
+                    val resets = !changed && saved != 0.0
+                    MapKey(if (resets) L.t("Reset zoom") else L.t("Save zoom"), if (resets) Glyphs.reset else Glyphs.save,
+                        tint = SavedInk) { engine.saveNavZoom() }
+                }
+                val closer = MapKey(L.t("Closer"), Glyphs.plus) { engine.zoom(1.0) }
+                val further = MapKey(L.t("Further"), Glyphs.minus) { engine.zoom(-1.0) }
+                val close = { setOpen(false) }
+                when (style) {
+                    "cookie" -> PillMenu(engine, keys + listOfNotNull(closer, further, save), ::tap, close)
+                    "sheet" -> SheetMenu(engine, keys + listOfNotNull(save), closer, further, saved, ::tap, close)
+                    else -> ColumnMenu(engine, keys, listOfNotNull(closer, further, save), ::tap, close)
+                }
+            }
+        }
+    }
+}
+
+private val SavedInk = Color(0xFF6FE08F)
+private val SavedFill = Color(0xFF213B37)
+
+private fun segment(i: Int, n: Int) = RoundedCornerShape(
+    topStart = if (i == 0) 28.dp else 8.dp, topEnd = if (i == 0) 28.dp else 8.dp,
+    bottomStart = if (i == n - 1) 28.dp else 8.dp, bottomEnd = if (i == n - 1) 28.dp else 8.dp)
+
+/** Design 1: a slim column of icons; zoom as its own group, Close as a round button underneath. */
+@Composable
+private fun ColumnMenu(engine: NavEngine, keys: List<MapKey>, zoom: List<MapKey>, tap: (() -> Unit) -> Unit, close: () -> Unit) {
+    val c = LocalVw.current
+    @Composable
+    fun group(list: List<MapKey>) {
+        list.forEachIndexed { i, k ->
+            val green = k.tint == SavedInk
+            Box(Modifier.size(width = 56.dp, height = 50.dp).panel(4.dp, segment(i, list.size), if (k.active) c.accent else if (green) SavedFill else c.surface)
+                .clickable { tap(k.act) }, contentAlignment = Alignment.Center) {
+                KeyFace(engine, k, if (k.active) c.onAccent else k.tint ?: c.text, 26.dp)
+            }
+        }
+    }
+    Column(Modifier.padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) { group(keys) }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { group(zoom) }
+        Box(Modifier.size(56.dp).panel(6.dp, CircleShape, Bad).clickable { close() }, contentAlignment = Alignment.Center) {
+            Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+/** Design 2: pills with their names over a dimmed map, a wavy Close button underneath. */
+@Composable
+private fun PillMenu(engine: NavEngine, keys: List<MapKey>, tap: (() -> Unit) -> Unit, close: () -> Unit) {
+    val c = LocalVw.current
+    Column(Modifier.padding(end = 12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (k in keys) {
+                val green = k.tint == SavedInk
+                val ink = if (k.active) c.onAccent else k.tint ?: c.text
+                Row(Modifier.height(48.dp).panel(4.dp, CircleShape, if (k.active) c.accent else if (green) SavedFill else c.surface)
+                    .clickable { tap(k.act) }.padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    KeyFace(engine, k, ink, 24.dp)
+                    Text(k.label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                        modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+        }
+        Box(Modifier.size(64.dp).clip(Cookie).background(Bad).clickable { close() }, contentAlignment = Alignment.Center) {
+            Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(28.dp))
+        }
+    }
+}
+
+/** Design 3: a sheet from the right edge with large tiles, and zoom along the bottom. */
+@Composable
+private fun SheetMenu(engine: NavEngine, keys: List<MapKey>, closer: MapKey, further: MapKey, saved: Double,
+                      tap: (() -> Unit) -> Unit, close: () -> Unit) {
+    val c = LocalVw.current
+    Column(Modifier.width(214.dp).panel(10.dp, RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp), c.surface)
+        .padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(L.t("Map"), color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Bad).clickable { close() }, contentAlignment = Alignment.Center) {
+                Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (row in keys.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (k in row) {
+                    val green = k.tint == SavedInk
+                    val ink = if (k.active) c.onAccent else k.tint ?: c.text
+                    Column(Modifier.size(width = 95.dp, height = 82.dp).clip(RoundedCornerShape(if (k.active) 32.dp else 18.dp))
+                        .background(if (k.active) c.accent else if (green) SavedFill else c.tile).clickable { tap(k.act) }.padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        KeyFace(engine, k, ink, 30.dp)
+                        Text(k.label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
-        } else {
-        // the buttons of the opened panel, in the same order as the usual ones
-        val keys = ArrayList<MapKey>()
-        fun shut(act: () -> Unit): () -> Unit = { setOpen(false); act() }
-        if ("compass" !in hidden) keys.add(MapKey(L.t("North up"), null, compass = true) { engine.toggleNorthUp() })
-        keys.add(MapKey(L.t("Layers"), Icons.Rounded.Layers, active = optionsOpen, act = shut(onOptions)))
-        if ("sound" !in hidden) keys.add(MapKey(L.t("Sound"), soundIcon(engine.soundMode), tint = if (engine.soundMode == 2) Bad else null) { engine.cycleSound() })
-        if ("routes" !in hidden) keys.add(MapKey(L.t("Routes"), Icons.Rounded.AltRoute, act = shut { engine.findAlternatives() }))
-        if ("clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
-            if (cleanView == 0) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, active = cleanView != 0, act = onClean))
-        if ("overview" !in hidden) keys.add(MapKey(L.t("Overview"), Icons.Rounded.Route, act = shut { engine.overview() }))
-        if (engine.simMode != 0) {
-            keys.add(MapKey(L.t("Demo") + " ${engine.simMode}×", Icons.Rounded.PlayArrow, active = true) { engine.cycleSimSpeed() })
-            keys.add(MapKey(L.t("Demo"), Icons.Rounded.SkipNext) { engine.skipTurn() })
-            keys.add(MapKey(L.t("End demo"), Icons.Rounded.Stop) { engine.stopSim() })
-        } else if (engine.prefs.b(PreferenceKeys.DEMO, false) && !(engine.driving && engine.prefs.b(PreferenceKeys.DRIVESIMPLE, true)))
-            keys.add(MapKey(L.t("Demo"), Icons.Rounded.PlayArrow) { engine.cycleSim() })
-        if (away) keys.add(MapKey(L.t("Re-centre"), Icons.Rounded.MyLocation, tint = c.accent) { engine.recenter(byUser = true) })
-        if ("report" !in hidden) keys.add(MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Warn, act = shut(onReport)))
-        Box(Modifier.heightIn(max = maxH)) {
-            if (tiles) TileKeys(engine, keys, { touched++ }) { setOpen(false) } else DockKeys(engine, keys, { touched++ }) { setOpen(false) }
         }
-        }
-    }
-}
-
-/** The live compass at a given size (it turns North up on and off when tapped). */
-@Composable
-private fun Needle(engine: NavEngine, scale: Float = 1f) {
-    Box(Modifier.size((52 * scale).dp), contentAlignment = Alignment.Center) {
-        CompositionLocalProvider(LocalInRail provides true) {
-            Box(Modifier.requiredSize(52.dp).scale(scale)) { ImmCompass(engine) }
-        }
-    }
-}
-
-/** Round buttons with their names, two across (three when there are many), and Zoom and Close among them. */
-@Composable
-private fun DockKeys(engine: NavEngine, keys: List<MapKey>, onTap: () -> Unit, close: () -> Unit) {
-    val c = LocalVw.current
-    val all = keys + listOf(
-        MapKey(L.t("Close"), Icons.Rounded.Close, active = true, act = close),
-        MapKey(L.t("Further"), Icons.Rounded.Remove) { engine.zoom(-1.0) },
-        MapKey(L.t("Closer"), Icons.Rounded.Add) { engine.zoom(1.0) },
-    )
-    val across = if (all.size > 6) 3 else 2
-    val shape = RoundedCornerShape(36.dp)
-    Column(Modifier.panel(8.dp, shape, c.surface).border(3.dp, c.tile, shape).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (row in all.chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (k in row) Column(Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(if (k.active) c.accent else c.tile).clickable { onTap(); k.act() },
-                    contentAlignment = Alignment.Center) {
-                    if (k.compass) Needle(engine) else Icon(k.icon!!, k.label, tint = if (k.active) c.onAccent else k.tint ?: c.text, modifier = Modifier.size(26.dp))
-                }
-                Text(k.label, color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((i, k) in listOf(further, closer).withIndex()) {
+                val shape = if (i == 0) RoundedCornerShape(32.dp, 8.dp, 8.dp, 32.dp) else RoundedCornerShape(8.dp, 32.dp, 32.dp, 8.dp)
+                Box(Modifier.size(width = 95.dp, height = 64.dp).clip(shape).background(c.tile).clickable { tap(k.act) },
+                    contentAlignment = Alignment.Center) { Icon(k.icon!!, k.label, tint = c.text, modifier = Modifier.size(32.dp)) }
             }
         }
-    }
-}
-
-/** Zoom as a tall tile on the left, the other buttons as connected tiles beside it, Close as a bar underneath. */
-@Composable
-private fun TileKeys(engine: NavEngine, keys: List<MapKey>, onTap: () -> Unit, close: () -> Unit) {
-    val c = LocalVw.current
-    val outer = 24.dp
-    val inner = 8.dp
-    val across = if (keys.size > 4) 2 else 1
-    val rows = keys.chunked(across)
-    Column(Modifier.panel(8.dp, RoundedCornerShape(30.dp), c.surface).width(IntrinsicSize.Max).verticalScroll(rememberScrollState()).padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.heightIn(min = 112.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Column(Modifier.width(52.dp).fillMaxHeight().clip(RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)).background(c.tile),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.weight(1f).fillMaxWidth().clickable { onTap(); engine.zoom(1.0) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, L.t("Zoom in"), tint = c.text, modifier = Modifier.size(30.dp))
-                }
-                Box(Modifier.width(28.dp).height(1.dp).background(c.line))
-                Box(Modifier.weight(1f).fillMaxWidth().clickable { onTap(); engine.zoom(-1.0) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Remove, L.t("Zoom out"), tint = c.text, modifier = Modifier.size(30.dp))
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                rows.forEachIndexed { r, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        row.forEachIndexed { i, k ->
-                            val shape = RoundedCornerShape(topStart = inner, bottomStart = inner, bottomEnd = inner,
-                                topEnd = if (r == 0 && i == across - 1) outer else inner)
-                            Column(Modifier.width(72.dp).heightIn(min = 66.dp).clip(shape).background(if (k.active) c.accent else c.tile)
-                                .clickable { onTap(); k.act() }.padding(horizontal = 3.dp, vertical = 5.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                if (k.compass) Needle(engine, 0.75f)
-                                else Box(Modifier.size(39.dp), contentAlignment = Alignment.Center) {
-                                    Icon(k.icon!!, null, tint = if (k.active) c.onAccent else k.tint ?: c.text, modifier = Modifier.size(28.dp))
-                                }
-                                Text(k.label, color = if (k.active) c.onAccent else c.sub, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)).background(c.accent)
-            .clickable { close() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Close, null, tint = c.onAccent, modifier = Modifier.size(22.dp))
-            Text(L.t("Close"), color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
-        }
+        if (saved != 0.0) Text(L.t("Saved zoom") + ": " + zoomText(saved), color = c.sub, fontSize = 12.sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }

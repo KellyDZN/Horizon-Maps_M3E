@@ -761,7 +761,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             var railMore by remember { mutableStateOf(false) }
             // Settings > HUD > Map buttons while navigating: the dock or the tiles above the trip values, or the usual column
             var keysOpen by remember { mutableStateOf(false) }
-            val keysStyle = engine.prefs.s(PreferenceKeys.MAP_KEYS, "dock")
+            val keysStyle = engine.prefs.s(PreferenceKeys.MAP_KEYS, "column")
             val newKeys = routeSheet && routing && keysStyle != "stock"
             LaunchedEffect(railMore) { if (railMore) { delay(8_000L); railMore = false } }
             val railFolded = railFolds && !railMore
@@ -807,17 +807,14 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     engine.setPanel(2, 0f, 0f, 0f, 0f)
                 }
                 if (!altFocus) {
-                    val below = with(dens) { hudReservePx.toDp() }
-                    val room = boxH - (turnBottomPx - boxTopPx) - tripPx - hudReservePx - with(dens) { 24.dp.toPx() }
-                    MapKeys(engine, keysStyle == "tiles", keysOpen, { keysOpen = it }, room, away, sheet, cleanView,
+                    MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, turnBottomPx - boxTopPx, tripPx.toFloat(), hudReservePx.toFloat(), away, sheet, cleanView,
                         onClean = {
                             cleanView = if (cleanView == 0) 2 else 0
                             engine.prefs.put(PreferenceKeys.CLEAN_VIEW, cleanView)
                         },
                         onOptions = { quickReportOpen = false; sheet = !sheet },
                         onReport = { sheet = false; quickReportOpen = !quickReportOpen },
-                        modifier = Modifier.align(if (speedAt == "left") Alignment.BottomEnd else Alignment.BottomStart).zIndex(5f)
-                            .padding(start = 16.dp, end = 16.dp, bottom = tripH + below + 8.dp))
+                        modifier = Modifier.zIndex(5f))
                 }
             } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
                 val rail: @Composable (List<@Composable () -> Unit>) -> Unit = { part ->

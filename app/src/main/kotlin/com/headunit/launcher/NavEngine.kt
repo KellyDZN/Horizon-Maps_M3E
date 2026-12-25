@@ -5052,6 +5052,20 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         return out
     }
 
+    /** Your saved zoom on a route, on top of the automatic one, which still follows your speed. */
+    val navZoom: Double get() = (prefs.s(PreferenceKeys.NAV_ZOOM, "0").toDoubleOrNull() ?: 0.0).coerceIn(-3.0, 3.0)
+
+    /** Saves the + / - zoom for every route from now on; with nothing changed, takes a saved one back out. */
+    fun saveNavZoom() {
+        val changed = abs(zoomOffset) > 0.01
+        if (!changed && navZoom == 0.0) { toast(L.t("Use + or − first"), 3000); return }
+        val v = if (changed) (navZoom + zoomOffset).coerceIn(-3.0, 3.0) else 0.0
+        prefs.put(PreferenceKeys.NAV_ZOOM, String.format(java.util.Locale.US, "%.2f", v))
+        zoomOffset = 0.0
+        fix?.let { onPosition(it, true) }
+        toast(if (v == 0.0) L.t("Reset zoom") else L.t("Saved zoom"), 3000)
+    }
+
     /** The zoom you've set with + and - becomes your normal zoom when not on a route (Settings > Map look to change or reset). */
     fun saveZoomAsDefault() {
         val v = (defaultZoom + zoomOffset).coerceIn(-2.0, 2.0)
@@ -6173,7 +6187,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // the bottom; it sat in the middle. Also while stopped, when the traffic view centres it on the full screen, #301)
         if (pipPad >= 0.0) pad = pipPad
         tTilt = tilt; tPad = pad
-        val requestedZoom = autoZoom(sp, navigating) + zoomOffset + (if (isCar) carViewportZoomOffset else 0.0) + (if (!navigating) defaultZoom else 0.0)
+        val requestedZoom = autoZoom(sp, navigating) + zoomOffset + (if (isCar) carViewportZoomOffset else 0.0) + (if (!navigating) defaultZoom else if (walk == null && !isCar) navZoom else 0.0)
         // Road-level lane ribbons are only useful when their lane boundaries and the route are
         // distinguishable. Keep a firm camera zoom floor for the entire time they are drawn;
         // user/viewport zoom offsets must not silently pull the map back until the ribbons look

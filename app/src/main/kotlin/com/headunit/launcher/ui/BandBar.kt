@@ -73,23 +73,23 @@ private fun BandStats(engine: NavEngine, time: String, timeColor: Color, arrive:
         Stat(Icons.Rounded.Flag, arrive, Modifier.weight(1f), RoundedCornerShape(small), c.text, c.tile, c.accent)
         Stat(Icons.Rounded.Route, dist, Modifier.weight(1f), RoundedCornerShape(small, big, big, small), c.text, c.tile, c.accent)
         val haptic = LocalHapticFeedback.current
-        Box(Modifier.padding(start = 5.dp).size(44.dp).clip(CircleShape).background(Bad)
+        Box(Modifier.padding(start = 5.dp).size(52.dp).clip(CircleShape).background(Bad)
             .clickable(role = Role.Button) {
                 try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
                 engine.endRoute()
             }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Close, L.t("End"), tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(Icons.Rounded.Close, L.t("End"), tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }
 
 @Composable
 private fun Stat(icon: ImageVector, value: String, modifier: Modifier, shape: RoundedCornerShape, ink: Color, fill: Color, iconTint: Color) {
-    Row(modifier.height(40.dp).clip(shape).background(fill).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Center,
+    Row(modifier.height(52.dp).clip(shape).background(fill).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = iconTint, modifier = Modifier.size(15.dp))
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(18.dp))
         // (smaller the longer it is, so "1 h 25 min" still fits a narrow phone)
-        val size = if (value.length > 9) 12.sp else if (value.length > 7) 13.sp else 15.sp
+        val size = if (value.length > 9) 13.sp else if (value.length > 7) 15.sp else 18.sp
         Text(value, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp),
             style = TextStyle(fontFamily = AppFont, fontSize = size, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"))
     }
