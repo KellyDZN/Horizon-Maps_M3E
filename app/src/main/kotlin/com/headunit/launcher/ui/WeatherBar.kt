@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
@@ -132,7 +131,7 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
                         else if (top != null) Words(hintLook(top.kind).name + if (top.kind == "dry") "" else " · " + whenOf(top, w.hours), 12.5.sp, if (top.kind == "dry") c.sub else hintLook(top.kind).tint.read())
                     }
                 }
-                MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 23.dp, Modifier.size(46.dp), onSettings) { p -> Icon(Icons.Rounded.Settings, L.t("Settings"), tint = c.text, modifier = Modifier.size(27.dp).turning(p, 60f)) }
+                MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 23.dp, Modifier.size(46.dp), onSettings) { p -> Icon(BoldGlyphs.gear, L.t("Settings"), tint = c.text, modifier = Modifier.size(27.dp).turning(p, 60f)) }
             }
             AnimatedVisibility(open && w != null, enter = if (AppLook.anim) expandVertically(spring(0.85f, 420f)) + fadeIn(tween(200, 60)) else EnterTransition.None,
                 exit = if (AppLook.anim) shrinkVertically(spring(0.9f, 480f)) + fadeOut(tween(110)) else ExitTransition.None) {

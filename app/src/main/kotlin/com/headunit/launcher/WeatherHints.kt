@@ -22,7 +22,7 @@ object WeatherHints {
     /** Strong wind counts from gusts of 50 km/h; surer the further above it the forecast is. */
     private fun wind(gust: Double) = if (gust < 50.0) 0.0 else (50.0 + (gust - 50.0) * 1.5).coerceAtMost(95.0)
 
-    /** The most important first; "dry" only when nothing is likely to fall. */
+    /** The most important first; "dry" only when nothing is likely to fall. How slippery it may get is always among them, last when it hardly is. */
     fun of(hours: List<Hour>): List<Hint> {
         val l = hours.take(12)
         if (l.isEmpty()) return emptyList()
@@ -45,7 +45,9 @@ object WeatherHints {
         )
         val weight = mapOf("thunder" to 1.6, "ice" to 1.6, "snow" to 1.4, "wind" to 1.1, "rain" to 1.0)
         val sorted = out.sortedByDescending { it.percent * (weight[it.kind] ?: 1.0) }
-        return if (out.any { it.kind == "rain" || it.kind == "snow" || it.kind == "thunder" }) sorted
+        val all = if (out.any { it.kind == "rain" || it.kind == "snow" || it.kind == "thunder" }) sorted
             else sorted + Hint("dry", 100 - l.maxOf { it.chance }, 0, l.size - 1, false)
+        return if (out.any { it.kind == "ice" }) all
+            else all + Hint("ice", (Math.round(l.indices.maxOf { ice(l, it) } / 5.0) * 5).toInt(), 0, l.size - 1, true)
     }
 }

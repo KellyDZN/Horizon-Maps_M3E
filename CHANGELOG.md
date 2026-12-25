@@ -44,6 +44,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Mapbox's logo sits in the middle just above the search on the upright home screen, and the Settings sign is bolder and rounder
+- The weather bar always shows how likely slippery roads are, even at 0%
 - Swiping the stops page down closes it and goes back to the drive
 - The upright home screen no longer suggests where you might be going
 - Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed
@@ -79,6 +81,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- The speedometer was half hidden behind the search on the upright home screen: it now sits above it, and fades away as you swipe the search open
 - Stops page: arrival times and the time each stop adds were missing while standing still or with a weak signal
 - Turn list: it now spans the full width on an upright phone, and the trip values stay on screen while it is open
 - Lines under the turn card: the road works, speed camera and other lines under the turn card now take the card's colour, so a blue card no longer has a green strip (thanks to TheHairforce, #616)

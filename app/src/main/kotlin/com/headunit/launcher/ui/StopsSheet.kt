@@ -237,11 +237,13 @@ internal fun Modifier.calmScroll(): Modifier { val s = rememberScrollState(); re
 
 /** A sheet along the bottom of the upright screen: one card with a handle. A swipe down shows less of it ([down]), one up all of it ([up]). */
 @Composable
-internal fun SheetCard(modifier: Modifier, up: () -> Unit, down: () -> Unit, tap: () -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun SheetCard(modifier: Modifier, up: () -> Unit, down: () -> Unit, tap: () -> Unit = {}, dragged: ((Float) -> Unit)? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val c0 = LocalVw.current
     val c = remember(c0) { deepVw(c0) }
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(0f) }
+    // (how far the finger has gone, down positive, for what fades along with the sheet; let go, it runs back to nothing)
+    val told by rememberUpdatedState(dragged)
     val goUp by rememberUpdatedState(up)
     val goDown by rememberUpdatedState(down)
     val tapped by rememberUpdatedState(tap)
@@ -250,12 +252,16 @@ internal fun SheetCard(modifier: Modifier, up: () -> Unit, down: () -> Unit, tap
         .pointerInput(Unit) { detectTapGestures { tapped() } }
         .pointerInput(Unit) {
             var far = 0f
-            fun settle() { scope.launch { pull.animateTo(0f, if (AppLook.anim) spring(0.7f, 450f) else snap()) } }
+            fun settle() {
+                scope.launch { pull.animateTo(0f, if (AppLook.anim) spring(0.7f, 450f) else snap()) }
+                if (told != null) { val from = far; scope.launch { Animatable(from).animateTo(0f, if (AppLook.anim) spring(0.9f, 450f) else snap()) { told?.invoke(value) } } }
+            }
             detectVerticalDragGestures(onDragStart = { far = 0f }, onDragEnd = {
                 if (far > 44.dp.toPx()) goDown() else if (far < -36.dp.toPx()) goUp()
                 settle()
             }, onDragCancel = { settle() }) { ch, dy ->
                 ch.consume(); far += dy
+                told?.invoke(far)
                 val to = (far * 0.55f).coerceIn(0f, 80.dp.toPx())
                 scope.launch { pull.snapTo(to) }
             }

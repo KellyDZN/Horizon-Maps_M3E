@@ -143,6 +143,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var brandInset: android.graphics.Rect? = null
     /** Where Mapbox's logo goes: "tl", "tr", "bl" or "br" (Settings > Map). */
     private var logoCorner = "tr"
+    /** On the upright home screen: the logo in the middle, this many pixels up, just above the search sheet. -1: in its corner. */
+    private var logoAbove = -1
     /** The scale the map is drawn at (screen pixels per map pixel). */
     private val pixelRatioUsed: Float
 
@@ -274,6 +276,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // up well down the screen instead of in the corner)
         val vEdge = (if (top) (inset?.top ?: 0) else (inset?.bottom ?: 0)) + (if (top && !onCar) 64f else 10f) * d
         val hEdge = (if (left) (inset?.left ?: 0) else (inset?.right ?: 0)) + 10f * d
+        if (logoAbove >= 0 && logoCorner == "tr") {
+            // the logo and the (i) button as one group in the middle (about 89 and 19 wide, 14 between them)
+            val mid = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            try {
+                mapView.logo.position = mid
+                mapView.logo.marginTop = 0f; mapView.logo.marginBottom = logoAbove + 6f * d; mapView.logo.marginLeft = 0f; mapView.logo.marginRight = 33f * d
+                mapView.attribution.position = mid
+                mapView.attribution.marginTop = 0f; mapView.attribution.marginBottom = logoAbove + 6f * d; mapView.attribution.marginLeft = 103f * d; mapView.attribution.marginRight = 0f
+            } catch (e: Throwable) { }
+            return
+        }
         try {
             mapView.logo.position = v or h
             mapView.logo.marginTop = if (top) vEdge else 0f; mapView.logo.marginBottom = if (top) 0f else vEdge
@@ -287,6 +300,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         } catch (e: Throwable) { }
     }
 
+
+    fun setLogoAbove(px: Int) {
+        if (px == logoAbove) return
+        logoAbove = px
+        placeBranding(brandInset)
+    }
 
     fun setLogoCorner(c: String) {
         if (c == logoCorner || c !in setOf("tl", "tr", "bl", "br")) return
