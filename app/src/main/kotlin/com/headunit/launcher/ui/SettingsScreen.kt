@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.rounded.DriveEta
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -130,6 +131,8 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("About & backup"), L.t("Feedback, updates, permissions, backup"), Icons.Rounded.Info, Color(0xFF9CA4BF)),
     // (last in the list so every number above stays the same, but shown first: see sectionOrder)
     Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF34A853)),
+    // (number 19: opened from the card at the top of the list)
+    Section(L.t("My M3E extras"), L.t("Everything only this version has"), Icons.Rounded.AutoAwesome, Color(0xFFC9B6FF)),
 )
 
 /** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
@@ -156,16 +159,9 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     var showList by rememberSaveable { mutableStateOf(true) }
     androidx.activity.compose.BackHandler(enabled = narrowS && !showList) { showList = true }
-    // the Google Play testers invitation, opened from the banner at the top of the list
-    var playInvite by remember { mutableStateOf(false) }
     // Horizon Maps Plus (Play edition, once its key server is set up)
     var plusOpen by remember { mutableStateOf(false) }
     if (plusOpen) PlusDialog { plusOpen = false }
-    if (playInvite) PlayInviteDialog(c.dark) { how ->
-        // (from here "Not now" just closes it; "Don't show again" or opening Play also stops the popup on the map)
-        if (how != InviteClose.LATER) prefs.put(PreferenceKeys.PLAY_INVITE, "never")
-        playInvite = false
-    }
     var query by remember { mutableStateOf("") }
     var highlight by remember { mutableStateOf<String?>(null) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -222,26 +218,34 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                     }
                 }
             } else {
-            // GitHub edition: a small banner about the coming Google Play version; tapping it opens the testers invitation
-            if (BuildConfig.STORE != "play") PlayBanner(c) { playInvite = true }
             if (com.headunit.launcher.Plus.offered) PlusBanner { plusOpen = true }
-            sectionOrder.forEach { i ->
-                val s = sections[i]
-                // the small group headings in the list: Map, Driving, You, Device
-                if (s.heading != null) Text(L.t(s.heading), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
-                val on = i == cat
-                val rowBg by androidx.compose.animation.animateColorAsState(if (on) c.accent.copy(alpha = 0.16f) else Color.Transparent, androidx.compose.animation.core.tween(200), label = "secBg")
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rowBg).clickable { cat = i; highlight = null; showList = false }.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(s.tint.copy(alpha = if (on) 0.26f else 0.16f)), contentAlignment = Alignment.Center) {
-                        Icon(s.icon, null, tint = s.tint, modifier = Modifier.size(22.dp))
-                    }
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(s.title, color = if (on) c.accent else c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.SemiBold)
-                        Text(s.sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ExtrasCard { cat = 19; highlight = null; showList = false }
+            // (in their groups: a section with a heading starts one; Basics, shown first, has none of its own)
+            val groups = ArrayList<MutableList<Int>>()
+            for (i in sectionOrder) if (groups.isEmpty() || sections[i].heading != null) groups.add(mutableListOf(i)) else groups.last().add(i)
+            for (group in groups) {
+                val heading = sections[group.first()].heading
+                if (heading != null) Text(L.t(heading), color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                    modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 1.dp))
+                group.forEachIndexed { n, i ->
+                    val s = sections[i]
+                    val on = i == cat && !narrowS
+                    val first = if (n == 0) 24.dp else 6.dp
+                    val last = if (n == group.lastIndex) 24.dp else 6.dp
+                    Row(
+                        Modifier.fillMaxWidth().pressClick { cat = i; highlight = null; showList = false }
+                            .clip(RoundedCornerShape(first, first, last, last)).background(if (on) c.accent.copy(alpha = 0.22f) else c.tile)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(s.tint), contentAlignment = Alignment.Center) {
+                            Icon(s.icon, null, tint = Color(0xFF14102A), modifier = Modifier.size(22.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(s.title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(s.sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -252,9 +256,10 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             targetState = cat,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) +
-                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 24 }) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.65f, 380f)) { it / 14 }) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100))
             },
             label = "section",
         ) { cat ->
@@ -345,6 +350,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         15 -> PerformanceSection(prefs)
                         16 -> KeysSection(prefs, engine)
                         17 -> AboutSection(prefs, engine)
+                        19 -> { SGroup(L.t("App theme")) { ForkTheme(prefs) }; ForkHud(prefs, engine) }
                         else -> BasicsSection(prefs, engine)
                     }
                 }
@@ -901,7 +907,7 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
     }
     // (the upright screen: a phone held upright, a tablet, a foldable opened out)
     SGroup(L.t("On an upright screen"), footer = L.t("The trip sheet is kept slim to leave the map clear: pull it up for the rest. These keep parts of it showing all the time.")) {
-        if (prefs.s(PreferenceKeys.TRIP_BAR, "compact") == "original") SToggle(prefs, L.t("Full-size route bar"), PreferenceKeys.SHEET_BAR_FULL, false)
+        if (prefs.s(PreferenceKeys.TRIP_BAR, "compact") == "original") CompositionLocalProvider(LocalFork provides true) { SToggle(prefs, L.t("Full-size route bar"), PreferenceKeys.SHEET_BAR_FULL, false) }
         SToggle(prefs, L.t("Always show the next stop"), PreferenceKeys.SHEET_NEXT_STOP, false)
         SToggle(prefs, L.t("Always show services and weather"), PreferenceKeys.SHEET_CHIPS, false)
         SToggle(prefs, L.t("Always show fuel cost"), PreferenceKeys.SHEET_FUEL, false)
@@ -1467,8 +1473,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Dim the screen in tunnels"), PreferenceKeys.DIMTUNNEL, false, L.t("While your route goes through a tunnel, day or night, so the screen doesn't dazzle"))
         SToggle(prefs, L.t("Keep the screen on"), "keepon", true)
         SToggle(prefs, L.t("Keep the screen on without a route"), PreferenceKeys.KEEPON_NOROUTE, false, L.t("On a phone the screen stays on only while you navigate. Turn this on to keep it on while you just watch the map and traffic. Uses more battery"))
-        SChoice(L.t("App theme"), listOf("classic" to L.t("Classic"), "horizon" to L.t("Horizon"), "m3e" to "M3E Extended", "amoled" to "AMOLED"), prefs.s(PreferenceKeys.APP_STYLE, "classic"),
-            L.t("Horizon: square buttons and flat panels, by day and by night"), wrap = true) { prefs.put(PreferenceKeys.APP_STYLE, it) }
+        ForkTheme(prefs)
         SToggle(prefs, L.t("Glass panels"), "glass", false, L.t("See-through cards tinted by the map. Off gives solid cards"))
         SToggle(prefs, L.t("New portrait layout"), PreferenceKeys.PORTRAIT_SHEET, true, L.t("On an upright screen with no route: just the search bar at the top, and your places, music and notices in a sheet along the bottom"))
         SChoice(L.t("Mapbox logo position"), listOf("tl" to L.t("Top left"), "tr" to L.t("Top right"), "bl" to L.t("Bottom left"), "br" to L.t("Bottom right")), prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr"),
@@ -1511,28 +1516,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         }
 
     }
-    SGroup(L.t("HUD")) {
-        SChoice(L.t("Bottom bar while navigating"), listOf("band" to "Design A", "bandswap" to "Design B", "compact" to L.t("Compact"), "original" to L.t("Original")), prefs.s(PreferenceKeys.TRIP_BAR, "band"),
-            L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)")) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
-        SChoice(L.t("Map buttons while navigating"), listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
-            prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it },
-            L.t("How the map menu opens, at the middle of the right side")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
-        SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
-        SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
-            L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }
-        SChoice(L.t("Music player"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
-            prefs.s(PreferenceKeys.MUSIC_HUD, "5"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
-            wrap = true) { prefs.put(PreferenceKeys.MUSIC_HUD, it) }
-        if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
-        SChoice(L.t("Waze alerts"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"), prefs.s(PreferenceKeys.WAZE_ALERTS, "off"),
-            L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country")) { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }
-        if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
-            SToggle(prefs, L.t("Speed camera") + " / " + L.t("Police"), PreferenceKeys.WAZE_CAM, true)
-            SToggle(prefs, L.t("Roadworks"), PreferenceKeys.WAZE_WORKS, true)
-            SToggle(prefs, L.t("Hazard"), PreferenceKeys.WAZE_HAZARD, true)
-            SToggle(prefs, L.t("Traffic jam"), PreferenceKeys.WAZE_JAM, false)
-        }
-    }
+    ForkHud(prefs, engine)
     SGroup(L.t("Speed display")) {
         SToggle(prefs, L.t("Show speed limits"), PreferenceKeys.SHOW_LIMITS, true, L.t("Off hides the speed limit sign, the warnings for going over it and the limit signs on the map"))
         if (prefs.b(PreferenceKeys.SHOW_LIMITS, true)) {
@@ -1559,6 +1543,47 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         SChoice(L.t("Turn card"), listOf("auto" to L.t("By steering wheel"), "left" to L.t("Top left"), "right" to L.t("Top right")), prefs.s(PreferenceKeys.CARDS_SIDE, "auto")) { prefs.put(PreferenceKeys.CARDS_SIDE, it) }
         SChoice(L.t("Trip card"), listOf("auto" to L.t("Under the turn card"), "left" to L.t("Bottom left"), "centre" to L.t("Bottom centre"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.TRIP_POS, "auto")) { prefs.put(PreferenceKeys.TRIP_POS, it) }
         SChoice(L.t("Speedometer"), listOf("auto" to L.t("Away from the cards"), "left" to L.t("Bottom left"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.SPEED_SIDE, "auto")) { prefs.put(PreferenceKeys.SPEED_SIDE, it) }
+    }
+}
+
+// ------------------------------------------------------------------ Only in this version (M3E)
+
+/** The app theme and the animation switch. */
+@Composable
+private fun ForkTheme(prefs: Prefs) {
+    CompositionLocalProvider(LocalFork provides true) {
+        SChoice(L.t("App theme"), listOf("classic" to L.t("Classic"), "horizon" to L.t("Horizon"), "m3e" to "M3E Extended", "amoled" to "AMOLED"), prefs.s(PreferenceKeys.APP_STYLE, "classic"),
+            L.t("Horizon: square buttons and flat panels, by day and by night"), wrap = true) { prefs.put(PreferenceKeys.APP_STYLE, it) }
+        SToggle(prefs, L.t("Animations"), PreferenceKeys.ANIMATIONS, true, L.t("Springy Material 3 Expressive movement"))
+    }
+}
+
+/** The settings of the screen while navigating that this version added. */
+@Composable
+private fun ForkHud(prefs: Prefs, engine: NavEngine) {
+    CompositionLocalProvider(LocalFork provides true) {
+        SGroup(L.t("HUD")) {
+            SChoice(L.t("Bottom bar while navigating"), listOf("band" to "Design A", "bandswap" to "Design B", "compact" to L.t("Compact"), "original" to L.t("Original")), prefs.s(PreferenceKeys.TRIP_BAR, "band"),
+                L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)")) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
+            SChoice(L.t("Map buttons while navigating"), listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
+                prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it },
+                L.t("How the map menu opens, at the middle of the right side")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
+            SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "a" to "Design A", "c" to "Design C"), prefs.s(PreferenceKeys.TRIP_HUD, "a")) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
+            SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
+                L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }
+            SChoice(L.t("Music player"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
+                prefs.s(PreferenceKeys.MUSIC_HUD, "5"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
+                wrap = true) { prefs.put(PreferenceKeys.MUSIC_HUD, it) }
+            if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
+            SChoice(L.t("Waze alerts"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"), prefs.s(PreferenceKeys.WAZE_ALERTS, "off"),
+                L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country")) { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }
+            if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+                SToggle(prefs, L.t("Speed camera") + " / " + L.t("Police"), PreferenceKeys.WAZE_CAM, true)
+                SToggle(prefs, L.t("Roadworks"), PreferenceKeys.WAZE_WORKS, true)
+                SToggle(prefs, L.t("Hazard"), PreferenceKeys.WAZE_HAZARD, true)
+                SToggle(prefs, L.t("Traffic jam"), PreferenceKeys.WAZE_JAM, false)
+            }
+        }
     }
 }
 
@@ -2224,24 +2249,21 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
 }
 
 
-/** GitHub edition: a small banner at the top of the Settings list about the coming Google Play version (tap: the invitation). */
+/** The way into the settings only this version has. */
 @Composable
-private fun PlayBanner(c: Vw, onClick: () -> Unit) {
-    val blue = if (c.dark) Color(0xFF8FB6FF) else Color(0xFF1F5FBF)
+private fun ExtrasCard(onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp))
-            .background(blue.copy(alpha = if (c.dark) 0.14f else 0.10f)).border(1.dp, blue.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(bottom = 4.dp).pressClick(onClick).clip(RoundedCornerShape(30.dp))
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFE255A8))))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(blue.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Shop, null, tint = blue, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(L.t("My M3E extras"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+            Text(L.t("Everything only this version has"), color = Color(0xFFFFE3F3), fontSize = 13.sp, maxLines = 2)
         }
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(L.t("Horizon Maps is coming to Google Play"), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(L.t("Tap to help test it"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = blue, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.ChevronRight, null, tint = Color.White, modifier = Modifier.size(22.dp))
     }
 }
 

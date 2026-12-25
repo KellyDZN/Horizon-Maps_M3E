@@ -1,5 +1,9 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -151,14 +155,21 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     Box(modifier.fillMaxSize()) {
         if (open && style == "cookie") Box(Modifier.fillMaxSize().background(Color(0x7305060A)).clickable { setOpen(false) })
         Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp), contentAlignment = Alignment.CenterEnd) {
-            if (!open) {
+          androidx.compose.animation.AnimatedContent(open, contentAlignment = Alignment.CenterEnd, label = "mapMenu", transitionSpec = {
+              if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+              else (androidx.compose.animation.scaleIn(spring(0.55f, 420f), initialScale = 0.6f, transformOrigin = TransformOrigin(1f, 0.5f)) +
+                  androidx.compose.animation.fadeIn(tween(120))) togetherWith
+                  (androidx.compose.animation.scaleOut(tween(120), targetScale = 0.8f, transformOrigin = TransformOrigin(1f, 0.5f)) +
+                  androidx.compose.animation.fadeOut(tween(100)))
+          }) { shown ->
+            if (!shown) {
                 // design 1, whichever menu is chosen: compass on top, menu below
                 Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if ("compass" !in hidden) Box(Modifier.size(width = 56.dp, height = 60.dp)
-                        .panel(6.dp, RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp), c.surface).clickable { engine.toggleNorthUp() },
+                        .pressClick { engine.toggleNorthUp() }.panel(6.dp, RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp), c.surface),
                         contentAlignment = Alignment.Center) { CompassNeedle(engine, c.text, 32.dp) }
                     val shape = if ("compass" !in hidden) RoundedCornerShape(8.dp, 8.dp, 28.dp, 28.dp) else RoundedCornerShape(28.dp)
-                    Box(Modifier.size(width = 56.dp, height = 60.dp).panel(6.dp, shape, c.accent).clickable { setOpen(true) },
+                    Box(Modifier.size(width = 56.dp, height = 60.dp).pressClick { setOpen(true) }.panel(6.dp, shape, c.accent),
                         contentAlignment = Alignment.Center) { Icon(Glyphs.menu, L.t("More"), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
                 }
             } else {
@@ -196,6 +207,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                     else -> ColumnMenu(engine, keys, listOfNotNull(closer, further, save), ::tap, close)
                 }
             }
+          }
         }
     }
 }
@@ -215,8 +227,7 @@ private fun ColumnMenu(engine: NavEngine, keys: List<MapKey>, zoom: List<MapKey>
     fun group(list: List<MapKey>) {
         list.forEachIndexed { i, k ->
             val green = k.tint == SavedInk
-            Box(Modifier.size(width = 56.dp, height = 50.dp).panel(4.dp, segment(i, list.size), if (k.active) c.accent else if (green) SavedFill else c.surface)
-                .clickable { tap(k.act) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 56.dp, height = 50.dp).pressClick { tap(k.act) }.panel(4.dp, segment(i, list.size), if (k.active) c.accent else if (green) SavedFill else c.surface), contentAlignment = Alignment.Center) {
                 KeyFace(engine, k, if (k.active) c.onAccent else k.tint ?: c.text, 26.dp)
             }
         }
@@ -224,7 +235,7 @@ private fun ColumnMenu(engine: NavEngine, keys: List<MapKey>, zoom: List<MapKey>
     Column(Modifier.padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) { group(keys) }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { group(zoom) }
-        Box(Modifier.size(56.dp).panel(6.dp, CircleShape, Bad).clickable { close() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).pressClick { close() }.panel(6.dp, CircleShape, Bad), contentAlignment = Alignment.Center) {
             Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
@@ -240,8 +251,8 @@ private fun PillMenu(engine: NavEngine, keys: List<MapKey>, tap: (() -> Unit) ->
             for (k in keys) {
                 val green = k.tint == SavedInk
                 val ink = if (k.active) c.onAccent else k.tint ?: c.text
-                Row(Modifier.height(48.dp).panel(4.dp, CircleShape, if (k.active) c.accent else if (green) SavedFill else c.surface)
-                    .clickable { tap(k.act) }.padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.height(48.dp).pressClick { tap(k.act) }.panel(4.dp, CircleShape, if (k.active) c.accent else if (green) SavedFill else c.surface)
+                    .padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     KeyFace(engine, k, ink, 24.dp)
                     Text(k.label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                         modifier = Modifier.padding(start = 10.dp))
@@ -272,8 +283,8 @@ private fun SheetMenu(engine: NavEngine, keys: List<MapKey>, closer: MapKey, fur
                 for (k in row) {
                     val green = k.tint == SavedInk
                     val ink = if (k.active) c.onAccent else k.tint ?: c.text
-                    Column(Modifier.size(width = 95.dp, height = 82.dp).clip(RoundedCornerShape(if (k.active) 32.dp else 18.dp))
-                        .background(if (k.active) c.accent else if (green) SavedFill else c.tile).clickable { tap(k.act) }.padding(horizontal = 4.dp),
+                    Column(Modifier.size(width = 95.dp, height = 82.dp).pressClick { tap(k.act) }.clip(RoundedCornerShape(if (k.active) 32.dp else 18.dp))
+                        .background(if (k.active) c.accent else if (green) SavedFill else c.tile).padding(horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         KeyFace(engine, k, ink, 30.dp)
                         Text(k.label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,

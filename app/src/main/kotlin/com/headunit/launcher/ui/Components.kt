@@ -70,9 +70,9 @@ import kotlin.math.sin
 fun Modifier.pressClick(onClick: () -> Unit): Modifier = this.composed {
     val src = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val m3e = com.headunit.launcher.AppLook.m3e
-    val s by androidx.compose.animation.core.animateFloatAsState(if (pressed) (if (m3e) 0.86f else 0.93f) else 1f,
-        if (m3e) androidx.compose.animation.core.spring<Float>(0.45f, 600f) else androidx.compose.animation.core.tween<Float>(90), label = "press")
+    val anim = com.headunit.launcher.AppLook.anim
+    val s by androidx.compose.animation.core.animateFloatAsState(if (pressed && anim) 0.88f else 1f,
+        androidx.compose.animation.core.spring<Float>(0.4f, 550f), label = "press")
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     this.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = src, indication = null, onClick = {
         try { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}

@@ -358,6 +358,7 @@ internal object PreferenceKeys {
     /** Your own normal zoom when not on a route, in zoom levels from the standard one (-2 to +2; 0 = standard). */
     const val DEFAULT_ZOOM = "defzoom"
     const val NAV_ZOOM = "navzoom"
+    const val ANIMATIONS = "m3eanim"
     /** Off: the zoom stays put instead of following your speed and the junctions (GitHub #154). */
     const val AUTO_ZOOM = "autozoom"
     /** On: on a route, re-centre keeps the zoom you chose (pinch, + or -) instead of going back to automatic (GitHub #623). Off by default. */
@@ -613,6 +614,8 @@ internal object AppLook {
     val m3e: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic").let { it == "m3e" || it == "amoled" }
     /** "AMOLED": always dark, with pure black cards and backgrounds. */
     val amoled: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "amoled"
+    /** The springy Material 3 Expressive movement (Settings, My M3E extras). */
+    val anim: Boolean get() = prefs?.b(PreferenceKeys.ANIMATIONS, true) != false
 }
 
 class Prefs(ctx: Context) {

@@ -54,10 +54,15 @@ import kotlin.math.roundToInt
 /** True inside a group in M3E Extended: each setting then sits in its own container. */
 private val LocalSegmented = androidx.compose.runtime.compositionLocalOf { false }
 
+/** True round settings that only this version of the app has: they are tinted and carry an "M3E" mark. */
+internal val LocalFork = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun Segment(content: @Composable () -> Unit) {
     if (!LocalSegmented.current) { content(); return }
-    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(RoundedCornerShape(10.dp)).background(LocalVw.current.surface2).padding(horizontal = 14.dp)) {
+    val base = LocalVw.current.surface2
+    val fill = if (LocalFork.current) androidx.compose.ui.graphics.lerp(base, Color(0xFF9B5CF6), 0.28f) else base
+    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(RoundedCornerShape(12.dp)).background(fill).padding(horizontal = 14.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides false) { content() }
     }
 }
@@ -65,7 +70,7 @@ private fun Segment(content: @Composable () -> Unit) {
 /** A connected button group's corners: the chosen one fully round, the others square between each other. */
 @Composable
 private fun connectedShape(selected: Boolean, first: Boolean, last: Boolean): RoundedCornerShape {
-    val spec = androidx.compose.animation.core.spring<Dp>(0.55f, 500f)
+    val spec: androidx.compose.animation.core.AnimationSpec<Dp> = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.55f, 500f) else androidx.compose.animation.core.snap()
     val start by androidx.compose.animation.core.animateDpAsState(if (selected || first) 20.dp else 6.dp, spec, label = "segStart")
     val end by androidx.compose.animation.core.animateDpAsState(if (selected || last) 20.dp else 6.dp, spec, label = "segEnd")
     val a = start.coerceAtLeast(0.dp); val b = end.coerceAtLeast(0.dp)
@@ -80,9 +85,9 @@ internal fun SGroup(title: String? = null, footer: String? = null, content: @Com
         if (title != null) Text(title.uppercase(), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
         // the same card look as the map screen: soft surface with a hairline edge
         // (the Horizon theme: a soft shadow, as the cards on the map have)
-        androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides c.m3e) {
-            Column(Modifier.fillMaxWidth().then(if (c.rich) Modifier.shadow(5.dp, Look.CardShape) else Modifier).clip(if (c.m3e) RoundedCornerShape(24.dp) else Look.CardShape).background(c.panel)
-                .padding(horizontal = if (c.m3e) 6.dp else 18.dp, vertical = if (c.m3e) 5.dp else 6.dp).animateContentSize(), content = content)
+        androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides true) {
+            Column(Modifier.fillMaxWidth().then(if (c.rich) Modifier.shadow(5.dp, Look.CardShape) else Modifier).clip(RoundedCornerShape(24.dp)).background(c.panel)
+                .padding(horizontal = 6.dp, vertical = 5.dp).animateContentSize(), content = content)
         }
         if (footer != null) Text(footer, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
     }
@@ -117,7 +122,12 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
     androidx.compose.ui.layout.Layout(
         content = {
             Column {
-                Text(title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Medium)
+                if (!LocalFork.current) Text(title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Medium)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                    Text("M3E", color = Color(0xFF2A1A5E), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFC9B6FF)).padding(horizontal = 6.dp, vertical = 1.dp))
+                }
                 if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
             }
             androidx.compose.foundation.layout.FlowRow(

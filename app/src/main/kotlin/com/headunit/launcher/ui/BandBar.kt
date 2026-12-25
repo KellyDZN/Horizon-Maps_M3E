@@ -3,7 +3,6 @@ package com.headunit.launcher.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,9 +36,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,12 +68,7 @@ private fun BandStats(engine: NavEngine, time: String, timeColor: Color, arrive:
             timeColor.copy(alpha = 0.18f).compositeOver(c.surface), timeColor)
         Stat(Icons.Rounded.Flag, arrive, Modifier.weight(1f), RoundedCornerShape(small), c.text, c.tile, c.accent)
         Stat(Icons.Rounded.Route, dist, Modifier.weight(1f), RoundedCornerShape(small, big, big, small), c.text, c.tile, c.accent)
-        val haptic = LocalHapticFeedback.current
-        Box(Modifier.padding(start = 5.dp).size(52.dp).clip(CircleShape).background(Bad)
-            .clickable(role = Role.Button) {
-                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                engine.endRoute()
-            }, contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(start = 5.dp).size(52.dp).pressClick { engine.endRoute() }.clip(CircleShape).background(Bad), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Close, L.t("End"), tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }

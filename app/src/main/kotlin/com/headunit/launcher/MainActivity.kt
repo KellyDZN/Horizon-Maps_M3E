@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
             try { engine.toast(L.t(if (safeLevel >= 2) "Horizon Nav had trouble starting, so the map is on Lightest. You can change it in Settings > Map style" else "Horizon Nav had trouble starting, so the heaviest 3D map features are off. You can turn them back on in Settings > Light & 3D and On the map"), 10_000) } catch (e: Throwable) { }
         }, 4000L)
 
-        setContent { App(prefs, engine, map) }
+        setContent { androidx.compose.foundation.layout.Box { App(prefs, engine, map); com.headunit.launcher.ui.LaunchGlow() } }
 
         // while a route runs, a foreground service keeps GPS and voice going in the background; it stops when the route ends
         lifecycleScope.launch {

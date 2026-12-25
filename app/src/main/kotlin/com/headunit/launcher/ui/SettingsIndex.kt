@@ -15,6 +15,7 @@ private val playHidden = setOf("Not showing in Android Auto?", "Donate", "Check 
 
 private val allSettingsIndex = listOf(
     SettingRef("Day and night", "", "Day and night", 0),
+    SettingRef("Animations", "Springy Material 3 Expressive movement", "My M3E extras", 19),
     SettingRef("Night starts at", "", "Day and night", 0),
     SettingRef("Day starts at", "", "Day and night", 0),
     SettingRef("Night looks like dusk", "The softer evening light at night instead of fully dark", "Day and night", 0),
