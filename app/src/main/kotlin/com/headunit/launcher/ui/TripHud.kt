@@ -1,5 +1,19 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
+import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.TripValues
+import kotlinx.coroutines.launch
 
 /** How tall the trip display is at 100%, per design. */
 internal fun tripHudHeight(style: String): Dp = if (style == "c") 115.dp else 104.dp
@@ -63,9 +79,60 @@ internal fun TripHud(engine: NavEngine, style: String, size: Float, modifier: Mo
     // sized like the speedometer, by its size setting alone: a bigger text size would spill out of the ring
     // tapped: the figures fold away for the pause button and the time counted; tapped again, they come back
     var controls by remember { mutableStateOf(false) }
+    val anim = com.headunit.launcher.AppLook.anim
+    // a tap turns the display over like a coin: the back comes into view as it passes edge-on
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(controls) {
+        val to = if (controls) 180f else 0f
+        if (anim) turn.animateTo(to, spring(0.62f, 240f)) else turn.snapTo(to)
+    }
+    val back by remember { derivedStateOf { turn.value > 90f } }
+    // swiped sideways: it follows the finger, leaves that way and the next design comes in from the other side
+    val slide = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val current by rememberUpdatedState(style)
     CompositionLocalProvider(LocalDensity provides Density(d.density * size, 1f)) {
-        Box(modifier.width(104.dp).height(tripHudHeight(style)).clickable(remember { MutableInteractionSource() }, null) { controls = !controls }) {
-            if (controls) Controls(v, style) { engine.toggleTripPause() } else if (style == "c") TripPills(v, k) else TripRing(v, k)
+        Box(modifier.width(104.dp).height(tripHudHeight(style))
+            // (near the screen's edge, so the swipe mustn't be taken for Android's back gesture)
+            .systemGestureExclusion()
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectHorizontalDragGestures(onDragStart = { dragged = 0f },
+                    onDragCancel = { scope.launch { slide.animateTo(0f, spring(0.6f, 400f)) } },
+                    onDragEnd = {
+                        val width = this.size.width.toFloat()
+                        val far = kotlin.math.abs(dragged) > width * 0.3f
+                        val dir = if (dragged > 0f) 1f else -1f
+                        scope.launch {
+                            if (far) {
+                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                if (com.headunit.launcher.AppLook.anim) slide.animateTo(dir * width, tween(110))
+                                // (two designs: either direction leads to the other one)
+                                engine.prefs.put(PreferenceKeys.TRIP_HUD, if (current == "c") "a" else "c")
+                                if (com.headunit.launcher.AppLook.anim) slide.snapTo(-dir * width)
+                            }
+                            slide.animateTo(0f, if (com.headunit.launcher.AppLook.anim) spring(0.6f, 400f) else snap())
+                        }
+                    }) { change, dx ->
+                    change.consume()
+                    dragged += dx
+                    scope.launch { slide.snapTo(dragged.coerceIn(-this@pointerInput.size.width.toFloat(), this@pointerInput.size.width.toFloat())) }
+                }
+            }
+            .clickable(remember { MutableInteractionSource() }, null) { controls = !controls }) {
+            // (only the layer reads the turn and the slide: nothing is rebuilt while they move)
+            Box(Modifier.graphicsLayer {
+                val t = turn.value
+                rotationY = if (t <= 90f) t else t - 180f
+                val s = 1f - 0.14f * kotlin.math.abs(kotlin.math.sin(t / 180f * Math.PI.toFloat()))
+                scaleX = s; scaleY = s
+                cameraDistance = 12f * density
+                translationX = slide.value
+                alpha = 1f - 0.7f * (kotlin.math.abs(slide.value) / this.size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            }) {
+                if (back) Controls(v, style) { engine.toggleTripPause() } else if (style == "c") TripPills(v, k) else TripRing(v, k)
+            }
             // green: counting; red: waiting, on a break or paused
             val c = LocalVw.current
             Box(Modifier.align(Alignment.TopEnd).padding(if (style == "c") 0.dp else 8.dp).size(13.dp).background(c.surface, CircleShape)
