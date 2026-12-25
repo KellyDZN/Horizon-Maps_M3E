@@ -158,7 +158,9 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     // portrait / narrow: one pane at a time (the section list, or the open section with a back arrow)
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     var showList by rememberSaveable { mutableStateOf(true) }
-    androidx.activity.compose.BackHandler(enabled = narrowS && !showList) { showList = true }
+    val pageBack = rememberBackProgress(narrowS && !showList) { showList = true }
+    // (kept here: the list leaves the screen while a page is open)
+    val listScroll = rememberScrollState()
     // Horizon Maps Plus (Play edition, once its key server is set up)
     var plusOpen by remember { mutableStateOf(false) }
     if (plusOpen) PlusDialog { plusOpen = false }
@@ -176,8 +178,8 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     CompositionLocalProvider(LocalSettingsGo provides { to: Int, find: String? -> cat = to; highlight = find; showList = false }) {
     Row(Modifier.fillMaxSize().background(c.bg).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // the list of sections
-        if (!narrowS || showList) Column(
-            Modifier.then(if (narrowS) Modifier.fillMaxWidth() else Modifier.width(290.dp)).fillMaxHeight().clip(Look.PanelShape).background(c.panel).verticalScroll(rememberScrollState()).padding(12.dp),
+        val listPane: @Composable () -> Unit = { Column(
+            Modifier.then(if (narrowS) Modifier.fillMaxWidth() else Modifier.width(290.dp)).fillMaxHeight().clip(Look.PanelShape).background(c.panel).verticalScroll(listScroll).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -250,11 +252,11 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                 }
             }
             }
-        }
+        } }
         // the chosen section (each opens at the top), sliding up gently into place
-        if (!narrowS || !showList) androidx.compose.animation.AnimatedContent(
+        val pagePane: @Composable (Modifier) -> Unit = { paneModifier -> androidx.compose.animation.AnimatedContent(
             targetState = cat,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = paneModifier.fillMaxHeight(),
             transitionSpec = {
                 if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                 else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
@@ -366,7 +368,20 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             }
            }
           }
-        }
+        } }
+        if (!narrowS) { listPane(); pagePane(Modifier.weight(1f)) }
+        // one pane at a time: a category slides in over the list, and back out again
+        else androidx.compose.animation.AnimatedContent(targetState = showList, modifier = Modifier.weight(1f).fillMaxHeight(), label = "listPage",
+            transitionSpec = {
+                val slide = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.8f, 380f)
+                if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                else if (targetState) (androidx.compose.animation.slideInHorizontally(slide) { -it / 4 } + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(slide) { it } + androidx.compose.animation.fadeOut())
+                else (androidx.compose.animation.slideInHorizontally(slide) { it } + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(slide) { -it / 4 } + androidx.compose.animation.fadeOut())
+            },
+        ) { list -> if (list) listPane() else pagePane(Modifier.fillMaxWidth().backShrink(pageBack)) }
+
     }
     }
 }

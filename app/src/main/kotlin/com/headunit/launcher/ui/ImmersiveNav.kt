@@ -607,7 +607,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                             if (engine.itineraryOpen) {
                                 val itineraryDensity = LocalDensity.current
                                 val itineraryScale = engine.prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).coerceIn(70, 150) / 100f
-                                CompositionLocalProvider(LocalDensity provides Density(itineraryDensity.density * itineraryScale, itineraryDensity.fontScale)) { ItineraryCard(engine) }
+                                CompositionLocalProvider(LocalDensity provides Density(itineraryDensity.density * itineraryScale, itineraryDensity.fontScale)) { AppearFromTop { ItineraryCard(engine) } }
                             } else {
                                 val turnDensity = LocalDensity.current
                                 val cardSize = mainCard0 / 100f * landK * (if (phoneTight) com.headunit.launcher.ScreenFit.TIGHT_SCALE else 1f)
@@ -2327,7 +2327,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
         }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touched++ }
         .navigationBarsPadding()
-        .animateContentSize()) {
+        .animateContentSize(if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.75f, 420f) else androidx.compose.animation.core.snap())) {
         if (!compact) Box(Modifier.fillMaxWidth().height(if (short) 14.dp else 20.dp).clickable { setOpen(!open); touched++ }, contentAlignment = Alignment.Center) {
             LookHandle()
         } else Spacer(Modifier.height(if (engine.faster != null) 14.dp else if (short) 8.dp else 12.dp))
@@ -2371,8 +2371,11 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
                 }
             }
         }
-        AnimatedVisibility(open, enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(tween(240)),
-            exit = fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
+        AnimatedVisibility(open, enter = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None
+                else fadeIn(tween(200)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(0.65f, 380f)) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.6f, 380f)) { it / 5 },
+            exit = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ExitTransition.None
+                else fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
             Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (compact) TripActions(engine, onTap = { touched++ }, close = { setOpen(false) })

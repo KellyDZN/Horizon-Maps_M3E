@@ -1,5 +1,21 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
@@ -77,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import com.headunit.launcher.L
 import com.headunit.launcher.MediaNow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /*
@@ -177,10 +194,30 @@ private fun VolumeBar(vol: Volume, width: Dp, onTouch: () -> Unit) {
     }
 }
 
+/**
+ * A player button: it squeezes when pressed (round ones turn squarer), its picture pops over to the next one (play and pause),
+ * and [kick] nudges the picture the way it skips.
+ */
 @Composable
-private fun Key(icon: ImageVector, desc: String, fill: Color, tint: Color, width: Dp, height: Dp, shape: Shape, iconSize: Dp, onClick: () -> Unit) {
-    Box(Modifier.size(width, height).clip(shape).background(fill).pressClick(onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.size(iconSize))
+private fun Key(icon: ImageVector, desc: String, fill: Color, tint: Color, width: Dp, height: Dp, shape: Shape, iconSize: Dp, kick: Int = 0, onClick: () -> Unit) {
+    val anim = com.headunit.launcher.AppLook.anim
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val squeeze by animateFloatAsState(if (pressed && anim) 1f else 0f, spring(0.4f, 600f), label = "key")
+    val nudge = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val round = if (shape == CircleShape && squeeze > 0.02f) RoundedCornerShape((50 - 24 * squeeze).toInt().coerceIn(20, 50)) else shape
+    Box(Modifier.size(width, height).graphicsLayer { val s = 1f - 0.14f * squeeze; scaleX = s; scaleY = s }.clip(round).background(fill)
+        .clickable(interactionSource = src, indication = null) {
+            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+            if (kick != 0 && anim) scope.launch { nudge.animateTo(kick.toFloat(), tween(80)); nudge.animateTo(0f, spring(0.35f, 500f)) }
+            onClick()
+        }, contentAlignment = Alignment.Center) {
+        AnimatedContent(icon, label = "keyIcon", transitionSpec = {
+            if (!anim) EnterTransition.None togetherWith ExitTransition.None
+            else (scaleIn(spring(0.45f, 500f), initialScale = 0.4f) + fadeIn(tween(100))) togetherWith (scaleOut(tween(100), targetScale = 0.4f) + fadeOut(tween(100)))
+        }) { shown -> Icon(shown, desc, tint = tint, modifier = Modifier.size(iconSize).graphicsLayer { translationX = 7.dp.toPx() * nudge.value }) }
     }
 }
 
@@ -265,8 +302,9 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
     val playDesc = L.t(if (MediaNow.playing) "Pause" else "Play")
     val prev = L.t("Previous"); val next = L.t("Next")
     val cover: @Composable () -> Unit = { Cover(design, surface, c.tile) { open = !open; prefs.put(PreferenceKeys.MUSIC_OPEN, open); volOpen = false; touched++ } }
-    val opening = fadeIn() + expandVertically()
-    val closing = fadeOut() + shrinkVertically()
+    val anim = com.headunit.launcher.AppLook.anim
+    val opening = if (!anim) EnterTransition.None else fadeIn(tween(160)) + expandVertically(spring(0.6f, 400f)) + scaleIn(spring(0.55f, 420f), initialScale = 0.7f)
+    val closing = if (!anim) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(tween(200)) + scaleOut(tween(160), targetScale = 0.8f)
 
     when (design) {
         "1" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -274,9 +312,9 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
             AnimatedVisibility(open, enter = opening, exit = closing) {
                 Column(Modifier.padding(top = 6.dp).width(70.dp).panel(8.dp, RoundedCornerShape(35.dp), surface).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp) { press("prev") }
+                    Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = -1) { press("prev") }
                     Key(playIcon, playDesc, c.accent, c.onAccent, 58.dp, 65.dp, RoundedCornerShape(20.dp), 36.dp) { press("toggle") }
-                    Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp) { press("next") }
+                    Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = 1) { press("next") }
                     VolumeSlider(vol, true, deep, Modifier.padding(top = 4.dp).size(46.dp, 112.dp)) { touched++ }
                 }
             }
@@ -286,9 +324,9 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
             AnimatedVisibility(open, enter = opening, exit = closing) {
                 Column(Modifier.padding(top = 7.dp).width(76.dp).panel(8.dp, RoundedCornerShape(24.dp), surface).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val w = 64.dp
-                    Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, w, 56.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 32.dp) { press("prev") }
+                    Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, w, 56.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 32.dp, kick = -1) { press("prev") }
                     Key(playIcon, playDesc, c.accent, c.onAccent, w, 74.dp, RoundedCornerShape(7.dp), 40.dp) { press("toggle") }
-                    Key(Icons.Rounded.SkipNext, next, c.tile, c.text, w, 56.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 32.dp) { press("next") }
+                    Key(Icons.Rounded.SkipNext, next, c.tile, c.text, w, 56.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 32.dp, kick = 1) { press("next") }
                     Key(Icons.Rounded.Add, L.t("Volume") + " +", deep, c.text, w, 46.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 28.dp) { touched++; vol.step(1) }
                     Box(Modifier.width(w).height(16.dp), contentAlignment = Alignment.Center) {
                         // how loud it is, as a little bar
@@ -308,9 +346,9 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
                     cover()
                     AnimatedVisibility(open, enter = opening, exit = closing) {
                         Column(Modifier.padding(top = 6.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(26.dp, 26.dp, 9.dp, 9.dp), 34.dp) { press("prev") }
+                            Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(26.dp, 26.dp, 9.dp, 9.dp), 34.dp, kick = -1) { press("prev") }
                             Key(playIcon, playDesc, c.accent, c.onAccent, 62.dp, 84.dp, RoundedCornerShape(31.dp), 42.dp) { press("toggle") }
-                            Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(9.dp, 9.dp, 26.dp, 26.dp), 34.dp) { press("next") }
+                            Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(9.dp, 9.dp, 26.dp, 26.dp), 34.dp, kick = 1) { press("next") }
                         }
                     }
                 }
@@ -323,9 +361,9 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
             cover()
             AnimatedVisibility(open, enter = opening, exit = closing) {
                 Column(Modifier.width(76.dp).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Key(Icons.Rounded.SkipPrevious, prev, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp) { press("prev") }
+                    Key(Icons.Rounded.SkipPrevious, prev, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = -1) { press("prev") }
                     Key(playIcon, playDesc, c.accent, c.onAccent, 64.dp, 86.dp, RoundedCornerShape(32.dp), 42.dp) { press("toggle") }
-                    Key(Icons.Rounded.SkipNext, next, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp) { press("next") }
+                    Key(Icons.Rounded.SkipNext, next, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = 1) { press("next") }
                     Box(Modifier.size(34.dp, 2.dp).background(c.tile))
                     VolumeSlider(vol, true, deep, Modifier.padding(top = 6.dp).size(46.dp, 104.dp)) { touched++ }
                 }
@@ -345,12 +383,12 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
                 AnimatedVisibility(open, enter = opening, exit = closing) {
                     Column(Modifier.padding(top = 8.dp).width(76.dp).panel(8.dp, RoundedCornerShape(38.dp), surface).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Key(Icons.Rounded.SkipPrevious, prev, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp) { press("prev") }
+                        Key(Icons.Rounded.SkipPrevious, prev, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = -1) { press("prev") }
                         Box(contentAlignment = Alignment.Center) {
                             Key(playIcon, playDesc, c.accent, c.onAccent, 66.dp, 66.dp, CircleShape, 32.dp) { press("toggle") }
                             Canvas(Modifier.size(50.dp)) { drawCircle(c.onAccent, size.minDimension / 2, style = Stroke(3.dp.toPx())) }
                         }
-                        Key(Icons.Rounded.SkipNext, next, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp) { press("next") }
+                        Key(Icons.Rounded.SkipNext, next, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = 1) { press("next") }
                         Key(Icons.Rounded.VolumeUp, L.t("Volume"), if (volOpen) c.accent else deep, if (volOpen) c.onAccent else c.accent, 56.dp, 56.dp, CircleShape, 30.dp) {
                             touched++; volOpen = !volOpen
                         }

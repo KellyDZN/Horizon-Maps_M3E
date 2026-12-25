@@ -6,6 +6,7 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <!-- full screen from the first frame (some head units on Android 10 and older ignore the newer way of hiding the bars) -->
         <item name="android:windowFullscreen">true</item>
-        <item name="android:windowSplashScreenBackground">#FF22104A</item>
+        <item name="android:windowSplashScreenBackground">#FF000000</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

@@ -5,9 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
-- New app icon in purple and pink, shown with a short glow when the app starts
+- New app icon in purple and pink, shown on black with a faint glow when the app starts
 - New settings list in connected groups, with a "My M3E extras" page for everything only this version has; its settings are marked "M3E"
-- Springy Material 3 Expressive animations for buttons, the map menu and settings pages; switch them off under My M3E extras
+- Springy Material 3 Expressive animations for buttons, the music player, the map menu, opening cards and settings pages, and pages that follow the back gesture; switch them off under My M3E extras
 - Route band: a new bottom bar where each warning ahead has its own piece of the route, with large time, arrival and distance below or above it (Settings, HUD, Design A or B). Waze pins on the map now carry a "W" and the speed limit at cameras where known
 - Waze alerts: speed cameras, police, roadworks, hazards and traffic jams from a patched Waze on the same phone show on the map, with a warning above the speedometer and a beep. Two designs under Settings, HUD; off unless you turn it on. A green or red dot on the speedometer shows whether Waze is connected. Speed camera warnings are not allowed in every country
 - Music player under the turn card: a cover button with the song's progress; tap it for back, pause, next and volume; it stays open until you tap the cover again. Six designs under Settings › HUD (upright screen)

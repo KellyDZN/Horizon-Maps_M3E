@@ -384,7 +384,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
             LaunchedEffect(tick) { if (tick > 0) settings = false }
             // Back closes the settings; on the map it sends the app to the background instead of closing it,
             // so a route in progress keeps going (and the map is ready straight away when you come back).
-            BackHandler(enabled = settings) { settings = false }
+            val settingsBack = rememberBackProgress(settings) { settings = false }
             BackHandler(enabled = !settings) { findActivity(hostCtx)?.moveTaskToBack(true) }
 
             // while the car screen is connected the phone shows a brief trip screen instead of a second map (unless asked for)
@@ -408,9 +408,9 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 } else if (settings && !PipUi.on) {
                     // the map is taken off screen while the settings are open, so it is not drawing underneath them.
                     // The settings rise and fade in over a moment, so opening them doesn't feel like a jump.
-                    val inA = remember { androidx.compose.animation.core.Animatable(0f) }
-                    LaunchedEffect(Unit) { inA.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = inA.value; val s = 0.97f + 0.03f * inA.value; scaleX = s; scaleY = s }) {
+                    val inA = remember { androidx.compose.animation.core.Animatable(if (com.headunit.launcher.AppLook.anim) 0f else 1f) }
+                    LaunchedEffect(Unit) { inA.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 380f)) }
+                    Box(Modifier.fillMaxSize().backShrink(settingsBack).graphicsLayer { alpha = inA.value.coerceIn(0f, 1f); val s = 0.9f + 0.1f * inA.value; scaleX = s; scaleY = s }) {
                         // (full screen: the settings' background runs on up behind the camera notch, their contents stay clear of it, GitHub #519)
                         Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(navVw(c).bg))
                         SettingsScreen(prefs, engine, onClose = { settings = false })

@@ -3,7 +3,6 @@ package com.headunit.launcher.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,8 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -45,15 +44,13 @@ fun LaunchGlow() {
         } else delay(500)
         show = false
     }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }.background(Color(0xFF22104A))
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }.background(Color.Black)
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(340.dp)) {
-            val g = glow.value
-            if (g > 0f) drawCircle(Brush.radialGradient(listOf(Color(0xFFFF7AC3).copy(alpha = 0.75f * g), Color(0xFF9D6BFF).copy(alpha = 0.4f * g), Color.Transparent),
-                radius = size.minDimension / 2f))
-        }
-        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(240.dp).graphicsLayer {
-            val s = 0.94f + 0.08f * glow.value; scaleX = s; scaleY = s })
+        // (the size Android's own splash draws it at, so nothing jumps when this takes over)
+        val icon = painterResource(R.drawable.ic_launcher_foreground)
+        Image(icon, null, Modifier.size(288.dp))
+        // the glow: just a faint light on the icon itself, no halo round it
+        Image(icon, null, Modifier.size(288.dp).graphicsLayer { alpha = 0.28f * glow.value }, colorFilter = ColorFilter.tint(Color.White))
     }
 }
