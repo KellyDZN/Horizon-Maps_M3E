@@ -96,6 +96,9 @@ private fun minutes(secs: Double) = if (secs < 0) -1 else Math.max(1, Math.round
 internal fun findSign(kind: String): Pair<ImageVector, Color> = when (kind) {
     "fuel" -> BoldGlyphs.fuel to Color(0xFFFFB020); "charging" -> BoldGlyphs.charger to Color(0xFF34C759); "parking", "lorrypark" -> BoldGlyphs.parking to Color(0xFF6AA5FF)
     "toilets" -> BoldGlyphs.toilets to Color(0xFF5BD0E0); "coffee" -> BoldGlyphs.cafe to Color(0xFFB58CFF); "food" -> BoldGlyphs.food to Color(0xFFFF8A5C)
+    "rain" -> BoldGlyphs.drop to Color(0xFF5BB8FF); "ice" -> BoldGlyphs.flake to Color(0xFFA9D6FF); "snow" -> BoldGlyphs.flake to Color(0xFFE8EEFF)
+    "thunder" -> BoldGlyphs.bolt to Color(0xFFC9B8FF); "wind" -> BoldGlyphs.wind to Color(0xFFFFB74D); "cloud" -> BoldGlyphs.cloud to Color(0xFFCFD6EA)
+    "sun" -> BoldGlyphs.sun to Color(0xFFFFC53D); "moon" -> BoldGlyphs.moon to Color(0xFF8AB4F8)
     else -> BoldGlyphs.mark to Color(0xFF8AB4F8)
 }
 

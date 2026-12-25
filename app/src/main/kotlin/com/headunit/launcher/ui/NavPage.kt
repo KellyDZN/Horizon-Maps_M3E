@@ -143,6 +143,59 @@ internal fun viaOf(r: com.headunit.launcher.Route): String {
     return best
 }
 
+/** Electric: the battery now, the least to arrive with, and the eco route. */
+@Composable
+internal fun EvRow(engine: NavEngine) {
+    val c = LocalVw.current
+    Row(
+        Modifier.floating(50.dp).horizontalScroll(rememberScrollState()).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val pct = engine.prefs.i(PreferenceKeys.EV_CHARGE_PCT, 80).coerceIn(5, 100)
+        val minArr = engine.prefs.i(PreferenceKeys.EV_MIN_ARRIVE, 20)
+        Text(L.t("Battery now"), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp))
+        // (1% a tap, and held down it runs on: it went in tens, so 32% or 35% couldn't be set, Dry-Secretary2456)
+        val setPct = { d: Int -> engine.prefs.put(PreferenceKeys.EV_CHARGE_PCT, (engine.prefs.i(PreferenceKeys.EV_CHARGE_PCT, 80).coerceIn(5, 100) + d).coerceIn(5, 100)) }
+        // (the car's own level over Android Auto when it gives one: nothing to set then)
+        val carPct = com.headunit.launcher.CarData.soc
+        if (carPct != null) Text("$carPct% · " + L.t("from car"), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+        else {
+            StepPill("−", { setPct(-1) }, { engine.refreshEvPlan() })
+            Text("$pct%", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+            StepPill("+", { setPct(1) }, { engine.refreshEvPlan() })
+        }
+        Text(L.t("Arrive with at least"), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 4.dp))
+        for (m in listOf(10, 20, 30)) Pill("$m%", minArr == m, { engine.prefs.put(PreferenceKeys.EV_MIN_ARRIVE, m); engine.refreshEvPlan() })
+        val eco = engine.prefs.b(PreferenceKeys.ROUTE_ECO, false)
+        Pill(if (eco) L.t("Eco route ✓") else L.t("Eco route"), eco, { engine.prefs.put(PreferenceKeys.ROUTE_ECO, !eco); engine.rerouteForSettings() })
+    }
+}
+
+/** What the route choice's "more" button opens: favourite, set as home or work, save the route, send it to the car, fly over it, demo. */
+@Composable
+internal fun RouteMore(engine: NavEngine, close: () -> Unit) {
+    val flyOn = engine.tripMode == "drive" && engine.prefs.b(PreferenceKeys.FLYOVER, true)
+    val demoOn = engine.tripMode == "drive" && engine.prefs.b(PreferenceKeys.DEMO, false)
+    val d = engine.dest
+        if (d != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val fav = engine.places.isFavourite(d)
+            PanelChip(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, L.t("Favourite"), fav, tint = if (fav) Warn else null) {
+                engine.toast(if (engine.places.toggleFavourite(d)) L.t("Saved to favourites") else L.t("Removed from favourites"), 2000)
+            }
+            PanelChip(Icons.Rounded.Home, L.t("Set as home"), false) { engine.places.setSlot("home", d); engine.toast(L.t("Home set to {0}", d.name), 2500) }
+            PanelChip(Icons.Rounded.Work, L.t("Set as work"), false) { engine.places.setSlot("work", d); engine.toast(L.t("Work set to {0}", d.name), 2500) }
+            // Save route: the destination, the stops and the road picked, to plan again later (the star already saves the place)
+            val rawRoutes = engine.prefs.s(PreferenceKeys.PLACES_ROUTES, "[]")
+            val routeSaved = remember(rawRoutes, engine.active, engine.routes, engine.via) { engine.routeIsSaved() }
+            PanelChip(Icons.Rounded.AddRoad, L.t("Save route"), routeSaved) { engine.toggleSaveRoute() }
+            // paired with your car (Settings > Places & trips): send it there instead of driving it from here
+            if (engine.prefs.s(PreferenceKeys.LINK_ROLE, "") == "phone" && engine.prefs.s(PreferenceKeys.LINK_CODE, "").isNotBlank())
+                PanelChip(Icons.Rounded.DirectionsCar, L.t("Send to car"), false) { engine.sendToCar(d) }
+            if (flyOn) PanelChip(Icons.Rounded.PlayArrow, L.t("Fly over route"), false) { close(); engine.flyOver() }
+            if (demoOn) PanelChip(Icons.Rounded.DirectionsCar, L.t("Demo"), engine.demoNext) { engine.toggleDemoNext() }
+        }
+    }
+
 /** Journey overview: route options plus a Start button that fills up and starts by itself after 5 s. */
 @Composable
 internal fun BoxScope.RoutePreview(engine: NavEngine) {
@@ -190,6 +243,12 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
             Text(L.t("Flying…"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Pill(L.t("Stop"), true, { engine.stopFlyOver() })
         }
+        return
+    }
+    // an upright phone: the app's own design, the map in a frame (not while looking for a stop to add: its list needs the room)
+    val look = routeLook(engine)
+    if (look != "stock" && !engine.isCar && !sideways && conf.screenWidthDp < 720 && conf.screenHeightDp >= 560 && engine.nearbyKind == null) {
+        RouteSheet(engine, look, progress, openPart, { openPart = it }) { arriveBy = true }
         return
     }
     val fmt = com.headunit.launcher.Clock.format()
@@ -263,28 +322,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     }
     // electric: the battery now, the least you want to arrive with, and the eco route; a charging stop is then suggested
     // below if the trip needs one
-    if (ev && driving) Row(
-        Modifier.floating(50.dp).horizontalScroll(rememberScrollState()).padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val pct = engine.prefs.i(PreferenceKeys.EV_CHARGE_PCT, 80).coerceIn(5, 100)
-        val minArr = engine.prefs.i(PreferenceKeys.EV_MIN_ARRIVE, 20)
-        Text(L.t("Battery now"), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp))
-        // (1% a tap, and held down it runs on: it went in tens, so 32% or 35% couldn't be set, Dry-Secretary2456)
-        val setPct = { d: Int -> engine.prefs.put(PreferenceKeys.EV_CHARGE_PCT, (engine.prefs.i(PreferenceKeys.EV_CHARGE_PCT, 80).coerceIn(5, 100) + d).coerceIn(5, 100)) }
-        // (the car's own level over Android Auto when it gives one: nothing to set then)
-        val carPct = com.headunit.launcher.CarData.soc
-        if (carPct != null) Text("$carPct% · " + L.t("from car"), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
-        else {
-            StepPill("−", { setPct(-1) }, { engine.refreshEvPlan() })
-            Text("$pct%", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
-            StepPill("+", { setPct(1) }, { engine.refreshEvPlan() })
-        }
-        Text(L.t("Arrive with at least"), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 4.dp))
-        for (m in listOf(10, 20, 30)) Pill("$m%", minArr == m, { engine.prefs.put(PreferenceKeys.EV_MIN_ARRIVE, m); engine.refreshEvPlan() })
-        val eco = engine.prefs.b(PreferenceKeys.ROUTE_ECO, false)
-        Pill(if (eco) L.t("Eco route ✓") else L.t("Eco route"), eco, { engine.prefs.put(PreferenceKeys.ROUTE_ECO, !eco); engine.rerouteForSettings() })
-    }
+    if (ev && driving) EvRow(engine)
     if (driving) FuelSuggestionRow(engine)
     // landscape: everything in one row. Portrait (narrow): destination on top, the route choices across, Start underneath.
     val narrowP = conf.screenWidthDp < 720 || sideways
@@ -296,28 +334,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     }
     // the ⋯ button's choices, each with its name (they were five pictures with no words, and Fly over route and Demo had a row of
     // their own): favourite, set as Home or Work, save the route, send it to the car, fly over it, demo drive
-    val flyOn = driving && engine.prefs.b(PreferenceKeys.FLYOVER, true)
-    val demoOn = driving && engine.prefs.b(PreferenceKeys.DEMO, false)
-    val morePart: @Composable () -> Unit = {
-        val d = engine.dest
-        if (d != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val fav = engine.places.isFavourite(d)
-            PanelChip(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, L.t("Favourite"), fav, tint = if (fav) Warn else null) {
-                engine.toast(if (engine.places.toggleFavourite(d)) L.t("Saved to favourites") else L.t("Removed from favourites"), 2000)
-            }
-            PanelChip(Icons.Rounded.Home, L.t("Set as home"), false) { engine.places.setSlot("home", d); engine.toast(L.t("Home set to {0}", d.name), 2500) }
-            PanelChip(Icons.Rounded.Work, L.t("Set as work"), false) { engine.places.setSlot("work", d); engine.toast(L.t("Work set to {0}", d.name), 2500) }
-            // Save route: the destination, the stops and the road picked, to plan again later (the star already saves the place)
-            val rawRoutes = engine.prefs.s(PreferenceKeys.PLACES_ROUTES, "[]")
-            val routeSaved = remember(rawRoutes, engine.active, engine.routes, engine.via) { engine.routeIsSaved() }
-            PanelChip(Icons.Rounded.AddRoad, L.t("Save route"), routeSaved) { engine.toggleSaveRoute() }
-            // paired with your car (Settings > Places & trips): send it there instead of driving it from here
-            if (engine.prefs.s(PreferenceKeys.LINK_ROLE, "") == "phone" && engine.prefs.s(PreferenceKeys.LINK_CODE, "").isNotBlank())
-                PanelChip(Icons.Rounded.DirectionsCar, L.t("Send to car"), false) { engine.sendToCar(d) }
-            if (flyOn) PanelChip(Icons.Rounded.PlayArrow, L.t("Fly over route"), false) { openPart = ""; engine.flyOver() }
-            if (demoOn) PanelChip(Icons.Rounded.DirectionsCar, L.t("Demo"), engine.demoNext) { engine.toggleDemoNext() }
-        }
-    }
+    val morePart: @Composable () -> Unit = { RouteMore(engine) { openPart = "" } }
     val moreBtn: @Composable () -> Unit = {
         RoundBtn(Icons.Rounded.MoreHoriz, { openPart = if (openPart == "more") "" else "more" }, size = 46.dp, active = openPart == "more")
     }
@@ -555,7 +572,7 @@ private fun FlyOverBtn(engine: NavEngine, modifier: Modifier = Modifier, height:
 
 /** A small button in the route panel: a picture and its word, lit when [on] (Leave, Stops, and the ⋯ choices). */
 @Composable
-private fun PanelChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, tint: Color? = null, onClick: () -> Unit) {
+internal fun PanelChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, tint: Color? = null, onClick: () -> Unit) {
     val c = LocalVw.current
     Row(Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(if (on) c.accent.copy(alpha = 0.18f) else c.tile)
         .then(if (on) Modifier.border(1.5.dp, c.accent, RoundedCornerShape(21.dp)) else Modifier)

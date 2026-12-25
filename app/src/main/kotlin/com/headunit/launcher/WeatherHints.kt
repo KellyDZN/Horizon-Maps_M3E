@@ -8,6 +8,14 @@ object WeatherHints {
     data class Hint(val kind: String, val percent: Int, val from: Int, val to: Int, val guess: Boolean, val gust: Int = 0)
 
     private fun snowy(h: Hour) = h.snowCm > 0.0 || h.code in 71..77 || h.code in 85..86
+    /** How likely each thing is in the [i]th of [l], whose hours before it say what has fallen already. */
+    fun chances(l: List<Hour>, i: Int): Map<String, Int> {
+        val h = l[i]
+        fun near(v: Double) = (Math.round(v / 5.0) * 5).toInt().coerceIn(0, 95)
+        return mapOf("ice" to near(ice(l, i)), "rain" to (if (snowy(h)) 0 else h.chance), "snow" to (if (snowy(h)) h.chance else 0),
+            "wind" to near(wind(h.gust)), "thunder" to (if (stormy(h)) near(h.chance * 0.8) else 0))
+    }
+
     private fun stormy(h: Hour) = h.code in 95..99
     private fun five(v: Double) = (Math.round(v / 5.0) * 5).toInt().coerceIn(5, 95)
 

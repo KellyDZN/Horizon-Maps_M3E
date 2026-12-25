@@ -774,10 +774,16 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val share = far / with(dens) { 150.dp.toPx() }
             homePull.floatValue = if (engine.cruising) 0f else if (engine.homeSheetOpen) share.coerceIn(0f, 0.5f) else share.coerceIn(-0.5f, 0f)
         }
-        // Mapbox's logo: in the middle just above the home sheet, once that has come to rest
-        val logoUp = if (sheetMode && !walking && homeSheetUp && tripPx > 0) tripPx else -1
-        LaunchedEffect(logoUp) { if (logoUp >= 0) delay(220); engine.map.setLogoAbove(logoUp) }
-        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { engine.map.setLogoAbove(-1) } }
+        // Mapbox's logo in a pill at the top right (unless another corner is picked in Settings): under the weather bar, or under the turn
+        // card on a route; the map buttons keep below it
+        val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || altFocus || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
+            else if (sheetMode && !walking && !searchFocused && q.isEmpty() && engine.results.isEmpty()) with(dens) { (if (wxOpen) 294.dp else 80.dp).toPx() }
+            else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
+        if (brandAt > 0f) {
+            val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
+            MapboxPill(engine, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).graphicsLayer { translationY = at.value }.padding(horizontal = 14.dp))
+        }
+        val brandH = if (brandAt > 0f) with(dens) { 34.dp.toPx() } else 0f
         // (the upright home screen has the same buttons as a route, unless the original ones are picked; they stay with the sheet open)
         val homeKeys = sheetMode && !walking && engine.prefs.s(PreferenceKeys.MAP_KEYS, "column") != "stock"
         if (!previewing && (!sheetOpenUp || homeKeys)) {
@@ -895,7 +901,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 }
                 // (out of the way while the list of turns is open: they'd be drawn across it)
                 // (with no route: under the weather bar, and above the home sheet or whatever is in its place)
-                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 306.dp else 84.dp).toPx() } else turnBottomPx - boxTopPx
+                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 292.dp else 78.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
                 val under = if (homeKeys) maxOf(tripPx, sheetPx) else sheetPx
                 val lift = if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else if (!homeKeys) hudReservePx.toFloat()
                     // (the speed at the bottom of the same side, driving with no route: above it)

@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- New route choice on an upright phone: the map in a rounded frame with each route's time on it, and the weather along the way. Swipe through slippery roads, rain and whatever else is likely, and the routes are compared by it, with the better one marked. Four designs, or the original, under Settings › HUD › Choosing a route
 - Weather bar on the upright home screen: always there, with Settings in it. It shows the weather where you are, or where you move the map to; tap it for the next hours and what they mean for driving (rain, snow, slippery roads, strong wind, thunderstorms), each with how likely it is. Swipe between them
 - Holding a spot on the map opens a new sheet: pick car, on foot or by bike, then Go, or save it as a place or contact (upright screen)
 - The upright home screen has the same map buttons as while navigating, in the design you picked, and they move up out of the way of anything opened below them
@@ -44,7 +45,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
-- Mapbox's logo sits in the middle just above the search on the upright home screen, and the Settings sign is bolder and rounder
+- Mapbox's logo now sits in a small pill at the top right, on the home screen, while navigating and in the route choice (upright screen); tap it for the map credits
+- The Settings sign on the home screen is bolder and rounder
 - The weather bar always shows how likely slippery roads are, even at 0%
 - Swiping the stops page down closes it and goes back to the drive
 - The upright home screen no longer suggests where you might be going

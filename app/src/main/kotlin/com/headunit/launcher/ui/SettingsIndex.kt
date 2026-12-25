@@ -252,6 +252,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Trip values", "", "HUD", 13),
     SettingRef("Waze alerts", "Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country", "HUD", 13),
     SettingRef("Turn card design", "The next turn, its lanes and the turn list. A, B and D follow the theme's colours", "HUD", 13),
+    SettingRef("Choosing a route", "The routes with the weather on the way (upright phone)", "HUD", 13),
     SettingRef("Fuel, parking and toilets", "How the places found look, in the list and as pins on the map", "HUD", 13),
     SettingRef("Music player", "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)", "HUD", 13),
     SettingRef("Map buttons while navigating", "Above the trip values on an upright screen: the compass and More, opening to all buttons", "HUD", 13),

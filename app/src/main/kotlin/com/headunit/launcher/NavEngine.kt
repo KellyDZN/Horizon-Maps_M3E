@@ -1940,6 +1940,59 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
     }
 
+    /** The weather along each route offered, by route (the upright route choice, ui/RouteSheet.kt); empty until it's here. */
+    var routesWx by mutableStateOf<Map<Route, RouteWeather>>(emptyMap())
+        private set
+    /** Names of the places the weather is shown for, by [RouteWeather.Point.cell]. */
+    val wxTowns = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    private var routesWxJob: Job? = null
+
+    private fun loadRoutesWeather(rs: List<Route>) {
+        routesWxJob?.cancel()
+        routesWx = emptyMap()
+        if (isCar || !prefs.b(PreferenceKeys.ROUTEWX, true)) return
+        val from = if (departAtMs > 0) departAtMs else System.currentTimeMillis()
+        routesWxJob = scope.launch {
+            val got = withContext(Dispatchers.IO) {
+                val at = rs.map { r -> if (r.cum.isEmpty()) emptyList() else RouteWeather.fracs(r.cum.last()).map { f -> Triple(f, pointAt(r, r.cum.last() * f).first, from + (r.time * 1000 * f).toLong()) } }
+                val flat = at.flatten()
+                if (flat.isEmpty()) return@withContext null
+                // (all in one request)
+                val ahead = ((flat.maxOf { it.third } - System.currentTimeMillis()) / 3_600_000L + 2).toInt()
+                val hours = Weather.along(flat.map { it.second }, ahead) ?: return@withContext null
+                var n = 0
+                rs.mapIndexed { i, r -> r to RouteWeather(at[i].mapNotNull { (f, p, ms) ->
+                    val h = hours[n++]
+                    if (h.isEmpty()) null else { val k = RouteWeather.at(h, ms); RouteWeather.Point(f, p, ms, h[k].temp, h[k].code, h[k].day, WeatherHints.chances(h, k)) }
+                }) }.filter { it.second.points.isNotEmpty() }.toMap()
+            }
+            if (got != null) routesWx = got
+        }
+    }
+
+    /** Looks up the towns at [points] that aren't known yet. */
+    suspend fun nameRoutePoints(points: List<RouteWeather.Point>) {
+        val tok = mbToken
+        if (tok.isBlank() || !online()) return
+        if (wxTowns.size > 200) wxTowns.clear()
+        for (p in points) if (p.cell !in wxTowns) {
+            val n = withContext(Dispatchers.IO) { MapboxRest.townAt(tok, p.pos) }
+            if (n.isNotBlank()) wxTowns[p.cell] = n
+        }
+    }
+
+    /** Something written on the map while choosing a route: a route's time (tap it to choose it) or, with [route] -1, the weather somewhere. */
+    class RouteTag(val route: Int, val pos: LL, val look: MapBinding.PinLook, val top: Boolean)
+    private var routeTags: List<RouteTag> = emptyList()
+
+    fun showRouteTags(l: List<RouteTag>) {
+        if (l.isEmpty() && routeTags.isEmpty()) return
+        // (the same pins as the places found, whose list has them to itself while it's open)
+        if (chain != null || chainBusy || nearbyKind != null) { routeTags = emptyList(); return }
+        routeTags = l
+        try { if (l.isEmpty()) map.clearChain() else map.showChain(l.map { MapBinding.ChainPin(it.pos, it.look.text, null, it.top, it.look) }, null) } catch (e: Exception) { }
+    }
+
     /** Forecast at points along the route, timed for when you will be there. */
     private fun loadRouteWeather(r: Route) {
         routeWx = emptyList()
@@ -3451,6 +3504,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** A pin on the map tapped: that branch. */
     fun chainTapped(i: Int) {
+        if (routeTags.isNotEmpty() && chain == null && !nearbyPins) { routeTags.getOrNull(i)?.route?.takeIf { it >= 0 && previewing }?.let { selectRoute(it) }; return }
         // (the round buttons' places use the same pins: the pin's number is its place in the list)
         if (chain == null && nearbyPins) { map.chainLabel(i)?.toIntOrNull()?.let { nearbyTapped(it) }; return }
         chain?.spots?.getOrNull(i)?.let { selectChain(it) }
@@ -3992,6 +4046,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (!keepVia) habits.record(to)
                 loadRain(to, rs[0].time)
                 loadRouteWeather(rs[0])
+                loadRoutesWeather(rs.take(3))
                 fuelSuggestion = null
                 clearLiveAlts()
                 if (prefs.b(PreferenceKeys.SMARTFUEL, true)) suggestFuel(rs[0])
@@ -4389,7 +4444,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         incMatches = emptyList(); incidentAhead = null; incAt = 0L; incFor = null; incAlerted.clear()
         routeCams = emptyList(); camsRoute = null; camsAt = 0L; camsCount = -1; hazardSig = 0; policeSig = 0; map.setHazards(emptyList())
         clearRouteLimitIfNeeded(); routeFracBase = 0f
-        via = emptyList(); stopMode = false; destRain = null; routeWx = emptyList(); stopEtas = emptyList(); choose = null
+        via = emptyList(); stopMode = false; destRain = null; routeWx = emptyList(); routesWxJob?.cancel(); routesWx = emptyMap(); stopEtas = emptyList(); choose = null
         routes = emptyList(); active = 0; dest = null; turn = null; eta = null; lastIdx = 0; previewing = false; routeFrac = 0f; onRoad = ""
         try { refreshRoad() } catch (e: Exception) { }
         departMin = 0; departAtMs = 0L

@@ -70,9 +70,9 @@ import com.headunit.launcher.WeatherHints
  * to) and Settings. A tap opens the next hours, and under them what they mean for driving, one pill at a time.
  */
 
-private class Look3(val icon: ImageVector, val tint: Color, val name: String)
+internal class Look3(val icon: ImageVector, val tint: Color, val name: String)
 
-private fun hintLook(kind: String): Look3 = when (kind) {
+internal fun hintLook(kind: String): Look3 = when (kind) {
     "thunder" -> Look3(Icons.Rounded.Bolt, Color(0xFFC9B8FF), L.t("Thunderstorm"))
     "ice" -> Look3(Icons.Rounded.AcUnit, Color(0xFFA9D6FF), L.t("Slippery roads possible"))
     "snow" -> Look3(Icons.Rounded.AcUnit, Color(0xFFE8EEFF), L.t("Snow"))
@@ -81,14 +81,14 @@ private fun hintLook(kind: String): Look3 = when (kind) {
     else -> Look3(Icons.Rounded.WbSunny, Color(0xFFFFC53D), L.t("Stays dry"))
 }
 
-private fun skyIcon(code: Int, day: Boolean) = if (code <= 1 && !day) Icons.Rounded.NightsStay else wxIcon(code)
-private fun skyTint(code: Int, day: Boolean) = if (code <= 1 && !day) Color(0xFF8AB4F8) else wxTint(code)
+internal fun skyIcon(code: Int, day: Boolean) = if (code <= 1 && !day) Icons.Rounded.NightsStay else wxIcon(code)
+internal fun skyTint(code: Int, day: Boolean) = if (code <= 1 && !day) Color(0xFF8AB4F8) else wxTint(code)
 
 /** A light colour made darker on a light card, so it can be read there. */
 @Composable
-private fun Color.read(): Color = if (LocalVw.current.surface.luminance() > 0.5f) lerp(this, Color.Black, 0.45f) else this
+internal fun Color.read(): Color = if (LocalVw.current.surface.luminance() > 0.5f) lerp(this, Color.Black, 0.45f) else this
 
-private fun degrees(c: Double, f: Boolean) = "${Math.round(if (f) c * 9 / 5 + 32 else c)}°"
+internal fun degrees(c: Double, f: Boolean) = "${Math.round(if (f) c * 9 / 5 + 32 else c)}°"
 
 /** When a hint holds: "Now until 03:00", "01:00 to 03:00", "From 01:00". */
 private fun whenOf(h: WeatherHints.Hint, hours: List<WeatherHints.Hour>): String {
@@ -155,6 +155,26 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
 
 private fun speed(engine: NavEngine, kmh: Double) = if (engine.imperial) "${Math.round(kmh / 1.609344)} mph" else "${Math.round(kmh)} km/h"
 
+/** One thing the weather may bring, how likely as a number and as how far it's filled, and [where] or when. */
+@Composable
+internal fun HintPill(kind: String, percent: Int, guess: Boolean, where: String, modifier: Modifier) {
+    val c = LocalVw.current
+    val look = hintLook(kind)
+    val base = c.surface.copy(alpha = 1f)
+    val light = base.luminance() > 0.5f
+    val back = look.tint.copy(alpha = if (light) 0.35f else 0.13f).compositeOver(base)
+    val full = look.tint.copy(alpha = if (light) 0.7f else 0.28f).compositeOver(base)
+    Row(modifier.height(56.dp).clip(CircleShape).drawBehind { drawRect(back); drawRect(full, size = Size(size.width * percent / 100f, size.height)) }.padding(start = 16.dp, end = 7.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(look.icon, null, tint = look.tint.read(), modifier = Modifier.size(26.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
+            Words(look.name, 15.sp, c.text)
+            Words(where, 12.5.sp, c.sub, weight = FontWeight.Bold)
+        }
+        Box(Modifier.height(42.dp).background(look.tint, CircleShape).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) { Words((if (guess) "~" else "") + "$percent %", 17.sp, Color(0xFF14162A)) }
+    }
+}
+
 /** One pill at a time, filled as far as it's likely; with several, a swipe sideways brings the next. "~": worked out by the app, not the weather service. */
 @Composable
 private fun HintPills(engine: NavEngine, hints: List<WeatherHints.Hint>, hours: List<WeatherHints.Hour>) {
@@ -163,20 +183,7 @@ private fun HintPills(engine: NavEngine, hints: List<WeatherHints.Hint>, hours: 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalPager(state, pageSpacing = 8.dp) { i ->
             val h = hints.getOrNull(i) ?: return@HorizontalPager
-            val look = hintLook(h.kind)
-            val base = c.surface.copy(alpha = 1f)
-            val light = base.luminance() > 0.5f
-            val back = look.tint.copy(alpha = if (light) 0.35f else 0.13f).compositeOver(base)
-            val full = look.tint.copy(alpha = if (light) 0.7f else 0.28f).compositeOver(base)
-            Row(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).drawBehind { drawRect(back); drawRect(full, size = Size(size.width * h.percent / 100f, size.height)) }.padding(start = 16.dp, end = 7.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(look.icon, null, tint = look.tint.read(), modifier = Modifier.size(26.dp))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
-                    Words(look.name, 15.sp, c.text)
-                    Words(whenOf(h, hours) + if (h.kind == "wind") " · " + speed(engine, h.gust.toDouble()) else "", 12.5.sp, c.sub, weight = FontWeight.Bold)
-                }
-                Box(Modifier.height(42.dp).background(look.tint, CircleShape).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) { Words((if (h.guess) "~" else "") + "${h.percent} %", 17.sp, Color(0xFF14162A)) }
-            }
+            HintPill(h.kind, h.percent, h.guess, whenOf(h, hours) + if (h.kind == "wind") " · " + speed(engine, h.gust.toDouble()) else "", Modifier.fillMaxWidth())
         }
         if (hints.size > 1) Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             for (i in hints.indices) {

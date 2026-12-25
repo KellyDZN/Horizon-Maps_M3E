@@ -962,12 +962,28 @@ object Weather {
             "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,snowfall,wind_gusts_10m,relative_humidity_2m,is_day&forecast_hours=12&timeformat=unixtime&timezone=GMT"
         val j = JSONObject(Http.text(url, connectMs = 10000, readMs = 15000, what = "open-meteo"))
         val cur = j.getJSONObject("current"); val h = j.getJSONObject("hourly")
+        Local(p, name, cur.getDouble("temperature_2m"), cur.getDouble("apparent_temperature"), cur.getInt("weather_code"), cur.getDouble("wind_speed_10m"), cur.optInt("is_day", 1) == 1,
+            hoursOf(h), System.currentTimeMillis())
+    } catch (e: Exception) { null }
+
+    /** Hour by hour at several places at once, from three hours ago to [ahead] hours on; null when it can't be had. */
+    fun along(at: List<LL>, ahead: Int): List<List<WeatherHints.Hour>>? = try {
+        val lat = at.joinToString(",") { String.format(java.util.Locale.US, "%.2f", it.lat) }
+        val lon = at.joinToString(",") { String.format(java.util.Locale.US, "%.2f", it.lon) }
+        val body = Http.text("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,snowfall,wind_gusts_10m,relative_humidity_2m,is_day" +
+            "&past_hours=3&forecast_hours=${ahead.coerceIn(1, 160)}&timeformat=unixtime&timezone=GMT", connectMs = 10000, readMs = 15000, what = "open-meteo")
+        // (one place comes on its own, several as a list)
+        val all = if (body.trimStart().startsWith("[")) org.json.JSONArray(body).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } else listOf(JSONObject(body))
+        if (all.size != at.size) null else all.map { hoursOf(it.getJSONObject("hourly")) }
+    } catch (e: Exception) { null }
+
+    private fun hoursOf(h: JSONObject): List<WeatherHints.Hour> {
         val times = h.getJSONArray("time")
         fun num(key: String, i: Int) = h.optJSONArray(key)?.optDouble(i, 0.0)?.takeIf { !it.isNaN() } ?: 0.0
-        Local(p, name, cur.getDouble("temperature_2m"), cur.getDouble("apparent_temperature"), cur.getInt("weather_code"), cur.getDouble("wind_speed_10m"), cur.optInt("is_day", 1) == 1,
-            (0 until times.length()).map { i -> WeatherHints.Hour(times.getLong(i) * 1000L, num("temperature_2m", i), num("weather_code", i).toInt(), num("precipitation_probability", i).toInt(),
-                num("precipitation", i), num("snowfall", i), num("wind_gusts_10m", i), num("relative_humidity_2m", i).toInt(), num("is_day", i) > 0.5) }, System.currentTimeMillis())
-    } catch (e: Exception) { null }
+        return (0 until times.length()).map { i -> WeatherHints.Hour(times.getLong(i) * 1000L, num("temperature_2m", i), num("weather_code", i).toInt(), num("precipitation_probability", i).toInt(),
+            num("precipitation", i), num("snowfall", i), num("wind_gusts_10m", i), num("relative_humidity_2m", i).toInt(), num("is_day", i) > 0.5) }
+    }
 
     class Hour(val label: String, val temp: Double, val code: Int, val rain: Int)
     class Day(val label: String, val code: Int, val max: Double, val min: Double)

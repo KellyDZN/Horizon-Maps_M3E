@@ -155,6 +155,8 @@ internal object PreferenceKeys {
     const val STOPS_TAB = "stopstab"
     /** Settings > HUD: how the places found by Fuel, Parking, Toilets... look, in the list and on the map: "1" (default) to "5", or "stock". */
     const val FIND_LOOK = "findlook"
+    /** The route choice on an upright phone (ui/RouteSheet.kt): "1", "3", "5", "6", or "stock" for the original panel. */
+    const val ROUTE_LOOK = "routelook"
     const val PLACES_FAVOURITES = "places_fav"
     /** Settings > On the map: your favourites as stars on the map (#249). */
     const val FAVS_ON_MAP = "favsonmap"

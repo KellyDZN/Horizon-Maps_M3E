@@ -1593,6 +1593,8 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SChoice(L.t("Speedometer"), listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"), speedStyle(engine), wrap = true) { prefs.put(PreferenceKeys.SPEED_STYLE, it) }
             SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
                 L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }
+            SChoice(L.t("Choosing a route"), listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")), routeLook(engine),
+                L.t("The routes with the weather on the way (upright phone)"), wrap = true) { prefs.put(PreferenceKeys.ROUTE_LOOK, it) }
             SChoice(L.t("Fuel, parking and toilets"), listOf("1" to "Design 1", "2" to "Design 2", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")), findLook(engine),
                 L.t("How the places found look, in the list and as pins on the map"), wrap = true) { prefs.put(PreferenceKeys.FIND_LOOK, it) }
             SChoice(L.t("Music player"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),

@@ -143,8 +143,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var brandInset: android.graphics.Rect? = null
     /** Where Mapbox's logo goes: "tl", "tr", "bl" or "br" (Settings > Map). */
     private var logoCorner = "tr"
-    /** On the upright home screen: the logo in the middle, this many pixels up, just above the search sheet. -1: in its corner. */
-    private var logoAbove = -1
     /** The scale the map is drawn at (screen pixels per map pixel). */
     private val pixelRatioUsed: Float
 
@@ -276,17 +274,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // up well down the screen instead of in the corner)
         val vEdge = (if (top) (inset?.top ?: 0) else (inset?.bottom ?: 0)) + (if (top && !onCar) 64f else 10f) * d
         val hEdge = (if (left) (inset?.left ?: 0) else (inset?.right ?: 0)) + 10f * d
-        if (logoAbove >= 0 && logoCorner == "tr") {
-            // the logo and the (i) button as one group in the middle (about 89 and 19 wide, 14 between them)
-            val mid = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
-            try {
-                mapView.logo.position = mid
-                mapView.logo.marginTop = 0f; mapView.logo.marginBottom = logoAbove + 6f * d; mapView.logo.marginLeft = 0f; mapView.logo.marginRight = 33f * d
-                mapView.attribution.position = mid
-                mapView.attribution.marginTop = 0f; mapView.attribution.marginBottom = logoAbove + 6f * d; mapView.attribution.marginLeft = 103f * d; mapView.attribution.marginRight = 0f
-            } catch (e: Throwable) { }
-            return
-        }
         try {
             mapView.logo.position = v or h
             mapView.logo.marginTop = if (top) vEdge else 0f; mapView.logo.marginBottom = if (top) 0f else vEdge
@@ -301,10 +288,20 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
 
-    fun setLogoAbove(px: Int) {
-        if (px == logoAbove) return
-        logoAbove = px
-        placeBranding(brandInset)
+    private var pills = 0
+    /** The app shows Mapbox's logo itself, in a pill (ui/MapboxPill.kt): the map's own logo and (i) step aside for as long as one is on screen. */
+    fun brandPill(on: Boolean) {
+        pills = (pills + if (on) 1 else -1).coerceAtLeast(0)
+        try { mapView.logo.enabled = pills == 0 } catch (e: Throwable) { }
+        try { mapView.attribution.enabled = pills == 0 } catch (e: Throwable) { }
+    }
+
+    /** The credits Mapbox's (i) opens: whose map data it is, and their terms. */
+    fun showCredits(ctx: Context) {
+        try { com.mapbox.maps.plugin.attribution.AttributionDialogManagerImpl(ctx).showAttribution(mapView.attribution.getMapAttributionDelegate()) }
+        catch (e: Throwable) {
+            try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.mapbox.com/about/maps/")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) { }
+        }
     }
 
     fun setLogoCorner(c: String) {
@@ -5018,6 +5015,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** The part of the map's width the route panel covers down the left (a phone held sideways), so the route fits beside it. */
     @Volatile var previewSide = 0.0
+    /** The part of the map that shows through the upright route choice, as left, top, right and bottom fractions of it to keep clear; null: the usual panel. */
+    @Volatile var previewHole: DoubleArray? = null
 
     // ---- flowing light along the route ----
     private var flowOn = false
@@ -6413,7 +6412,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     // ---- "See all locations" ----
     /** One branch on the map: where, its drive time (or distance), its logo if there is one, and whether it's the one picked. */
     class ChainPin(val pos: LL, val label: String, val logo: Bitmap?, val selected: Boolean, val look: PinLook? = null)
-    /** A pin in the app's own designs: "pill" and "price" (standing on a point), "sign" and "number" (on the spot itself), or a "dot". [kind]: what sign it carries. */
+    /** A pin in the app's own designs: "pill" and "price" (standing on a point), "sign" and "number" (on the spot itself), a "tag" (a pill lying on the spot) or a "dot". [kind]: what sign it carries. */
     data class PinLook(val shape: String, val kind: String, val text: String, val ground: Int, val ink: Int, val ring: Int, val big: Boolean) {
         val stands: Boolean get() = shape == "pill" || shape == "price"
     }
@@ -6647,7 +6646,24 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = pinFont; color = k.ink }
         val b: Bitmap
-        if (k.stands) {
+        if (k.shape == "tag") {
+            val h = (if (k.big) 34f else 28f) * d
+            text.textSize = (if (k.big) 16f else 13.5f) * d
+            val sign = if (k.kind.isNotEmpty()) (if (k.big) 21f else 17f) * d else 0f
+            val gap = if (sign > 0f) 5 * d else 0f
+            val pad = (if (k.big) 13f else 10f) * d
+            val w = pad * 2 + sign + gap + text.measureText(k.text)
+            val line = (if (k.big) 3f else 0f) * d
+            b = Bitmap.createBitmap((w + 2 * line + 10 * d).toInt() + 1, (h + 2 * line + 10 * d).toInt() + 1, Bitmap.Config.ARGB_8888)
+            val cv = android.graphics.Canvas(b)
+            val cx = b.width / 2f; val cy = b.height / 2f
+            fun bar(more: Float, y: Float, c: Int) { fill.color = c; cv.drawRoundRect(android.graphics.RectF(cx - w / 2 - more, cy - h / 2 - more + y, cx + w / 2 + more, cy + h / 2 + more + y), h, h, fill) }
+            bar(line, 2 * d, android.graphics.Color.argb(90, 0, 0, 0))
+            if (line > 0f) bar(line, 0f, k.ring)
+            bar(0f, 0f, k.ground)
+            if (sign > 0f) paintSign(cv, k.kind, cx - w / 2 + pad + sign / 2, cy, sign, k.ink)
+            cv.drawText(k.text, cx - w / 2 + pad + sign + gap, cy - (text.ascent() + text.descent()) / 2, text)
+        } else if (k.stands) {
             val h = (if (k.big) 38f else 30f) * d
             text.textSize = (if (k.big) 17f else 13.5f) * d
             val sign = if (k.shape == "pill") (if (k.big) 20f else 16f) * d else 0f
@@ -6878,7 +6894,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** Smoothly zooms out (flat, north-up) so every point sits in the area above the route-preview panel. */
     /** [panel]: the bottom of the screen is covered by the route preview panel (false: only the turn card and trip card are in the way). */
     fun fit(points: List<LL>, panel: Boolean = true) =
-        if (panel && previewSide > 0.0) fitFrac(points, previewSide + 0.05, 0.12, 0.10, 0.12)
+        if (panel && previewHole != null) previewHole!!.let { fitFrac(points, it[0], it[1], it[2], it[3]) }
+        else if (panel && previewSide > 0.0) fitFrac(points, previewSide + 0.05, 0.12, 0.10, 0.12)
         else fitFrac(points, 0.07, if (panel) 0.10 else 0.16, 0.07, if (panel) 0.60 else 0.20)
 
     /** Fits [points] into the map with these parts of it (fractions of its width and height) kept clear on each side. */
@@ -6897,7 +6914,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val x0 = xs.min(); val x1 = xs.max(); val y0 = ys.min(); val y1 = ys.max()
         // visible area (dp): the bottom half is covered by the preview panel
         val pl = w * plF; val pr = w * prF; val pt = h * ptF; val pb = h * pbF
-        val aw = w - pl - pr; val ah = h - pt - pb
+        val aw = (w - pl - pr).coerceAtLeast(40.0); val ah = (h - pt - pb).coerceAtLeast(40.0)
         val fx = max(x1 - x0, 1e-7); val fy = max(y1 - y0, 1e-7)
         // (zoom in this formula is for a map drawn at the screen's own density; a lower render scale shows more map, so it's corrected)
         val prK = d / max(0.1, mapPixelRatio())
