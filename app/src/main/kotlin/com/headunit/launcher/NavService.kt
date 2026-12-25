@@ -56,7 +56,7 @@ class NavService : Service() {
     }
 
     companion object {
-        private const val ID = 7
+        internal const val ID = 7
         private const val CHANNEL = "nav"
         private const val EXTRA_TEXT = "text"
         const val ACTION_END = "com.headunit.launcher.END"
@@ -219,11 +219,13 @@ class NavService : Service() {
                     b.addAction(button(ctx, L.t("End"), ACTION_END))
                     b.addAction(button(ctx, if (bar.muted) L.t("Sound") else L.t("Mute"), ACTION_MUTE))
                     if (bar.fuel) b.addAction(button(ctx, L.t("Fuel"), ACTION_FUEL))
-                    if (Build.VERSION.SDK_INT >= 36) LiveNav.live(ctx, b, bar, dist)
+                    if (Build.VERSION.SDK_INT >= 36) try { LiveNav.live(ctx, b, bar, dist); LiveNav.lastError = "" }
+                        // (a phone that won't take the live look still gets the turn, with the plain bar)
+                        catch (e: Throwable) { LiveNav.lastError = e.javaClass.simpleName + ": " + e.message.orEmpty().take(60); b.setStyle(null); b.setProgress(TripBar.SCALE, bar.at, false) }
                     else b.setProgress(TripBar.SCALE, bar.at, false)
                 }
                 nm.notify(ID, b.build())
-            } catch (e: Throwable) { /* a notification problem must never stop guidance */ }
+            } catch (e: Throwable) { LiveNav.lastError = e.javaClass.simpleName + ": " + e.message.orEmpty().take(60) }
         }
     }
 }

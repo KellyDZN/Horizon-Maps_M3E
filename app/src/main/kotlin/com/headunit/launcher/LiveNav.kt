@@ -38,6 +38,29 @@ internal object LiveNav {
 
     fun accent(ctx: Context) = look(ctx).accent
 
+    /** What went wrong the last time the live look was put on (for the line in the settings), or "". */
+    @Volatile var lastError = ""
+
+    /** Where the Live Update stands: allowed by you, fit to be one, and taken as one by Android. Null before Android 16. */
+    @RequiresApi(36)
+    fun state(ctx: Context): String {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        fun mark(b: Boolean) = if (b) "✓" else "✗"
+        val n = try { nm.activeNotifications.firstOrNull { it.id == NavService.ID }?.notification } catch (e: Throwable) { null }
+        val allowed = try { mark(nm.canPostPromotedNotifications()) } catch (e: Throwable) { "?" }
+        val fit = if (n == null) "–" else try { mark(n.hasPromotableCharacteristics()) } catch (e: Throwable) { "?" }
+        val live = if (n == null) "–" else mark(n.flags and Notification.FLAG_PROMOTED_ONGOING != 0)
+        return "Android ${Build.VERSION.RELEASE} · allowed $allowed · ready $fit · live $live" + if (lastError.isEmpty()) "" else " · $lastError"
+    }
+
+    /** Android's own switch for this app's Live Updates (its name changed between versions), or else the app's notification settings. */
+    fun openSettings(ctx: Context) {
+        for (a in listOf("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS", "android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS", android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)) try {
+            ctx.startActivity(android.content.Intent(a).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (e: Exception) { }
+    }
+
     // (made once each: the same few turns come round again and again)
     private val made = HashMap<String, Bitmap>()
     private fun once(key: String, make: () -> Bitmap): Bitmap = made[key] ?: make().also { if (made.size > 40) made.clear(); made[key] = it }

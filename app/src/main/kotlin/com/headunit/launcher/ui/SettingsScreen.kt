@@ -938,6 +938,12 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
     }
     SGroup(L.t("Other screens")) {
         SToggle(prefs, L.t("Next turn in the notification"), PreferenceKeys.TURN_NOTIF, true, L.t("The arrow, distance and road in Horizon Nav's notification while you navigate, for car launchers, watches and other screens that show navigation notifications"))
+        if (android.os.Build.VERSION.SDK_INT >= 36) CompositionLocalProvider(LocalFork provides true) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            // (looked at again every two seconds while this is on screen)
+            val state by androidx.compose.runtime.produceState("") { while (true) { value = com.headunit.launcher.LiveNav.state(ctx); kotlinx.coroutines.delay(2000) } }
+            SItem("Live Update", state, onClick = { com.headunit.launcher.LiveNav.openSettings(ctx) })
+        }
     }
 }
 
