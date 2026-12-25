@@ -2405,7 +2405,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
                     androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.6f, 380f)) { it / 5 },
             exit = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
-            if (band) TripPages(engine, e, minOf(232.dp, screenH * 0.4f), onTouch = { touched++ }, close = { setOpen(false) })
+            if (band) TripPages(engine, e, minOf(264.dp, screenH * 0.42f), onTouch = { touched++ }, close = { setOpen(false) })
             else Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (compact) TripActions(engine, onTap = { touched++ }, close = { setOpen(false) })

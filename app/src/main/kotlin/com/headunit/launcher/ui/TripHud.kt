@@ -235,11 +235,10 @@ internal fun TripHud(engine: NavEngine, style: String, open: Boolean, onLeft: Bo
 private fun Folded(engine: NavEngine, style: String) {
     val v = engine.tripValues
     val k = if (engine.imperial) 2.23694 else 3.6
-    val from = L.t("from {0}", if (engine.imperial) "12 mph" else "20 km/h")
     when (style) {
-        "s" -> RouteRing(v, k, ringEdge(engine), from)
-        "r" -> Race(v, k, from)
-        else -> BalanceRing(v, k, ringEdge(engine), from)
+        "s" -> RouteRing(v, k, ringEdge(engine))
+        "r" -> Race(v, k)
+        else -> BalanceRing(v, k, ringEdge(engine))
     }
 }
 
@@ -320,7 +319,7 @@ private fun Dial(ring: DrawScope.() -> Unit, pill: String, pillText: Color, pill
 
 /** Design 1: the ring runs from the top, green to the right when early, red to the left when late (±10 minutes fill a side). */
 @Composable
-private fun BalanceRing(v: TripValues, k: Double, edge: Dp, from: String) {
+private fun BalanceRing(v: TripValues, k: Double, edge: Dp) {
     val c = LocalVw.current
     val secs = gain(v)
     val color = tint(secs, c.text)
@@ -331,7 +330,7 @@ private fun BalanceRing(v: TripValues, k: Double, edge: Dp, from: String) {
         val sweep = (Math.abs(secs) / 600f).coerceAtMost(1f) * 135f
         if (secs > 0) ringArc(Good, -90f, sweep, sw, inset) else if (secs < 0) ringArc(Bad, -90f - sweep, sweep, sw, inset)
         drawLine(c.text, Offset(this.size.width / 2, inset + 1.dp.toPx()), Offset(this.size.width / 2, inset + sw + 3.dp.toPx()), 3.5.dp.toPx(), StrokeCap.Round)
-    }, if (v.paused) L.t("Pause") else if (!v.started) from else "Ø " + num(v.avg, k), if (v.paused) breakInk() else if (v.started) c.text else c.sub, c.tile) {
+    }, if (v.paused) L.t("Pause") else "Ø " + num(v.avg, k), if (v.paused) breakInk() else c.text, c.tile) {
         if (v.paused) Cup() else {
         Figure(time, if (time.length > 5) 20.sp else 27.sp, color)
         Figure(L.t("Minutes"), 9.sp, c.sub, weight = FontWeight.Bold)
@@ -341,7 +340,7 @@ private fun BalanceRing(v: TripValues, k: Double, edge: Dp, from: String) {
 
 /** Design 3: the route in twelve pieces, each coloured by how it went. */
 @Composable
-private fun RouteRing(v: TripValues, k: Double, edge: Dp, from: String) {
+private fun RouteRing(v: TripValues, k: Double, edge: Dp) {
     val c = LocalVw.current
     val secs = gain(v)
     Dial({
@@ -351,7 +350,7 @@ private fun RouteRing(v: TripValues, k: Double, edge: Dp, from: String) {
             val color = if (s == null) c.tile else if (s > 0) Good else if (s < 0) Bad else c.accent
             ringArc(color, 135f + i * step + 4f, step - 8f, 6.dp.toPx(), edge.toPx())
         }
-    }, if (v.paused) L.t("Pause") else if (!v.started) from else signed(secs), if (v.paused) breakInk() else tint(secs, c.sub),
+    }, if (v.paused) L.t("Pause") else signed(secs), if (v.paused) breakInk() else tint(secs, c.sub),
         if (v.paused) breakInk().copy(alpha = 0.2f).compositeOver(c.surface) else if (secs == 0) c.tile else tint(secs, c.tile).copy(alpha = 0.22f).compositeOver(c.surface)) {
         if (v.paused) Cup() else {
             Figure(num(v.avg, k), 30.sp, c.text)
@@ -366,7 +365,7 @@ private fun Cup() { Icon(Icons.Rounded.LocalCafe, L.t("Pause"), Modifier.padding
 
 /** Design 5: you (the arrow) against the plan (the flag), each on its own lane. */
 @Composable
-private fun Race(v: TripValues, k: Double, from: String) {
+private fun Race(v: TripValues, k: Double) {
     val c = LocalVw.current
     val secs = gain(v)
     Box(Modifier.size(104.dp, 90.dp)) {
@@ -381,8 +380,7 @@ private fun Race(v: TripValues, k: Double, from: String) {
                     Figure("Ø", 11.sp, c.accent, Modifier.padding(bottom = 2.dp, end = 2.dp))
                     Figure(num(v.avg, k), 22.sp, c.text)
                     Spacer(Modifier.weight(1f))
-                    if (!v.started) Figure(from, 9.sp, c.sub, Modifier.padding(bottom = 4.dp))
-                    else Figure(signed(secs), if (Math.abs(secs) < 3600) 13.sp else 10.sp, tint(secs, c.sub), Modifier.padding(bottom = 2.dp))
+                    Figure(signed(secs), if (Math.abs(secs) < 3600) 13.sp else 10.sp, tint(secs, c.sub), Modifier.padding(bottom = 2.dp))
                 }
             }
             val mine = tint(secs, c.accent)

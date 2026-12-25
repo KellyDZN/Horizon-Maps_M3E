@@ -555,7 +555,7 @@ private fun ListPage(engine: NavEngine, e: EtaInfo, height: Dp) {
     }
 }
 
-/** Page 3: fuel, rest areas, food and parking, each with a + that makes it a stop; the magnifier searches for anything else. */
+/** Page 3: fuel, rest areas, food and parking, each with a + that makes it a stop; the wide button searches for anything else. */
 @Composable
 private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close: () -> Unit) {
     val c = LocalVw.current
@@ -563,7 +563,7 @@ private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close:
     var kind by rememberSaveable { mutableStateOf("") }
     val shown = kind.ifEmpty { power }
     LaunchedEffect(shown, engine.route) { engine.findCardStops(shown) }
-    val each = (height - 42.dp - 7.dp - 6.dp) / 3
+    val each = (height - 42.dp - 46.dp - 14.dp - 6.dp) / 3
     val ink = if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.4f) Color(0xFF0C1C38) else Color.White
     Column(Modifier.fillMaxWidth().height(height), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -578,9 +578,12 @@ private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close:
                     Num(label, (if (label.length <= 6) 13f else if (label.length <= 8) 11f else 9f).sp, if (on) ink else c.text, Modifier.padding(start = 3.dp))
                 }
             }
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(c.tile).clickable { close(); engine.stopsEditor = true }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Search, L.t("Search"), tint = c.accent, modifier = Modifier.size(20.dp))
-            }
+        }
+        // any other place as a stop: as wide as the card, to be hit easily
+        Row(Modifier.fillMaxWidth().height(46.dp).pressClick { close(); engine.stopsEditor = true }.clip(CircleShape).background(c.accent.copy(alpha = 0.22f).compositeOver(c.surface)),
+            Arrangement.Center, Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, null, tint = c.accent, modifier = Modifier.size(24.dp))
+            Num(L.t("Add stop"), 16.sp, c.text, Modifier.padding(start = 8.dp))
         }
         val found = engine.cardStops
         if (found.isNullOrEmpty()) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(c.tile).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
