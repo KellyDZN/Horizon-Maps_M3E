@@ -5,14 +5,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.headunit.launcher.AppLook
@@ -44,17 +41,4 @@ internal fun Modifier.backShrink(progress: Animatable<Float, AnimationVector1D>)
     scaleX = s; scaleY = s
     translationX = 36.dp.toPx() * v
     if (v > 0.001f) { shape = RoundedCornerShape(36.dp); clip = true } else clip = false
-}
-
-/** A card that springs open downwards from its top edge. */
-@Composable
-internal fun AppearFromTop(content: @Composable () -> Unit) {
-    val a = remember { Animatable(if (AppLook.anim) 0f else 1f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, spring(0.65f, 380f)) }
-    Box(Modifier.graphicsLayer {
-        val v = a.value
-        scaleY = 0.7f + 0.3f * v; scaleX = 0.94f + 0.06f * v
-        alpha = v.coerceIn(0f, 1f)
-        transformOrigin = TransformOrigin(0.5f, 0f)
-    }) { content() }
 }

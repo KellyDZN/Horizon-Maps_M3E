@@ -1,5 +1,18 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
@@ -154,7 +167,13 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     fun tap(act: () -> Unit) { touched++; act() }
     Box(modifier.fillMaxSize()) {
         if (open && style == "cookie") Box(Modifier.fillMaxSize().background(Color(0x7305060A)).clickable { setOpen(false) })
-        Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp), contentAlignment = Alignment.CenterEnd) {
+        // where the folded buttons were dragged to: -1000 (just under the turn card) to 1000 (just above the trip read-outs),
+        // so a taller card or a smaller screen can never leave them on top of either
+        var place by remember { mutableStateOf(engine.prefs.i(PreferenceKeys.MAP_KEYS_Y, 0).coerceIn(-1000, 1000) / 1000f) }
+        var areaH by remember { mutableStateOf(0) }
+        var keysH by remember { mutableStateOf(0) }
+        val haptic = LocalHapticFeedback.current
+        Box(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp).onSizeChanged { areaH = it.height }, contentAlignment = Alignment.CenterEnd) {
           androidx.compose.animation.AnimatedContent(open, contentAlignment = Alignment.CenterEnd, label = "mapMenu", transitionSpec = {
               if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
               else (androidx.compose.animation.scaleIn(spring(0.55f, 420f), initialScale = 0.6f, transformOrigin = TransformOrigin(1f, 0.5f)) +
@@ -164,7 +183,15 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
           }) { shown ->
             if (!shown) {
                 // design 1, whichever menu is chosen: compass on top, menu below
-                Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                // hold either button and slide to move the pair up or down; it stays there
+                Column(Modifier.offset { IntOffset(0, (place * ((areaH - keysH) / 2f).coerceAtLeast(0f)).toInt()) }
+                    .onSizeChanged { keysH = it.height }
+                    .holdToSlide(onStart = { try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {} },
+                        onEnd = { engine.prefs.put(PreferenceKeys.MAP_KEYS_Y, (place * 1000).toInt()) }) { dy ->
+                        val half = (areaH - keysH) / 2f
+                        if (half > 0f) place = (place + dy / half).coerceIn(-1f, 1f)
+                    }
+                    .padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if ("compass" !in hidden) Box(Modifier.size(width = 56.dp, height = 60.dp)
                         .pressClick { engine.toggleNorthUp() }.panel(6.dp, RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp), c.surface),
                         contentAlignment = Alignment.Center) { CompassNeedle(engine, c.text, 32.dp) }
@@ -208,6 +235,32 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 }
             }
           }
+        }
+    }
+}
+
+/**
+ * Press and hold, then slide up or down. Everything after the hold is taken before the buttons see it, so letting go doesn't
+ * also press one.
+ */
+private fun Modifier.holdToSlide(onStart: () -> Unit, onEnd: () -> Unit, onSlide: (Float) -> Unit): Modifier = composed {
+    val start by rememberUpdatedState(onStart)
+    val end by rememberUpdatedState(onEnd)
+    val slide by rememberUpdatedState(onSlide)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            start()
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == held.id } ?: break
+                    val dy = change.positionChange().y
+                    change.consume()
+                    if (!change.pressed) break
+                    slide(dy)
+                }
+            } finally { end() }
         }
     }
 }

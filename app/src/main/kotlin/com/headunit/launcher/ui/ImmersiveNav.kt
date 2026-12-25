@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.headunit.launcher.L
@@ -518,11 +519,14 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (a wide screen with no route: the column with the search bar is a little wider than the turn card, so the bar has more room)
         val turnWK = engine.prefs.i(PreferenceKeys.TURN_WIDTH, 100).coerceIn(60, 130) / 100f
         val landColW = 380.dp * landK * turnWK + 36.dp
+        // (still "up" while the list of turns folds away)
+        var listUp by remember { mutableStateOf(false) }
+        LaunchedEffect(engine.itineraryOpen) { if (engine.itineraryOpen) listUp = true else { delay(450); listUp = false } }
         if (engine.chain == null && !engine.chainBusy) Column(Modifier.align(if (routeSheet) Alignment.TopCenter else side(Alignment.TopStart)).padding(16.dp).then(if (compact) Modifier else if (narrow) Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth(if (routeSheet) 1f else turnWK.coerceAtMost(1f)).sides(end = if (railBelow) 0.dp else 52.dp * mainButtonScale + 10.dp) else Modifier.width(if (!routing && !previewing && !walking) landColW else 380.dp * landK * turnWK))
             .onGloballyPositioned { report(0, it.boundsInParent()) }
             // the turn list opens over the trip card below it
             // (also while choosing a route with a list of places open: the route panels along the bottom covered the list, Dixet #454)
-            .zIndex(if (engine.itineraryOpen || (previewing && engine.nearbyKind != null)) 2f else 0f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            .zIndex(if (listUp || (previewing && engine.nearbyKind != null)) 2f else 0f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // every block slides and fades in and out instead of popping, so the screen changes feel like one piece
             if (compact) CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density * mainButtonScale, LocalDensity.current.fontScale)) {
                 ImmIcon(Icons.Rounded.Search, { searchOpen = true }, desc = L.t("Search"))
@@ -604,10 +608,15 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     val lastTurn = remember { arrayOfNulls<com.headunit.launcher.TurnInfo>(1) }
                     AnimatedVisibility(hasTurn, enter = fadeIn(tween(240)) + androidx.compose.animation.slideInVertically(tween(300)) { -it / 4 }, exit = fadeOut(tween(160))) {
                         (engine.turn?.also { lastTurn[0] = it } ?: lastTurn[0])?.let { t ->
-                            if (engine.itineraryOpen) {
+                            // the list of turns grows out of the turn card and folds back into it
+                            androidx.compose.animation.AnimatedContent(engine.itineraryOpen, label = "turns", transitionSpec = {
+                                if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                                else (fadeIn(tween(180)) togetherWith fadeOut(tween(220))) using
+                                    androidx.compose.animation.SizeTransform(clip = true) { _, _ -> androidx.compose.animation.core.spring(0.75f, 380f) }
+                            }) { listOpen -> if (listOpen) {
                                 val itineraryDensity = LocalDensity.current
                                 val itineraryScale = engine.prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).coerceIn(70, 150) / 100f
-                                CompositionLocalProvider(LocalDensity provides Density(itineraryDensity.density * itineraryScale, itineraryDensity.fontScale)) { AppearFromTop { ItineraryCard(engine) } }
+                                CompositionLocalProvider(LocalDensity provides Density(itineraryDensity.density * itineraryScale, itineraryDensity.fontScale)) { ItineraryCard(engine) }
                             } else {
                                 val turnDensity = LocalDensity.current
                                 val cardSize = mainCard0 / 100f * landK * (if (phoneTight) com.headunit.launcher.ScreenFit.TIGHT_SCALE else 1f)
@@ -643,7 +652,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     // (one under the other: inside the animated block they were drawn on top of each other, so a warning
                                     // "under" the turn card covered its top, the turn and the distance)
                                     Column {
-                                    Column(Modifier.onGloballyPositioned { turnBottomPx = it.boundsInRoot().bottom }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.onGloballyPositioned { turnBottomPx = it.positionInRoot().y + it.size.height }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (routeSheet && !altFocus && turnDesign(engine) == "stock") {
                                             val baseDensity = LocalDensity.current
                                             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * 0.92f, baseDensity.fontScale)) {
@@ -671,7 +680,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     }
                                     }
                                 }
-                            }
+                            } }
                         }
                     }
                     // (not while choosing a route on a phone: the map is kept clear for the routes)
@@ -806,7 +815,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     if (railRect != androidx.compose.ui.geometry.Rect.Zero) railRect = androidx.compose.ui.geometry.Rect.Zero
                     engine.setPanel(2, 0f, 0f, 0f, 0f)
                 }
-                if (!altFocus) {
+                // (out of the way while the list of turns is open: they'd be drawn across it)
+                androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen, modifier = Modifier.fillMaxSize().zIndex(5f),
+                    enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
                     MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, turnBottomPx - boxTopPx, tripPx.toFloat(), hudReservePx.toFloat(), away, sheet, cleanView,
                         onClean = {
                             cleanView = if (cleanView == 0) 2 else 0
@@ -814,7 +825,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         },
                         onOptions = { quickReportOpen = false; sheet = !sheet },
                         onReport = { sheet = false; quickReportOpen = !quickReportOpen },
-                        modifier = Modifier.zIndex(5f))
+                        modifier = Modifier)
                 }
             } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
                 val rail: @Composable (List<@Composable () -> Unit>) -> Unit = { part ->
@@ -3285,15 +3296,13 @@ private fun ItineraryCard(engine: NavEngine) {
     LaunchedEffect(touched, listState.isScrollInProgress) { if (!listState.isScrollInProgress) { delay(5_000); engine.closeItinerary() } }
     LaunchedEffect(rows.isEmpty()) { if (rows.isEmpty()) engine.closeItinerary() }
     Column(Modifier.fillMaxWidth().shadow(12.dp, shape).clip(shape).background(Teal).border(1.5.dp, Color.White.copy(alpha = 0.18f), shape)) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (a tap anywhere along the top folds the list away)
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = L.t("Close")) { engine.closeItinerary() }.padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(L.t("Your route"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 val e = engine.eta
                 Text("${rows.size} " + L.t(if (rows.size == 1) "step" else "steps") + (if (e != null) " · " + Geo.fmtDist(e.dist, engine.imperial) + L.t(" · arrive ") + e.arrive else ""),
                     color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-            }
-            Box(Modifier.size(44.dp).clip(btnShape(LocalVw.current.rich, 44.dp)).background(TealDeep).clickable { engine.closeItinerary() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Close, L.t("Close"), tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).background(TealDeep), state = listState) {

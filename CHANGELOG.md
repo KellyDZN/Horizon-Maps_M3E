@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Movable map buttons: hold the compass or menu button and slide it up or down, and it stays there
 - New app icon in purple and pink, shown on black with a faint glow when the app starts
 - New settings list in connected groups, with a "My M3E extras" page for everything only this version has; its settings are marked "M3E"
 - Springy Material 3 Expressive animations for buttons, the music player, the map menu, opening cards and settings pages, and pages that follow the back gesture; switch them off under My M3E extras
@@ -29,6 +30,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- The list of turns closes with a tap anywhere along its top, folds away smoothly and no longer has the map buttons across it
 - The invitation to the Google Play version no longer shows
 - Arrival time on Mapbox routes: it now follows growing or clearing traffic, not only the colours on the route
 - Road signs on warnings: the school warning now shows two children and the speed bump warning a hump, and the warning switches in Settings > Alerts (cameras, average speed, wrong way, speed bumps, bends, schools, level crossings and stop signs) show the sign you will see on the map (thanks to desko1973, #621)

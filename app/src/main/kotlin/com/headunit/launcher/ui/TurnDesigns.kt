@@ -395,11 +395,6 @@ internal fun DesignTurnList(engine: NavEngine, design: String) {
 
     val e = engine.eta
     val summary = "${rows.size} " + L.t(if (rows.size == 1) "step" else "steps") + (if (e != null) " · " + Geo.fmtDist(e.dist, engine.imperial) + L.t(" · arrive ") + e.arrive else "")
-    val close: @Composable (Color, Color) -> Unit = { fill, tint ->
-        Box(Modifier.size(44.dp).clip(CircleShape).background(fill).clickable { engine.closeItinerary() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Close, L.t("Close"), tint = tint, modifier = Modifier.size(22.dp))
-        }
-    }
     fun pick(row: NavEngine.ItinRow) { touched++; picked = row.index; engine.previewTurn(row) }
     fun sub(row: NavEngine.ItinRow) = listOfNotNull(row.tag.ifBlank { null }, L.t("Arrive") + " " + row.arrive).joinToString(" · ")
     val avoid: @Composable (NavEngine.ItinRow, Color) -> Unit = { row, ink ->
@@ -414,7 +409,7 @@ internal fun DesignTurnList(engine: NavEngine, design: String) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val first = rows.firstOrNull()
             Row(Modifier.fillMaxWidth().panel(10.dp, RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp, bottomStart = 11.dp, bottomEnd = 11.dp), c.accent)
-                .clickable { first?.let { pick(it) } }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                .clickable(onClickLabel = L.t("Close")) { engine.closeItinerary() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (first != null) {
                     Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) { CookieFill(c.onAccent); glyph(first, c.accent, 38.dp) }
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -424,7 +419,6 @@ internal fun DesignTurnList(engine: NavEngine, design: String) {
                         avoid(first, c.onAccent)
                     }
                 } else Box(Modifier.weight(1f))
-                close(c.onAccent.copy(alpha = 0.16f), c.onAccent)
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(rows.drop(1), key = { _, r -> r.index }) { i, row ->
@@ -448,12 +442,13 @@ internal fun DesignTurnList(engine: NavEngine, design: String) {
 
     val island = design == "d"
     Column(Modifier.fillMaxWidth().panel(12.dp, RoundedCornerShape(if (island) 38.dp else 34.dp), surface).padding(8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (a tap anywhere along the top folds the list away)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).clickable(onClickLabel = L.t("Close")) { engine.closeItinerary() }
+            .padding(start = 14.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(L.t("Your route"), color = c.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 Text(summary, color = c.sub, fontSize = 13.sp, maxLines = 1)
             }
-            close(c.tile, c.text)
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), state = listState) {
             itemsIndexed(rows, key = { _, r -> r.index }) { i, row ->

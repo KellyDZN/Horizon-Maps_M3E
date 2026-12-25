@@ -359,6 +359,7 @@ internal object PreferenceKeys {
     const val DEFAULT_ZOOM = "defzoom"
     const val NAV_ZOOM = "navzoom"
     const val ANIMATIONS = "m3eanim"
+    const val MAP_KEYS_Y = "mapkeysy"
     /** Off: the zoom stays put instead of following your speed and the junctions (GitHub #154). */
     const val AUTO_ZOOM = "autozoom"
     /** On: on a route, re-centre keeps the zoom you chose (pinch, + or -) instead of going back to automatic (GitHub #623). Off by default. */
