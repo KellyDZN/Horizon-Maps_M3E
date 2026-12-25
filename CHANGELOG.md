@@ -34,6 +34,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ### Improved
 - Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed
+- Speedometer with the limit plate: its ring now fills with your speed, blue below the limit, orange at the limit, and full and red from 21 km/h over it
 - Speedometer and trip display: both circles are the same size, and the limit plate lines up with the pill across from it
 - The list of turns closes with a tap anywhere along its top, folds away smoothly and no longer has the map buttons across it
 - The invitation to the Google Play version no longer shows

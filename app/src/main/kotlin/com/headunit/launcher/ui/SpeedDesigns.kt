@@ -171,7 +171,14 @@ private fun RoundDial(engine: NavEngine, s: SpeedState) {
     }
 }
 
-/** Design 2: the limit sign is the dial, your speed inside it; the limit sits in a small plate along the bottom. */
+/** How far over the limit the ring of Design 2 is full and red: 21 km/h (13 mph). */
+private const val FULL_OVER_KMH = 21
+private const val FULL_OVER_MPH = 13
+
+/**
+ * Design 2: a ring that fills with your speed, the limit in a small plate along the bottom. Blue below the limit, orange from the
+ * limit on (not quite full yet), and full and red at 21 km/h over it.
+ */
 @Composable
 private fun SignDial(engine: NavEngine, s: SpeedState) {
     val c = LocalVw.current
@@ -186,11 +193,21 @@ private fun SignDial(engine: NavEngine, s: SpeedState) {
         }
         return
     }
-    val red = Color(0xFFE3262F)
-    Box(Modifier.size(104.dp).panel(10.dp, CircleShape, if (s.over) Bad else red), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(82.dp).clip(CircleShape).background(if (s.over) lerp(surface, Bad, 0.28f) else surface), contentAlignment = Alignment.Center) {
-            Readout(s, 32.sp, if (s.over) c.text else speedTint(engine) ?: c.text, c.sub)
+    // (by the figures shown, so the colour changes exactly when the number reaches the limit on the plate)
+    val shown = s.text.toIntOrNull() ?: 0
+    val full = s.limit + if (engine.imperial) FULL_OVER_MPH else FULL_OVER_KMH
+    val far = shown >= full
+    val frac by animateFloatAsState((shown.toFloat() / full).coerceIn(0f, 1f), tween(350), label = "sign")
+    val ring by animateColorAsState(if (far) Color(0xFFE3262F) else if (shown >= s.limit) Color(0xFFFF9800) else c.accent, tween(300), label = "signCol")
+    Box(Modifier.size(104.dp).panel(10.dp, CircleShape, if (far) lerp(surface, Bad, 0.28f) else surface), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 11.dp.toPx()
+            val at = Offset(w / 2, w / 2); val sz = Size(size.width - w, size.height - w)
+            drawArc(c.tile, 0f, 360f, false, at, sz, style = Stroke(w))
+            // (from behind the plate at the bottom, round clockwise)
+            if (frac > 0.005f) drawArc(ring, 90f, 360f * frac, false, at, sz, style = Stroke(w, cap = if (frac < 0.995f) StrokeCap.Round else StrokeCap.Butt))
         }
+        Readout(s, 32.sp, c.text, c.sub)
     }
     // (a guessed limit is marked with ~)
     Box(Modifier.size(104.dp), contentAlignment = Alignment.BottomCenter) {
