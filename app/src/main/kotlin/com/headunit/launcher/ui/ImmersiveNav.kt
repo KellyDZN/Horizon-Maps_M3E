@@ -433,6 +433,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // what's here, held on the map: its sheet too
         val hereUp = narrow && engine.here != null
         var herePx by remember { mutableStateOf(0) }
+        // the weather bar opened (its height is the same whatever the weather, so the map buttons can move along with it at once)
+        var wxOpen by remember { mutableStateOf(false) }
         val sheetPx = if (hereUp) herePx else if (stopsCards) stopsPx else if (findUp) findPx else 0
         // (either of them up: the trip card, the speed and the trip values make way)
         val coverUp = stopsCards || hereUp
@@ -585,7 +587,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // the upright home screen: the weather and Settings in a bar of their own, always there but while you type
                 val typingNow = searchFocused || q.isNotEmpty() || engine.results.isNotEmpty()
-                if (sheetMode && !typingNow) WeatherBar(engine) { sheet = false; onSettings() }
+                if (sheetMode && !typingNow) WeatherBar(engine, { wxOpen = it }) { sheet = false; onSettings() }
                 // (a search kept at the bottom doesn't jump up here while a place or a list has the bottom)
                 val away = sheetMode && engine.prefs.b(PreferenceKeys.SEARCH_BOTTOM, true) && !hudOff && engine.arrival == null && !typingNow
                 if (!searchAtBottom && !away) { if (sheetMode) FloatCard(elevation = 6.dp) { searchBar() } else searchBar() }
@@ -874,7 +876,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 }
                 // (out of the way while the list of turns is open: they'd be drawn across it)
                 // (with no route: under the weather bar and Mapbox's logo, and above the home sheet or whatever is in its place)
-                val keysTop = if (homeKeys) with(dens) { 100.dp.toPx() } else turnBottomPx - boxTopPx
+                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 306.dp else 100.dp).toPx() } else turnBottomPx - boxTopPx
                 val under = if (homeKeys) maxOf(tripPx, sheetPx) else sheetPx
                 val lift = if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else if (!homeKeys) hudReservePx.toFloat()
                     // (the speed at the bottom of the same side, driving with no route: above it)

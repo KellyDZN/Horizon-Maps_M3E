@@ -159,7 +159,8 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
     val dens = LocalDensity.current
-    val top = with(dens) { topPx.coerceAtLeast(0f).toDp() }
+    val topNow by androidx.compose.animation.core.animateFloatAsState(topPx.coerceAtLeast(0f), if (home && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "keysTop")
+    val top = with(dens) { topNow.toDp() }
     val bottom = with(dens) { bottomPx.toDp() }
     // (folds again by itself after a while)
     var touched by remember { mutableStateOf(0) }

@@ -104,7 +104,7 @@ private fun whenOf(h: WeatherHints.Hint, hours: List<WeatherHints.Hour>): String
 }
 
 @Composable
-internal fun WeatherBar(engine: NavEngine, onSettings: () -> Unit) {
+internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings: () -> Unit) {
     val dark = deepVw(LocalVw.current)
     androidx.compose.runtime.CompositionLocalProvider(LocalVw provides dark) {
         val c = LocalVw.current
@@ -113,6 +113,9 @@ internal fun WeatherBar(engine: NavEngine, onSettings: () -> Unit) {
         val f = isImperial(engine.prefs)
         var open by remember { mutableStateOf(false) }
         BackHandler(enabled = open) { open = false }
+        // (the map buttons below move down out of its way)
+        LaunchedEffect(open) { onOpen(open) }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onOpen(false) } }
         val hints = remember(w) { w?.let { WeatherHints.of(it.hours) }.orEmpty() }
         val grown by animateFloatAsState(if (open) 1f else 0f, if (AppLook.anim) spring(0.8f, 420f) else snap(), label = "bar")
         val g = grown.coerceIn(0f, 1f)
