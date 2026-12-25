@@ -1131,7 +1131,16 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             if (anchor > 0f) {
                 val top = with(dens) { (anchor - boxTopPx).toDp() } + 8.dp
                 val room = with(dens) { (boxH - tripPx).toDp() } - top - 8.dp
-                MusicHud(engine.prefs, musicDesign, room, Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = 14.dp, top = top))
+                // how far down the folded cover may be slid: above whatever sits in the bottom left corner
+                val stopPx = with(dens) {
+                    var y = boxH - tripPx - 8.dp.toPx()
+                    if (speedAtEff == "left" && speedTopPx > 0)
+                        y = minOf(y, speedTopPx - (if (engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") 84.dp else 28.dp).toPx())
+                    else if (speedAtEff != "left") y = minOf(y, boxH - tripPx - hudReservePx - 8.dp.toPx())
+                    y
+                }
+                val stop = (with(dens) { stopPx.toDp() } - top).coerceIn(0.dp, room.coerceAtLeast(0.dp))
+                MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = 14.dp, top = top))
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&

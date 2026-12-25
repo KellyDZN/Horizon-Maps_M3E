@@ -182,7 +182,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
           val anim = com.headunit.launcher.AppLook.anim
           Box(Modifier.offset { at(keysH) }.onSizeChanged { if (it.height > 0) keysH = it.height }) {
             androidx.compose.animation.AnimatedVisibility(!open,
-                enter = if (anim) androidx.compose.animation.fadeIn(tween(160, delayMillis = 60)) else androidx.compose.animation.EnterTransition.None,
+                enter = if (anim) androidx.compose.animation.fadeIn(tween(240, delayMillis = 170)) else androidx.compose.animation.EnterTransition.None,
                 exit = if (anim) androidx.compose.animation.fadeOut(tween(90)) else androidx.compose.animation.ExitTransition.None) {
                 // design 1, whichever menu is chosen: compass on top, menu below
                 // hold either button and slide to move the pair up or down; it stays there
@@ -209,8 +209,8 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 enter = if (anim) androidx.compose.animation.fadeIn(tween(180)) +
                     androidx.compose.animation.scaleIn(tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing), initialScale = 0.92f, transformOrigin = from)
                     else androidx.compose.animation.EnterTransition.None,
-                exit = if (anim) androidx.compose.animation.fadeOut(tween(120)) +
-                    androidx.compose.animation.scaleOut(tween(140), targetScale = 0.94f, transformOrigin = from)
+                exit = if (anim) androidx.compose.animation.fadeOut(tween(280)) +
+                    androidx.compose.animation.scaleOut(tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), targetScale = 0.92f, transformOrigin = from)
                     else androidx.compose.animation.ExitTransition.None) {
                 fun shut(act: () -> Unit): () -> Unit = { setOpen(false); act() }
                 val keys = ArrayList<MapKey>()
@@ -255,7 +255,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
  * Press and hold, then slide up or down. Everything after the hold is taken before the buttons see it, so letting go doesn't
  * also press one.
  */
-private fun Modifier.holdToSlide(onStart: () -> Unit, onEnd: () -> Unit, onSlide: (Float) -> Unit): Modifier = composed {
+internal fun Modifier.holdToSlide(onStart: () -> Unit, onEnd: () -> Unit, onSlide: (Float) -> Unit): Modifier = composed {
     val start by rememberUpdatedState(onStart)
     val end by rememberUpdatedState(onEnd)
     val slide by rememberUpdatedState(onSlide)

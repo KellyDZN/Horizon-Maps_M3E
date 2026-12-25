@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.graphicsLayer
@@ -223,7 +224,7 @@ private fun Key(icon: ImageVector, desc: String, fill: Color, tint: Color, width
 
 /** The cover with the progress round it, in the shape of the chosen design. */
 @Composable
-private fun Cover(design: String, surface: Color, track: Color, onClick: () -> Unit) {
+private fun Cover(design: String, surface: Color, track: Color, handle: Modifier, onClick: () -> Unit) {
     val c = LocalVw.current
     // the ring moves once a second; only the drawing below reads it
     var tick by remember { mutableStateOf(0) }
@@ -231,7 +232,7 @@ private fun Cover(design: String, surface: Color, track: Color, onClick: () -> U
     val square = design == "2"
     val shape = if (square) RoundedCornerShape(24.dp) else CircleShape
     val outer = if (design == "6") c.accent else surface
-    Box(Modifier.size(76.dp).panel(8.dp, shape, outer).pressClick(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(76.dp).panel(8.dp, shape, outer).then(handle).pressClick(onClick), contentAlignment = Alignment.Center) {
         if (design == "6") Box(Modifier.size(67.dp).clip(CircleShape).background(c.onAccent))
         val ringBack = if (design == "6") lerp(c.onAccent, c.accent, 0.3f) else track
         Canvas(Modifier.size(76.dp)) {
@@ -269,19 +270,48 @@ private fun Cover(design: String, surface: Color, track: Color, onClick: () -> U
     }
 }
 
-/** [height] is the room there is under the turn card: on a short screen the whole player is drawn smaller. */
+/**
+ * [height] is the room there is under the turn card: on a short screen the whole player is drawn smaller. [stop] is how far
+ * down the folded cover may go, clear of the speed and trip read-outs.
+ */
 @Composable
-internal fun MusicHud(prefs: Prefs, design: String, height: Dp, modifier: Modifier = Modifier) {
+internal fun MusicHud(prefs: Prefs, design: String, height: Dp, stop: Dp, modifier: Modifier = Modifier) {
     val needed = when (design) { "4" -> 335.dp; "5b" -> 325.dp; else -> 400.dp }
     val k = (height / needed).coerceIn(0.7f, 1f)
     val d = LocalDensity.current
+    // the cover can be held and slid up or down: 0 (just under the turn card) to 1 (just above [stop]). In the lower half
+    // the player opens upwards, in the upper half downwards
+    var place by remember { mutableStateOf(prefs.i(PreferenceKeys.MUSIC_Y, 0).coerceIn(0, 1000) / 1000f) }
+    var up by remember { mutableStateOf(place > 0.5f) }
+    var free by remember { mutableStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
+    val handle = Modifier.holdToSlide(onStart = { try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {} },
+        onEnd = { up = place > 0.5f; prefs.put(PreferenceKeys.MUSIC_Y, (place * 1000).toInt()) }) { dy ->
+        if (free > 0f) place = (place + dy / free).coerceIn(0f, 1f)
+    }
     androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale)) {
-        TextSides { FixedSides { Player(prefs, design, modifier) } }
+        TextSides { FixedSides {
+            val room = with(LocalDensity.current) { (height.value * d.density).toInt() }
+            val stopPx = stop.value * d.density
+            Box(modifier.height((height.value / k).dp)) {
+                // (the place is only read while laying out, so sliding rebuilds nothing)
+                Box(Modifier.layout { measurable, constraints ->
+                    val p = measurable.measure(constraints.copy(minHeight = 0))
+                    val cover = 76.dp.toPx()
+                    free = (stopPx - cover).coerceAtLeast(0f)
+                    val coverTop = place * free
+                    // the cover stays where it is; only when the open player wouldn't fit does it make room
+                    val y = if (up) coverTop + cover - p.height else minOf(coverTop, (room - p.height).toFloat())
+                    layout(p.width, p.height) { p.place(0, y.coerceAtLeast(0f).toInt()) }
+                }) { Player(prefs, design, up, handle) }
+            }
+        } }
     }
 }
 
 @Composable
-private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
+private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier) {
+    val modifier: Modifier = Modifier
     val c = LocalVw.current
     val ctx = LocalContext.current
     val vol = remember { Volume(ctx) }
@@ -301,16 +331,20 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
     val playIcon = if (MediaNow.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
     val playDesc = L.t(if (MediaNow.playing) "Pause" else "Play")
     val prev = L.t("Previous"); val next = L.t("Next")
-    val cover: @Composable () -> Unit = { Cover(design, surface, c.tile) { open = !open; prefs.put(PreferenceKeys.MUSIC_OPEN, open); volOpen = false; touched++ } }
+    val cover: @Composable () -> Unit = { Cover(design, surface, c.tile, handle) { open = !open; prefs.put(PreferenceKeys.MUSIC_OPEN, open); volOpen = false; touched++ } }
     val anim = com.headunit.launcher.AppLook.anim
-    val opening = if (!anim) EnterTransition.None else fadeIn(tween(160)) + expandVertically(spring(0.6f, 400f)) + scaleIn(spring(0.55f, 420f), initialScale = 0.7f)
-    val closing = if (!anim) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(tween(200)) + scaleOut(tween(160), targetScale = 0.8f)
+    val from = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (up) 1f else 0f)
+    val edge = if (up) Alignment.Top else Alignment.Bottom
+    val opening = if (!anim) EnterTransition.None else fadeIn(tween(160)) + expandVertically(spring(0.7f, 380f), expandFrom = edge) + scaleIn(spring(0.65f, 400f), initialScale = 0.8f, transformOrigin = from)
+    val closing = if (!anim) ExitTransition.None else fadeOut(tween(280)) + shrinkVertically(tween(340), shrinkTowards = edge) + scaleOut(tween(320), targetScale = 0.85f, transformOrigin = from)
+    // (the gap between the cover and what opens from it, on whichever side that is)
+    fun gap(dp: Dp) = if (up) Modifier.padding(bottom = dp) else Modifier.padding(top = dp)
 
     when (design) {
         "1" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            cover()
-            AnimatedVisibility(open, enter = opening, exit = closing) {
-                Column(Modifier.padding(top = 6.dp).width(70.dp).panel(8.dp, RoundedCornerShape(35.dp), surface).padding(vertical = 8.dp),
+            val more: @Composable () -> Unit = {
+                androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
+                Column(gap(6.dp).width(70.dp).panel(8.dp, RoundedCornerShape(35.dp), surface).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = -1) { press("prev") }
                     Key(playIcon, playDesc, c.accent, c.onAccent, 58.dp, 65.dp, RoundedCornerShape(20.dp), 36.dp) { press("toggle") }
@@ -318,11 +352,13 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
                     VolumeSlider(vol, true, deep, Modifier.padding(top = 4.dp).size(46.dp, 112.dp)) { touched++ }
                 }
             }
+            }
+            if (up) { more(); cover() } else { cover(); more() }
         }
         "2" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            cover()
-            AnimatedVisibility(open, enter = opening, exit = closing) {
-                Column(Modifier.padding(top = 7.dp).width(76.dp).panel(8.dp, RoundedCornerShape(24.dp), surface).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val more: @Composable () -> Unit = {
+                androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
+                Column(gap(7.dp).width(76.dp).panel(8.dp, RoundedCornerShape(24.dp), surface).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val w = 64.dp
                     Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, w, 56.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 32.dp, kick = -1) { press("prev") }
                     Key(playIcon, playDesc, c.accent, c.onAccent, w, 74.dp, RoundedCornerShape(7.dp), 40.dp) { press("toggle") }
@@ -338,29 +374,34 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
                     Key(Icons.Rounded.Remove, L.t("Volume") + " −", deep, c.text, w, 46.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 28.dp) { touched++; vol.step(-1) }
                 }
             }
+            }
+            if (up) { more(); cover() } else { cover(); more() }
         }
         "4" -> {
-            val box = if (open) Modifier.panel(10.dp, RoundedCornerShape(38.dp, 38.dp, 29.dp, 29.dp), surface) else Modifier
-            Row(modifier.then(box), verticalAlignment = Alignment.Top) {
+            val box = if (open) Modifier.panel(10.dp, if (up) RoundedCornerShape(29.dp, 29.dp, 38.dp, 38.dp) else RoundedCornerShape(38.dp, 38.dp, 29.dp, 29.dp), surface) else Modifier
+            Row(modifier.then(box), verticalAlignment = if (up) Alignment.Bottom else Alignment.Top) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    cover()
-                    AnimatedVisibility(open, enter = opening, exit = closing) {
-                        Column(Modifier.padding(top = 6.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val more: @Composable () -> Unit = {
+                        androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
+                        Column(Modifier.padding(top = if (up) 8.dp else 6.dp, bottom = if (up) 6.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(26.dp, 26.dp, 9.dp, 9.dp), 34.dp, kick = -1) { press("prev") }
                             Key(playIcon, playDesc, c.accent, c.onAccent, 62.dp, 84.dp, RoundedCornerShape(31.dp), 42.dp) { press("toggle") }
                             Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(9.dp, 9.dp, 26.dp, 26.dp), 34.dp, kick = 1) { press("next") }
                         }
                     }
+                    }
+                    if (up) { more(); cover() } else { cover(); more() }
                 }
-                AnimatedVisibility(open, enter = fadeIn() + expandHorizontally() + expandVertically(), exit = fadeOut() + shrinkHorizontally() + shrinkVertically()) {
-                    VolumeSlider(vol, true, deep, Modifier.padding(start = 2.dp, end = 8.dp, top = 8.dp).size(48.dp, 306.dp)) { touched++ }
+                AnimatedVisibility(open, enter = if (!anim) EnterTransition.None else fadeIn() + expandHorizontally() + expandVertically(expandFrom = edge),
+                    exit = if (!anim) ExitTransition.None else fadeOut(tween(280)) + shrinkHorizontally(tween(340)) + shrinkVertically(tween(340), shrinkTowards = edge)) {
+                    VolumeSlider(vol, true, deep, Modifier.padding(start = 2.dp, end = 8.dp, top = 8.dp, bottom = if (up) 8.dp else 0.dp).size(48.dp, 306.dp)) { touched++ }
                 }
             }
         }
         "6" -> Column(modifier.then(if (open) Modifier.panel(10.dp, RoundedCornerShape(38.dp), surface) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-            cover()
-            AnimatedVisibility(open, enter = opening, exit = closing) {
-                Column(Modifier.width(76.dp).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val more: @Composable () -> Unit = {
+                androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
+                Column(Modifier.width(76.dp).padding(top = if (up) 8.dp else 0.dp, bottom = if (up) 0.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Key(Icons.Rounded.SkipPrevious, prev, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = -1) { press("prev") }
                     Key(playIcon, playDesc, c.accent, c.onAccent, 64.dp, 86.dp, RoundedCornerShape(32.dp), 42.dp) { press("toggle") }
                     Key(Icons.Rounded.SkipNext, next, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = 1) { press("next") }
@@ -368,20 +409,25 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
                     VolumeSlider(vol, true, deep, Modifier.padding(top = 6.dp).size(46.dp, 104.dp)) { touched++ }
                 }
             }
+            }
+            if (up) { more(); cover() } else { cover(); more() }
         }
         else -> {
             val beside = design == "5b"
             // 5: the volume bar under the buttons; 5b: beside the cover at the top. Either only after the volume button
             val bar: @Composable () -> Unit = { VolumeBar(vol, if (beside) 280.dp else 292.dp) { touched++ } }
             Column(modifier) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val coverRow: @Composable () -> Unit = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     cover()
                     if (beside) AnimatedVisibility(open && volOpen, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                         Box(Modifier.padding(start = 8.dp)) { bar() }
                     }
                 }
-                AnimatedVisibility(open, enter = opening, exit = closing) {
-                    Column(Modifier.padding(top = 8.dp).width(76.dp).panel(8.dp, RoundedCornerShape(38.dp), surface).padding(vertical = 8.dp),
+                }
+                val buttons: @Composable () -> Unit = {
+                    androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
+                    Column(gap(8.dp).width(76.dp).panel(8.dp, RoundedCornerShape(38.dp), surface).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Key(Icons.Rounded.SkipPrevious, prev, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = -1) { press("prev") }
                         Box(contentAlignment = Alignment.Center) {
@@ -394,7 +440,11 @@ private fun Player(prefs: Prefs, design: String, modifier: Modifier) {
                         }
                     }
                 }
-                if (!beside) AnimatedVisibility(open && volOpen, enter = opening, exit = closing) { Box(Modifier.padding(top = 8.dp)) { bar() } }
+                }
+                val under: @Composable () -> Unit = {
+                    if (!beside) androidx.compose.animation.AnimatedVisibility(open && volOpen, enter = opening, exit = closing) { Box(gap(8.dp)) { bar() } }
+                }
+                if (up) { under(); buttons(); coverRow() } else { coverRow(); buttons(); under() }
             }
         }
     }

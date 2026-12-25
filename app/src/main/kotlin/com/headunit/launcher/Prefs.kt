@@ -261,6 +261,7 @@ internal object PreferenceKeys {
     const val MUSIC_HUD = "musichud"
     /** Whether the music player is left open. */
     const val MUSIC_OPEN = "musicopen"
+    const val MUSIC_Y = "musicy"
     /** Settings > HUD > Turn card design: "stock", "a" (default), "b", "d". */
     const val TURN_DESIGN = "turndesign"
     const val WAZE_ALERTS = "wazealerts"
