@@ -81,6 +81,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var rideSavedAt = 0L
     private var rideWasRunning = false
 
+    /** The Pause button of the opened trip display. */
+    fun toggleTripPause() {
+        tripValues = routeStats.setPaused(!routeStats.values.paused, android.os.SystemClock.elapsedRealtimeNanos())
+        saveRide()
+    }
+
     /** Long press on the trip display: the drive so far is kept, and everything counts from zero again. */
     fun restartTrip() {
         saveRide()

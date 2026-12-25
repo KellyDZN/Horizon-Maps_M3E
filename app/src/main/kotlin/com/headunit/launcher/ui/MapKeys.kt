@@ -171,6 +171,8 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
         // so a taller card or a smaller screen can never leave them on top of either
         var place by remember { mutableStateOf(engine.prefs.i(PreferenceKeys.MAP_KEYS_Y, 0).coerceIn(-1000, 1000) / 1000f) }
         var areaH by remember { mutableStateOf(0) }
+        // (glides along when the trip display opens or folds, instead of jumping)
+        val hudNow = androidx.compose.animation.core.animateFloatAsState(hudPx, if (com.headunit.launcher.AppLook.anim) tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "hud")
         var keysH by remember { mutableStateOf(0) }
         var menuH by remember { mutableStateOf(0) }
         val haptic = LocalHapticFeedback.current
@@ -178,7 +180,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
           // Where each sits: [place] as a share of the room above the trip read-outs. The same share for both, so the menu opens
           // downwards from the top, upwards from the bottom and evenly both ways from the middle. A menu too tall for that room
           // starts at the top and reaches down over the read-outs.
-          fun at(height: Int) = IntOffset(0, ((place + 1f) / 2f * (areaH - hudPx - height).coerceAtLeast(0f)).toInt())
+          fun at(height: Int) = IntOffset(0, ((place + 1f) / 2f * (areaH - hudNow.value - height).coerceAtLeast(0f)).toInt())
           val anim = com.headunit.launcher.AppLook.anim
           Box(Modifier.offset { at(keysH) }.onSizeChanged { if (it.height > 0) keysH = it.height }) {
             androidx.compose.animation.AnimatedVisibility(!open,
@@ -188,7 +190,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 // hold either button and slide to move the pair up or down; it stays there
                 Column(Modifier.holdToSlide(onStart = { try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {} },
                         onEnd = { engine.prefs.put(PreferenceKeys.MAP_KEYS_Y, (place * 1000).toInt()) }) { dy ->
-                        val half = (areaH - hudPx - keysH) / 2f
+                        val half = (areaH - hudNow.value - keysH) / 2f
                         if (half > 0f) place = (place + dy / half).coerceIn(-1f, 1f)
                     }
                     .padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

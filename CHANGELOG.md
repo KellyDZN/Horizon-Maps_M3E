@@ -21,7 +21,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - AMOLED theme (Settings, App theme): M3E Extended on pure black, dark by day too, with a fine outline round each card. The map itself stays as it is
 - Compact bar while navigating: on an upright screen the bar along the bottom is about half as tall, with time left, arrival, distance and End in one row and a new route strip. Swipe up for Fuel, Add stop and Sound. Switch back under Settings, HUD
 - New app theme "M3E Extended" (Settings, App theme): Material 3 Expressive shapes and springy buttons in your phone's Material You colours
-- Trip values now count by themselves: from above 10 km/h, and breaks of more than two minutes are left out. Each drive is saved on the phone
+- Trip values now count by themselves: breaks of more than two minutes are left out. Each drive is saved on the phone
 - Trip values: across from the speedometer, your average speed and the time gained or lost on this route. Pick a design or Off under Speed display (upright screen)
 - New app icon: simpler, in Material 3 Expressive style
 - Rounded font and a new trip sheet: Google Sans Flex Rounded throughout the app and as a map font, and on an upright screen the time, arrival, distance and buttons in a Material 3 Expressive style
@@ -34,6 +34,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ### Improved
 - Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed
+- Average speed display: counting starts once you have gone over 20 km/h, so a wandering GPS position no longer sets it off. Opened, it has a Pause button for a break; it ends when you tap it again or drive on. It opens and folds smoothly, without bouncing
+- Waze alerts stay until you have passed them, even when Waze has already dropped them. The settings show whether Waze is connected and can show a test warning
 - Speedometer with the limit plate: its ring now fills with your speed, blue below the limit, orange at the limit, and full and red from 21 km/h over it
 - Speedometer and trip display: both circles are the same size, and the limit plate lines up with the pill across from it
 - The list of turns closes with a tap anywhere along its top, folds away smoothly and no longer has the map buttons across it

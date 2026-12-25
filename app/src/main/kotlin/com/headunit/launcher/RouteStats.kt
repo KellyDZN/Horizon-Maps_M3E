@@ -8,7 +8,9 @@ data class TripValues(val avg: Double? = null, val max: Double? = null, val plan
                       val running: Boolean = false, val paused: Boolean = false, val seconds: Long = 0L,
                       val metres: Double = 0.0, val standing: Long = 0L, val gainedSecs: Int = 0, val lostSecs: Int = 0,
                       /** How far along the route (0..1), where the plan would be by now, and each driven twelfth: 1 faster, 0 as planned, -1 slower. */
-                      val progress: Float = 0f, val planProgress: Float = 0f, val sectors: List<Int> = emptyList())
+                      val progress: Float = 0f, val planProgress: Float = 0f, val sectors: List<Int> = emptyList(),
+                      /** Counting has begun on this trip (not before 20 km/h), and how long the pause button has held it (s). */
+                      val started: Boolean = false, val pausedFor: Long = 0L)
 
 /**
  * The route cut into twelve equal pieces: as each is driven, the time it took is held against the time planned for that very
@@ -66,9 +68,10 @@ data class Ride(val id: Long, val to: String, val seconds: Long, val metres: Dou
 /**
  * The figures of one route: the moving average, the top speed, and how many minutes the arrival has moved.
  *
- * Counting starts above 10 km/h, so nothing runs in the car park. Standing for more than two minutes is a break: it stops
- * the counting and the whole standstill is left out again. The pause button does the same by hand. A new destination starts
- * from zero; re-routing keeps everything.
+ * Counting starts once you've gone over 20 km/h (two positions in a row), so a wandering GPS position can't set it off; after a
+ * standstill it carries on above 10 km/h. Standing for more than two minutes is a break: it stops
+ * the counting and the whole standstill is left out again. The pause button does the same by hand, until it's
+ * tapped again or, once you've stopped, you're back over 20 km/h. A new destination starts from zero; re-routing keeps everything.
  */
 class RouteStats {
     private var dest: LL? = null
@@ -81,6 +84,12 @@ class RouteStats {
     private var top = 0.0
     private var running = false
     private var paused = false
+    // the pause: since when, up to now, and whether you've come (nearly) to a stop since: only then does driving on end it
+    private var pausedAt = 0L
+    private var pausedNow = 0L
+    private var stoppedSince = false
+    // positions in a row above 20 km/h
+    private var quick = 0
     private var startedAt = 0L
     private var endedAt = 0L
     // how long it has counted; and since when it has been standing, with the figures as they were then
@@ -115,7 +124,7 @@ class RouteStats {
 
     fun reset() {
         dest = null; last = null; lastNanos = 0L; lastMoving = false; lastSpeed = 0.0; metres = 0.0; seconds = 0.0; top = 0.0
-        running = false; paused = false; startedAt = 0L; ranNanos = 0L; stillSince = 0L; ranAtStill = 0L; gainedAtStill = 0L
+        running = false; paused = false; pausedAt = 0L; pausedNow = 0L; stoppedSince = false; quick = 0; startedAt = 0L; ranNanos = 0L; stillSince = 0L; ranAtStill = 0L; gainedAtStill = 0L
         breakSince = 0L; leftOutMs = 0L; endedAt = 0L
         baseArrival = 0L; baseAt = 0L; plan = null; gainedMs = 0L; rebase = false; values = TripValues()
         stoodNanos = 0L; stoodAtStill = 0L; lostMs = 0L; lostAnchor = 0L; lostAtStill = 0L; anchorAtStill = 0L; secsAhead = 0.0; shown = 0; tickNanos = 0L
@@ -140,7 +149,8 @@ class RouteStats {
         val planProgress = if (planned > 0.0) (progress - shown / planned).toFloat().coerceIn(0f, 1f) else 0f
         values = TripValues(if (enough) metres / seconds else null, if (top > 0.0) top else null, plan,
             Math.round(gainedMs / 60_000.0).toInt(), running, paused, ranNanos / 1_000_000_000L,
-            metres, stoodNanos / 1_000_000_000L, shown + lost, lost, progress, planProgress, sectors.done)
+            metres, stoodNanos / 1_000_000_000L, shown + lost, lost, progress, planProgress, sectors.done,
+            startedAt != 0L, if (paused) ((pausedNow - pausedAt) / 1_000_000_000L).coerceAtLeast(0L) else 0L)
         return values
     }
 
@@ -154,6 +164,7 @@ class RouteStats {
     /** The pause button. */
     fun setPaused(on: Boolean, nanos: Long): TripValues {
         if (on && running) startBreak(if (stillSince != 0L) stillSince else nanos)
+        if (on && !paused) { pausedAt = nanos; pausedNow = nanos; stoppedSince = false; quick = 0 }
         paused = on
         return publish()
     }
@@ -162,10 +173,18 @@ class RouteStats {
     fun add(to: LL?, driving: Boolean, pos: LL, speed: Double, accuracy: Double, nanos: Long, wallMs: Long): TripValues {
         if (to == null) { reset(); return values }
         sameTrip(to)
-        if (!driving || paused) { last = null; lastNanos = 0L; tickNanos = 0L; return publish() }
         val good = accuracy <= 50.0
+        quick = if (good && speed > FIRST) quick + 1 else 0
+        if (paused) {
+            pausedNow = nanos
+            if (speed < START) stoppedSince = true
+            // (driving on from the services ends the pause; shuffling round the car park doesn't)
+            if (driving && stoppedSince && quick >= 2) paused = false
+        }
+        if (!driving || paused) { last = null; lastNanos = 0L; tickNanos = 0L; return publish() }
         if (!running) {
-            if (speed > START && good) {
+            // (the very first time, and after the pause button: 20 km/h)
+            if (good && (if (startedAt == 0L) quick >= 2 else speed > START)) {
                 running = true
                 if (startedAt == 0L) startedAt = wallMs
                 if (breakSince != 0L) { leftOutMs += (nanos - breakSince) / 1_000_000L; breakSince = 0L }
@@ -240,6 +259,7 @@ class RouteStats {
     private companion object {
         const val MOVING = 0.8
         const val START = 10.0 / 3.6
+        const val FIRST = 20.0 / 3.6
         const val STILL = 5.0 / 3.6
         const val BREAK_S = 120.0
         const val SETTLE_MS = 30_000L

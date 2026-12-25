@@ -38,7 +38,16 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
     var onRoute by mutableStateOf<List<BarEvent>>(emptyList())
         private set
 
+    /** How many warnings Waze's last word had in it (for the settings). */
+    var received by mutableStateOf(0)
+        private set
+
     private var alerts: List<Alert> = emptyList()
+    // alerts Waze has let go of but which are still ahead, and since when: it drops one as soon as its own warning ends, often
+    // well before the car gets there. Kept until passed, for three minutes at most
+    private val kept = LinkedHashMap<String, Pair<Alert, Long>>()
+    private var testAt = 0L
+    private var testBeeped = false
     private var heardAt = 0L
     private var askedAt = 0L
     private var receiver: BroadcastReceiver? = null
@@ -62,7 +71,8 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         val live = heardAt > 0L && now - heardAt < LIVE_MS
         if (live != connected) connected = live
         if (heardAt > 0L && now - heardAt > DROP_MS && alerts.isNotEmpty()) alerts = emptyList()
-        val wanted = alerts.filter { on(it.kind) }
+        kept.values.removeAll { (a, since) -> now - since > KEEP_MS || passed(a) }
+        val wanted = (alerts + kept.values.map { it.first }).filter { on(it.kind) }
         place(wanted)
         warn(wanted, now)
     }
@@ -107,7 +117,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         receiver?.let { try { ctx.unregisterReceiver(it) } catch (e: Exception) { } }
         receiver = null
         unbind()
-        alerts = emptyList(); heardAt = 0L; askedAt = 0L
+        alerts = emptyList(); kept.clear(); received = 0; heardAt = 0L; askedAt = 0L; testAt = 0L
         if (connected) connected = false
         if (warning != null) warning = null
         if (onRoute.isNotEmpty()) onRoute = emptyList()
@@ -153,14 +163,33 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
             val at = (trigger?.getOrNull(n) ?: 0).let { if (it <= 0) 500 else it.coerceIn(300, 1000) }
             out.add(Alert(id?.getOrNull(n) ?: "${lat[n]},${lng[n]},$kind", kind, p, at.toDouble()))
         }
+        val now = SystemClock.elapsedRealtime()
+        for (a in alerts) if (a.id !in kept) kept[a.id] = a to now
+        // (back in the list, or the same thing under another id: not kept as well)
+        kept.values.removeAll { (k, _) -> out.any { it.id == k.id || (it.kind == k.kind && Geo.dist(it.pos, k.pos) < 60.0) } || passed(k) }
         alerts = out
-        heardAt = SystemClock.elapsedRealtime()
+        received = out.size
+        heardAt = now
         if (!connected) connected = true
     }
 
+    /** Behind the car, or too far off to matter. */
+    private fun passed(a: Alert): Boolean {
+        val fix = engine.fix ?: return false
+        val d = Geo.dist(fix.pos, a.pos)
+        if (d > KEEP_M) return true
+        if (d < 40.0 || fix.speed < 2.0) return false
+        var turn = abs(Geo.bearing(fix.pos, a.pos) - fix.heading) % 360.0
+        if (turn > 180.0) turn = 360.0 - turn
+        return turn > 100.0
+    }
+
+    /** From the settings: a made-up camera 300 m ahead, counting down for 20 seconds, to see and hear the warning at home. */
+    fun test() { testAt = SystemClock.elapsedRealtime(); testBeeped = false }
+
     private fun ask(now: Long) {
         askedAt = now
-        try { ctx.sendBroadcast(Intent(ACTION_REQUEST).putExtra("from", ctx.packageName).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)) } catch (e: Exception) { }
+        try { ctx.sendBroadcast(Intent(ACTION_REQUEST).putExtra("from", ctx.packageName).addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)) } catch (e: Exception) { }
     }
 
     // binding Waze's service starts it in the background, without opening its screen
@@ -189,6 +218,16 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
     }
 
     private fun warn(list: List<Alert>, now: Long) {
+        if (testAt > 0L) {
+            val gone = now - testAt
+            if (gone < TEST_MS) {
+                val f = gone.toFloat() / TEST_MS
+                warning = Warning(CAMERA, (Math.round(300 * (1 - f) / 10.0) * 10).toInt(), f)
+                if (!testBeeped) { testBeeped = true; engine.wazeBeep() }
+                return
+            }
+            testAt = 0L
+        }
         val fix = engine.fix
         var best: Alert? = null
         var bestD = Double.MAX_VALUE
@@ -272,6 +311,9 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         private const val ASK_MS = 15_000L
         private const val LIVE_MS = 45_000L
         private const val DROP_MS = 180_000L
+        private const val KEEP_MS = 180_000L
+        private const val KEEP_M = 2000.0
+        private const val TEST_MS = 20_000L
         private const val WARN_AGAIN_MS = 300_000L
     }
 }

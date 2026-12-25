@@ -1033,7 +1033,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             // (smaller than this it can't be read: better left out than drawn over the buttons)
             if (size >= 0.6f) {
                 hudW = (tripHudWidth(opened).value * size).toInt()
-                TripHud(engine, hudStyle, opened, onLeft, size, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
+                TripHud(engine, hudStyle, opened, onLeft, sizeOf(false), sizeOf(true).coerceAtLeast(0.6f), Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
                     .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp))
             }
         }

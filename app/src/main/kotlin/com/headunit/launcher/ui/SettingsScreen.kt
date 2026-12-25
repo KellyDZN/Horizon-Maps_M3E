@@ -1594,6 +1594,9 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SChoice(L.t("Waze alerts"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"), prefs.s(PreferenceKeys.WAZE_ALERTS, "off"),
                 L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country")) { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }
             if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+                SItem(if (engine.waze.connected) L.t("Waze is connected") else L.t("Nothing from Waze yet"),
+                    if (engine.waze.connected) L.t("Warnings nearby: {0}", engine.waze.received) else null)
+                SItem(L.t("Show a test warning"), L.t("A camera 300 m ahead, for 20 seconds. Go back to the map to see it"), onClick = { engine.waze.test() })
                 SToggle(prefs, L.t("Speed camera") + " / " + L.t("Police"), PreferenceKeys.WAZE_CAM, true)
                 SToggle(prefs, L.t("Roadworks"), PreferenceKeys.WAZE_WORKS, true)
                 SToggle(prefs, L.t("Hazard"), PreferenceKeys.WAZE_HAZARD, true)

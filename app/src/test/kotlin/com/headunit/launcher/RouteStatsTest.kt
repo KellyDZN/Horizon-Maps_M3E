@@ -24,7 +24,7 @@ class RouteStatsTest {
         for (i in 21..80) a.fix(i, 0.0, 20)
         assertEquals(true, a.values.running)
         assertEquals(20.0, a.values.avg!!, 0.5)
-        assertEquals(80L, a.values.seconds)
+        assertEquals(79L, a.values.seconds)
     }
 
     @Test fun aBreakIsLeftOutAgain() {
@@ -32,7 +32,7 @@ class RouteStatsTest {
         for (i in 0..100) { a.fix(i); a.eta(home, i * 1000L, 3600.0 - i, 90_000.0, i == 0) }
         for (i in 101..700) { a.fix(i, 0.0, 100); a.eta(home, i * 1000L, 3500.0, 88_000.0, false) }
         assertEquals(false, a.values.running)
-        assertEquals(101L, a.values.seconds)
+        assertEquals(100L, a.values.seconds)
         assertEquals(0, a.values.gained)
         // off again after ten minutes: still nothing lost
         a.fix(701, 20.0, 101)
@@ -49,7 +49,7 @@ class RouteStatsTest {
         a.setPaused(false, 51_000_000_000L)
         for (i in 51..60) a.fix(i)
         assertEquals(true, a.values.running)
-        assertEquals(29L, a.values.seconds)
+        assertEquals(28L, a.values.seconds)
     }
 
     @Test fun aSingleJumpIsNotTheTopSpeed() {
@@ -60,7 +60,7 @@ class RouteStatsTest {
 
     @Test fun minutesGainedAndKeptWhenAStopIsAdded() {
         val a = RouteStats()
-        a.fix(0)
+        a.fix(0); a.fix(1)
         a.eta(home, 1_000_000L, 3600.0, 100_000.0, true)
         // half an hour later with only 20 minutes left: 10 minutes gained
         assertEquals(10, a.eta(home, 2_800_000L, 1200.0, 40_000.0, false).gained)
@@ -72,7 +72,7 @@ class RouteStatsTest {
     @Test fun noRouteStartsAgain() {
         val a = RouteStats()
         for (i in 0..40) a.fix(i)
-        assertEquals(800.0, a.ride("Home")!!.metres, 5.0)
+        assertEquals(780.0, a.ride("Home")!!.metres, 5.0)
         assertNull(a.add(null, true, at(41), 20.0, 5.0, 41_000_000_000L, 41_000L).avg)
         assertNull(a.ride("Home"))
     }
@@ -138,5 +138,37 @@ class RouteStatsTest {
         val was = a.values.seconds
         for (i in 1..20) { sec[0]++; step(a, 1000.0 + i * 20, 20.0, sec, accuracy = 90.0) }
         assertEquals(was + 20, a.values.seconds)
+    }
+
+    @Test fun nothingCountsBefore20() {
+        val a = RouteStats()
+        for (i in 0..60) a.fix(i, 4.5)
+        assertEquals(false, a.values.started)
+        // a single jump isn't driving
+        a.fix(61, 9.0); a.fix(62, 1.0)
+        assertEquals(false, a.values.started)
+        a.fix(63, 9.0); a.fix(64, 9.0)
+        assertEquals(true, a.values.running)
+    }
+
+    @Test fun thePauseEndsWhenYouDriveOn() {
+        val a = RouteStats()
+        for (i in 0..20) a.fix(i)
+        val was = a.values.seconds
+        a.setPaused(true, 21_500_000_000L)
+        // still rolling towards the services: it stays paused
+        for (i in 21..30) a.fix(i)
+        assertEquals(true, a.values.paused)
+        // parked, and shuffling round the car park
+        for (i in 31..90) a.fix(i, 0.0, 30)
+        for (i in 91..95) a.fix(i, 4.0)
+        assertEquals(true, a.values.paused)
+        assertEquals(was, a.values.seconds)
+        assertEquals(74L, a.values.pausedFor)
+        a.fix(96, 15.0); a.fix(97, 15.0)
+        assertEquals(false, a.values.paused)
+        assertEquals(true, a.values.running)
+        a.fix(98, 15.0)
+        assertEquals(was + 1, a.values.seconds)
     }
 }
