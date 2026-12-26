@@ -81,6 +81,7 @@ import com.headunit.launcher.Route
 import com.headunit.launcher.RouteWeather
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -162,21 +163,40 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
 
         val screen = LocalConfiguration.current.screenHeightDp.dp
         val edge = look == "3"
-        val come = remember { Animatable(if (AppLook.anim) 0f else 1f) }
-        LaunchedEffect(Unit) { come.animateTo(1f, tween(260)) }
+        // how far the header and the panel are off the screen (1: gone). They slide in when the choice opens and out again when it's
+        // closed, the map opening up between them; Android's back gesture pulls them part of the way along
+        val away = remember { Animatable(if (AppLook.anim) 1f else 0f) }
+        LaunchedEffect(Unit) { away.animateTo(0f, tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        var going by remember { mutableStateOf(false) }
+        var pulled by remember { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
+        fun close() {
+            if (going) return
+            going = true
+            if (!AppLook.anim) { engine.endRoute(); return }
+            // (holds the countdown, so it can't set off half way out)
+            setPart("weather")
+            scope.launch {
+                away.snapTo(maxOf(away.value, (pulled?.value ?: 0f) * 0.3f))
+                away.animateTo(1f, tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.7f, 0.6f)))
+                if (engine.previewing) engine.endRoute()
+            }
+        }
+        pulled = rememberBackProgress(part != "more" && part != "leave" && part != "stops" && !engine.flyingOver && engine.nearbyKind == null && engine.here == null && !engine.stopsEditor && engine.chain == null && !engine.chainBusy) { close() }
+        fun off() = maxOf(away.value, (pulled?.value ?: 0f) * 0.3f)
         // (taps and drags on the panel stay there; in the frame they go to the map, which nothing in it may catch)
         val solid = Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.background(fill)
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = come.value }.onGloballyPositioned { box = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }) {
+        Column(Modifier.fillMaxSize().onGloballyPositioned { box = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }) {
             val buttons: @Composable RowScope.(Color) -> Unit = { back ->
                 // (one pill in two halves)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     val on = part == "more"
                     MorphBox(if (on) c.accent else back, 24.dp, Modifier.size(54.dp, 48.dp), { setPart(if (on) "" else "more") }, endCorner = 8.dp) { Icon(BoldGlyphs.dots, L.t("More"), tint = if (on) accentInk(c) else c.text, modifier = Modifier.padding(start = 3.dp).size(25.dp).turning(it, 90f)) }
-                    MorphBox(back, 8.dp, Modifier.size(54.dp, 48.dp), { engine.endRoute() }, endCorner = 24.dp) { Icon(BoldGlyphs.cross, L.t("Close"), tint = c.text, modifier = Modifier.padding(end = 3.dp).size(23.dp).turning(it, 90f)) }
+                    MorphBox(back, 8.dp, Modifier.size(54.dp, 48.dp), { close() }, endCorner = 24.dp) { Icon(BoldGlyphs.cross, L.t("Close"), tint = c.text, modifier = Modifier.padding(end = 3.dp).size(23.dp).turning(it, 90f)) }
                 }
             }
             val title = engine.dest?.name.orEmpty()
-            if (!edge) Row(solid.padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!edge) Row(Modifier.graphicsLayer { translationY = -size.height * 1.15f * off() }.then(solid).padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                     Words(title, 22.sp, c.text)
                     val sub = listOfNotNull(cur?.let { viaOf(it) }?.ifBlank { null }?.let { "via $it" }, list.firstOrNull { it.i == engine.active }?.cost?.ifBlank { null }?.let { "≈ $it" }).joinToString(" · ")
@@ -185,7 +205,11 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                 buttons(c.sub.copy(alpha = 0.16f).compositeOver(fill))
             }
             Box(Modifier.fillMaxWidth().weight(1f).drawBehind {
-                val m = if (edge) 0f else 14.dp.toPx(); val r = CornerRadius((if (edge) 40.dp else 32.dp).toPx())
+                val o = off()
+                // (nothing of the frame is left once the header and the panel are clear of it)
+                if (o > 0.98f) return@drawBehind
+                val still = (1f - o * 2.2f).coerceIn(0f, 1f)
+                val m = if (edge) 0f else 14.dp.toPx() * still; val r = CornerRadius((if (edge) 40.dp else 32.dp).toPx() * still)
                 val p = Path().apply {
                     fillType = PathFillType.EvenOdd
                     addRect(Rect(0f, 0f, size.width, size.height))
@@ -194,13 +218,13 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                 drawPath(p, fill)
             }) {
                 Box(Modifier.fillMaxSize().padding(horizontal = if (edge) 0.dp else 14.dp).onGloballyPositioned { hole = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) })
-                if (edge) Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (edge) Row(Modifier.graphicsLayer { translationY = -(size.height + 40.dp.toPx()) * off() }.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.weight(1f)) { Box(Modifier.panel(6.dp, CircleShape, fill).height(48.dp).padding(horizontal = 19.dp), contentAlignment = Alignment.Center) { Words(title, 18.sp, c.text) } }
                     buttons(fill)
                 }
-                MapboxPill(engine, Modifier.align(Alignment.BottomEnd).padding(end = if (edge) 24.dp else 26.dp, bottom = if (edge) 14.dp else 12.dp))
+                MapboxPill(engine, Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = 1f - off() }.padding(end = if (edge) 24.dp else 26.dp, bottom = if (edge) 14.dp else 12.dp))
             }
-            Column(solid.heightIn(max = screen * (if (look == "5") 0.58f else 0.68f)).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 14.dp)) {
+            Column(Modifier.graphicsLayer { translationY = size.height * off() }.then(solid).heightIn(max = screen * (if (look == "5") 0.58f else 0.68f)).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 14.dp)) {
                 Column(Modifier.weight(1f, fill = false).calmScroll(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (part == "more") RouteMore(engine) { setPart("") }
                     if (driving) {
@@ -300,7 +324,7 @@ private fun Pills(engine: NavEngine, state: PagerState, kinds: List<String>, w: 
 private fun placeName(engine: NavEngine, points: List<RouteWeather.Point>, i: Int) = when (i) {
     0 -> L.t("Start")
     points.size - 1 -> L.t("Destination")
-    else -> engine.wxTowns[points[i].cell].orEmpty()
+    else -> if (LocalSampleDesign.current != null) (if (i == 1) "Kassel" else "Fulda") else engine.wxTowns[points[i].cell].orEmpty()
 }
 
 private fun ends(i: Int, n: Int, out: Dp, inner: Dp) = RoundedCornerShape(if (i == 0) out else inner, if (i == n - 1) out else inner, if (i == n - 1) out else inner, if (i == 0) out else inner)
@@ -539,6 +563,71 @@ private fun Go(engine: NavEngine, progress: Animatable<Float, AnimationVector1D>
         }
         others.forEachIndexed { i, (id, icon, name) ->
             MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(base), 11.dp, Modifier.size(60.dp), { engine.pickMode(id) }, endCorner = if (i == others.size - 1) 30.dp else 11.dp) { p -> Icon(icon, L.t(name), tint = c.accent, modifier = Modifier.size(28.dp).turning(p)) }
+        }
+    }
+}
+
+// ---- examples for the settings ----
+
+/** Choosing a route in design [look], with three routes on a slippery day. */
+@Composable
+internal fun BoxScope.RouteSample(engine: NavEngine, look: String) {
+    val at = remember { com.headunit.launcher.LL(51.0, 9.0) }
+    val now = remember { System.currentTimeMillis() }
+    fun wx(ice: Int) = RouteWeather(listOf(Triple(4.0, 3, 0), Triple(-2.0, 73, ice), Triple(1.0, 61, ice / 3), Triple(6.0, 1, 0)).mapIndexed { i, (t, code, p) ->
+        RouteWeather.Point(i / 3.0, at, now + i * 3_600_000L, t, code, true, mapOf("ice" to p)) })
+    val list = remember(L.locale) {
+        fun route(km: Double, min: Int, late: Int) = Route(listOf(at, at), doubleArrayOf(0.0, km * 1000), emptyList(), km * 1000, min * 60.0, late * 60.0)
+        listOf(Choice(0, route(212.0, 134, 0), L.t("Fastest"), false, "", wx(70)), Choice(1, route(228.0, 146, 0), L.t("Less slippery"), true, "", wx(15)), Choice(2, route(198.0, 151, 12), L.t("Shortest"), false, "", wx(55)))
+    }
+    CompositionLocalProvider(LocalVw provides deepVw(LocalVw.current), LocalSampleDesign provides look) {
+        val c = LocalVw.current
+        val fill = c.surface.copy(alpha = 1f)
+        val points = list[0].wx!!.points
+        MapGround()
+        if (look == "stock") {
+            // (the app's own: a plain card over the map)
+            Column(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().background(fill, RoundedCornerShape(26.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Words("Kassel", 21.sp, c.text)
+                for (x in list) Row(Modifier.fillMaxWidth().background(if (x.i == 0) picked() else c.tile, RoundedCornerShape(16.dp)).padding(horizontal = 15.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Words(Geo.fmtDur(x.r.time), 19.sp, c.text); Words(x.name, 13.sp, c.sub) }
+                    Words(Geo.fmtDist(x.r.len, engine.imperial), 15.sp, c.sub)
+                }
+                Box(Modifier.fillMaxWidth().height(52.dp).background(c.accent, CircleShape), contentAlignment = Alignment.Center) { Words(L.t("Go"), 19.sp, accentInk(c)) }
+            }
+            return@CompositionLocalProvider
+        }
+        val edge = look == "3"
+        Column(Modifier.fillMaxSize()) {
+            if (!edge) Box(Modifier.fillMaxWidth().background(fill).padding(start = 18.dp, top = 16.dp, bottom = 10.dp)) { Words("Kassel", 22.sp, c.text) }
+            Box(Modifier.fillMaxWidth().weight(1f).drawBehind {
+                val m = if (edge) 0f else 14.dp.toPx(); val r = CornerRadius((if (edge) 40.dp else 32.dp).toPx())
+                drawPath(Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(Rect(0f, 0f, size.width, size.height))
+                    addRoundRect(if (edge) RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius.Zero, CornerRadius.Zero, r, r) else RoundRect(Rect(m, 0f, size.width - m, size.height), r))
+                }, fill)
+            }) {
+                if (edge) Box(Modifier.padding(14.dp).background(fill, CircleShape).padding(horizontal = 19.dp, vertical = 11.dp)) { Words("Kassel", 18.sp, c.text) }
+                if (look == "5") for ((i, p) in points.withIndex()) {
+                    val icy = i == 1
+                    Row(Modifier.align(listOf(Alignment.BottomCenter, Alignment.Center, Alignment.TopCenter, Alignment.TopEnd)[i]).padding(horizontal = 34.dp, vertical = 14.dp).background(if (icy) hintLook("ice").tint else fill, CircleShape).padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (icy) hintLook("ice").icon else skyIcon(p.code, p.day), null, tint = if (icy) Color(0xFF14162A) else skyTint(p.code, p.day).read(), modifier = Modifier.size(21.dp))
+                        Words(if (icy) "~70 %" else degrees(p.temp, false), 15.sp, if (icy) Color(0xFF14162A) else c.text, Modifier.padding(start = 5.dp))
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().background(fill).padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (look == "1") Places(engine, points, "ice")
+                if (look == "3") Band(engine, points, "ice")
+                HintPill("ice", 70, true, L.t("Near {0}, around {1}", "Kassel", Clock.hm(now + 3_600_000L)), Modifier.fillMaxWidth())
+                when (look) {
+                    "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> SmallColumn(engine, x, n, list.size, now) } }
+                    "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> TallColumn(engine, x, n, list.size, now, "ice") } }
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> Line(engine, x, n, list.size, now, "ice") } }
+                }
+                Box(Modifier.fillMaxWidth().height(56.dp).background(c.accent, CircleShape).padding(horizontal = 22.dp), contentAlignment = Alignment.CenterStart) { Words(L.t("Go"), 21.sp, accentInk(c)) }
+            }
         }
     }
 }

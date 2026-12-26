@@ -155,7 +155,7 @@ internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int,
 fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
     val v = remember(base) { settingsVw(navVw(base)) }
-    CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose) }
+    CompositionLocalProvider(LocalVw provides v, LocalMapVw provides remember(base) { navVw(base) }) { SettingsBody(prefs, engine, onClose) }
 }
 
 @Composable
@@ -1329,17 +1329,17 @@ private fun DefaultZoomRow(prefs: Prefs) {
     val saved = (prefs.s(PreferenceKeys.DEFAULT_ZOOM, "-1").toFloatOrNull() ?: -1f).coerceIn(-2f, 2f)
     var v by remember(saved) { mutableStateOf(saved) }
     fun save(x: Float) = prefs.put(PreferenceKeys.DEFAULT_ZOOM, String.format(java.util.Locale.US, "%.2f", x))
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Segment { Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         SItem(L.t("Default zoom"), L.t("When you're not on a route. Auto zoom still pulls out at speed and moves in at junctions, round your setting. Or zoom with + and − on the map and tap \"Make this my default\"")) {
             if (kotlin.math.abs(v + 1f) > 0.01f) SButton(L.t("Reset")) { v = -1f; save(-1f) }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(L.t("Further out"), color = c.sub, fontSize = 13.sp)
-            androidx.compose.material3.Slider(value = v, onValueChange = { v = (Math.round(it * 4f) / 4f) }, onValueChangeFinished = { save(v) },
-                valueRange = -2f..2f, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+        ThickSlider(v, -2f..2f, 15, src, { v = Math.round(it * 4f) / 4f }) { save(v) }
+        Row(Modifier.fillMaxWidth()) {
+            Text(L.t("Further out"), color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Text(L.t("Closer"), color = c.sub, fontSize = 13.sp)
         }
-    }
+    } }
     SToggle(prefs, L.t("Auto zoom"), PreferenceKeys.AUTO_ZOOM, true, L.t("Zooms out at speed and in at junctions. Off keeps one steady zoom, which + and − still change"))
     SToggle(prefs, L.t("Keep my zoom while driving"), PreferenceKeys.KEEP_ZOOM, false, L.t("Off: the map zooms by itself and goes back after a few seconds. On: the zoom you choose with pinch, + or − stays until you change it. Re-centre only centres the car"))
 }
@@ -1598,36 +1598,49 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
 @Composable
 private fun ForkTheme(prefs: Prefs) {
     CompositionLocalProvider(LocalFork provides true) {
-        SChoice(L.t("App theme"), listOf("classic" to L.t("Classic"), "horizon" to L.t("Horizon"), "m3e" to "M3E Extended", "amoled" to "AMOLED"), prefs.s(PreferenceKeys.APP_STYLE, "classic"),
-            L.t("Horizon: square buttons and flat panels, by day and by night"), wrap = true) { prefs.put(PreferenceKeys.APP_STYLE, it) }
+        SDesigns(L.t("App theme"), L.t("Horizon: square buttons and flat panels, by day and by night"),
+                listOf("classic" to L.t("Classic"), "horizon" to L.t("Horizon"), "m3e" to "M3E Extended", "amoled" to "AMOLED"),
+                prefs.s(PreferenceKeys.APP_STYLE, "classic"), SampleSize(185, 225, 300, 365), { prefs.put(PreferenceKeys.APP_STYLE, it) }) { ThemeSample(it) }
         SToggle(prefs, L.t("Animations"), PreferenceKeys.ANIMATIONS, true, L.t("Springy Material 3 Expressive movement"))
     }
 }
+
+/** A camera 300 m ahead, to show the Waze designs with. */
+private val wazeSample = com.headunit.launcher.WazeLink.Warning(com.headunit.launcher.WazeLink.CAMERA, 300, 0.62f)
 
 /** The settings of the screen while navigating that this version added. */
 @Composable
 private fun ForkHud(prefs: Prefs, engine: NavEngine) {
     CompositionLocalProvider(LocalFork provides true) {
         SGroup(L.t("HUD")) {
-            SChoice(L.t("Bottom bar while navigating"), listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")), tripCardStyle(prefs),
-                L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"), wrap = true) { prefs.put(PreferenceKeys.TRIP_BAR, it) }
-            SChoice(L.t("Map buttons while navigating"), listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
-                prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it },
-                L.t("How the map menu opens, at the middle of the right side")) { prefs.put(PreferenceKeys.MAP_KEYS, it) }
-            SChoice(L.t("Trip values"), listOf("off" to L.t("Off"), "w" to "Design 1", "s" to "Design 3", "r" to "Design 5"), tripStyle(prefs)) { prefs.put(PreferenceKeys.TRIP_HUD, it) }
-            SChoice(L.t("Speedometer"), listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"), speedStyle(engine), wrap = true) { prefs.put(PreferenceKeys.SPEED_STYLE, it) }
-            SChoice(L.t("Turn card design"), listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"), prefs.s(PreferenceKeys.TURN_DESIGN, "a"),
-                L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"), wrap = true) { prefs.put(PreferenceKeys.TURN_DESIGN, it) }
-            SChoice(L.t("Choosing a route"), listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")), routeLook(engine),
-                L.t("The routes with the weather on the way (upright phone)"), wrap = true) { prefs.put(PreferenceKeys.ROUTE_LOOK, it) }
-            SChoice(L.t("Fuel, parking and toilets"), listOf("1" to "Design 1", "2" to "Design 2", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")), findLook(engine),
-                L.t("How the places found look, in the list and as pins on the map"), wrap = true) { prefs.put(PreferenceKeys.FIND_LOOK, it) }
-            SChoice(L.t("Music player"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
-                prefs.s(PreferenceKeys.MUSIC_HUD, "5"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
-                wrap = true) { prefs.put(PreferenceKeys.MUSIC_HUD, it) }
+            SDesigns(L.t("Bottom bar while navigating"), L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"),
+                listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")),
+                tripCardStyle(prefs), SampleSize(290, 150, 400, 207), { prefs.put(PreferenceKeys.TRIP_BAR, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter)) { TripCardSample(engine, it) } }
+            SDesigns(L.t("Map buttons while navigating"), L.t("How the map menu opens, at the middle of the right side"),
+                listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
+                prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it }, SampleSize(170, 262, 275, 424), { prefs.put(PreferenceKeys.MAP_KEYS, it) }) { MapGround(); MapKeysSample(engine, it) }
+            SDesigns(L.t("Trip values"), null,
+                listOf("off" to L.t("Off"), "w" to "Design 1", "s" to "Design 3", "r" to "Design 5"),
+                tripStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.TRIP_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); TripHudSample(engine, it) } }
+            SDesigns(L.t("Speedometer"), null,
+                listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"),
+                speedStyle(engine), SampleSize(158, 134, 190, 161), { prefs.put(PreferenceKeys.SPEED_STYLE, it) }) { MapGround(); SpeedSample(engine, it) }
+            SDesigns(L.t("Turn card design"), L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"),
+                listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"),
+                prefs.s(PreferenceKeys.TURN_DESIGN, "a"), SampleSize(290, 176, 400, 243), { prefs.put(PreferenceKeys.TURN_DESIGN, it) }) { MapGround(); Box(Modifier.align(Alignment.TopCenter).padding(10.dp)) { TurnSample(engine, it) } }
+            SDesigns(L.t("Choosing a route"), L.t("The routes with the weather on the way (upright phone)"),
+                listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")),
+                routeLook(engine), SampleSize(238, 386, 400, 649), { prefs.put(PreferenceKeys.ROUTE_LOOK, it) }) { RouteSample(engine, it) }
+            SDesigns(L.t("Fuel, parking and toilets"), L.t("How the places found look, in the list and as pins on the map"),
+                listOf("1" to "Design 1", "2" to "Design 2", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")),
+                findLook(engine), SampleSize(238, 330, 400, 555), { prefs.put(PreferenceKeys.FIND_LOOK, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter).padding(10.dp)) { FindSample(it) } }
+            SDesigns(L.t("Music player"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
+                listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
+                prefs.s(PreferenceKeys.MUSIC_HUD, "5"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }
             if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
-            SChoice(L.t("Waze alerts"), listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"), prefs.s(PreferenceKeys.WAZE_ALERTS, "off"),
-                L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country")) { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }
+            SDesigns(L.t("Waze alerts"), L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country"),
+                listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"),
+                prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(172, 100, 172, 100), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
             if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
                 SItem(if (engine.waze.connected) L.t("Waze is connected") else L.t("Nothing from Waze yet"),
                     if (engine.waze.connected) L.t("Warnings nearby: {0}", engine.waze.received) else null)
@@ -2187,7 +2200,7 @@ private fun MapColoursPicker(value: String, only: Set<String>? = null, onPick: (
                         drawRect(col(3), topLeft = androidx.compose.ui.geometry.Offset(w * 0.36f, 0f), size = androidx.compose.ui.geometry.Size(w * 0.06f, h))
                         drawRect(androidx.compose.ui.graphics.Color(0xFF2A7BE4), topLeft = androidx.compose.ui.geometry.Offset(w * 0.68f, 0f), size = androidx.compose.ui.geometry.Size(w * 0.05f, h))
                     }
-                    Text(name, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                    Text(name, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
                 }
             }
         }

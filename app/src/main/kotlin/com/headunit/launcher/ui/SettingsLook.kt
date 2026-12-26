@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  * The settings added in the version being made, by their English titles: they carry a "NEW" badge, and so does their page in the list.
  * Only ever the newest version's: empty this and start again with each new version.
  */
-internal val NEW_SETTINGS = setOf("Choosing a route")
+internal val NEW_SETTINGS = emptySet<String>()
 
 private val newShown: Set<String> get() = NEW_SETTINGS + NEW_SETTINGS.map { L.t(it) }
 internal fun isNewSetting(title: String) = NEW_SETTINGS.isNotEmpty() && title in newShown
@@ -210,7 +210,7 @@ internal fun SpringSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
 /** A thick slider: a filled bar with a gap round its handle, which grows while it's held; it ticks as it passes each step. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThickSlider(value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, source: MutableInteractionSource, onChange: (Float) -> Unit, onDone: () -> Unit) {
+internal fun ThickSlider(value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, source: MutableInteractionSource, onChange: (Float) -> Unit, brush: androidx.compose.ui.graphics.Brush? = null, onDone: () -> Unit) {
     val c = LocalVw.current
     val held = source.held()
     val grip = animateFloatAsState(if (held && AppLook.anim) 1f else 0f, spring(0.5f, 500f), label = "handle")
@@ -234,7 +234,7 @@ internal fun ThickSlider(value: Float, range: ClosedFloatingPointRange<Float>, s
                 fun bar(x0: Float, x1: Float, left: Boolean, color: Color, more: Float) {
                     if (x1 - x0 < 3.dp.toPx()) return
                     val p = Path().apply { addRoundRect(RoundRect(Rect(x0, -more, x1, size.height + more), if (left) out else small, if (left) small else out, if (left) small else out, if (left) out else small)) }
-                    drawPath(p, color)
+                    if (brush != null) drawPath(p, brush) else drawPath(p, color)
                 }
                 bar(at + gap, size.width, false, c.tile, 0f)
                 bar(0f, at - gap, true, c.accent, grow)

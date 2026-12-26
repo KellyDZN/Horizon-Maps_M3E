@@ -310,7 +310,7 @@ internal fun MusicHud(prefs: Prefs, design: String, height: Dp, stop: Dp, modifi
 }
 
 @Composable
-private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier) {
+private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, sample: Boolean = false) {
     val modifier: Modifier = Modifier
     val c = LocalVw.current
     val ctx = LocalContext.current
@@ -318,14 +318,14 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier) 
     val surface = c.surface.copy(alpha = 1f)
     val deep = lerp(surface, Color.Black, if (c.dark) 0.38f else 0.07f)
     // (kept: it stays open over turn lists, restarts and pauses until you close it)
-    var open by remember { mutableStateOf(prefs.b(PreferenceKeys.MUSIC_OPEN, false)) }
+    var open by remember { mutableStateOf(sample || prefs.b(PreferenceKeys.MUSIC_OPEN, false)) }
     var volOpen by remember { mutableStateOf(false) }
     var touched by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { if (!MediaNow.hasAccess && MediaNow.accessGranted(ctx)) MediaNow.recheck() }
+    LaunchedEffect(Unit) { if (!sample && !MediaNow.hasAccess && MediaNow.accessGranted(ctx)) MediaNow.recheck() }
     // (only the volume bar of designs 5 and 5B folds away, once it's left alone)
     LaunchedEffect(volOpen, touched) { if (volOpen) { delay(4_000); volOpen = false } }
     // (the volume keys on the device move the slider too)
-    LaunchedEffect(open) { while (open) { vol.refresh(); delay(700) } }
+    LaunchedEffect(open) { while (open && !sample) { vol.refresh(); delay(700) } }
 
     fun press(what: String) { touched++; MediaNow.press(ctx, what) }
     val playIcon = if (MediaNow.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
@@ -449,3 +449,7 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier) 
         }
     }
 }
+
+/** The player opened, in [design], for the settings. */
+@Composable
+internal fun MusicSample(prefs: Prefs, design: String) { Player(prefs, design, false, Modifier, sample = true) }

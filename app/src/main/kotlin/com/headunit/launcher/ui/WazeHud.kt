@@ -54,9 +54,12 @@ internal fun WazeDot(engine: NavEngine, modifier: Modifier) {
 internal fun WazePill(engine: NavEngine, modifier: Modifier) {
     // (read here, so only the pill redraws as the distance counts down)
     val w = engine.waze.warning ?: return
+    WazeFace(engine, w, engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f, modifier)
+}
+
+@Composable
+internal fun WazeFace(engine: NavEngine, w: WazeLink.Warning, design: String, pct: Float, modifier: Modifier = Modifier) {
     val c = LocalVw.current
-    val design = engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off")
-    val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
     val colour = wazeColour(w.kind)
     val icon = wazeIcon(w.kind)
     val dist = Geo.fmtDist(w.dist.toDouble(), engine.imperial)

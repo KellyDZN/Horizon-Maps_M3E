@@ -274,6 +274,7 @@ private fun maxInk(): Color = if (LocalVw.current.surface.luminance() > 0.5f) Co
 /** Your top speed on this trip (m/s), read on its own so nothing else is redrawn with every position. */
 @Composable
 private fun topSpeed(engine: NavEngine): Double? {
+    if (LocalSampleDesign.current != null) return 36.7
     val top by remember(engine) { derivedStateOf { engine.tripValues.max } }
     return top
 }
@@ -363,6 +364,7 @@ private class Slot(val x: Dp, val what: Ahead)
 /** The slim route bar: driven, traffic, a round symbol for each warning and a green flag at the end. */
 @Composable
 private fun CardBar(engine: NavEngine) {
+    if (LocalSampleDesign.current != null) { SampleBar(); return }
     val r = engine.route ?: return
     if (!engine.showRouteBar) return
     val c = LocalVw.current
@@ -621,6 +623,50 @@ private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close:
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- examples for the settings
+
+/** The route bar of an example trip: a third driven, a queue, two warnings and the flag. */
+@Composable
+private fun SampleBar() {
+    val c = LocalVw.current
+    val solid = c.surface.copy(alpha = 1f)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(32.dp)) {
+        val w = maxWidth
+        Canvas(Modifier.offset(y = 8.dp).fillMaxWidth().height(16.dp)) {
+            val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f))) }
+            clipPath(shape) {
+                drawRect(c.accent)
+                drawRect(Warn, Offset(size.width * 0.44f, 0f), Size(size.width * 0.07f, size.height))
+                drawRect(Bad, Offset(size.width * 0.51f, 0f), Size(size.width * 0.06f, size.height))
+                drawRect(c.accent.copy(alpha = 0.3f).compositeOver(solid), Offset.Zero, Size(size.width * 0.3f, size.height))
+            }
+        }
+        @Composable fun mark(x: Dp, color: Color, icon: ImageVector) = Box(Modifier.offset(x = x - 3.dp).size(32.dp).background(solid, CircleShape).padding(3.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        }
+        mark(w - 26.dp, Good, Icons.Rounded.Flag)
+        mark(w * 0.66f, wazeColour(WazeLink.CAMERA), wazeIcon(WazeLink.CAMERA))
+        Box(Modifier.offset(x = w * 0.3f - 6.dp, y = 1.dp).size(12.dp, 30.dp).background(solid, CircleShape).padding(2.dp).background(if (c.dark) Color.White else c.text, CircleShape))
+    }
+}
+
+/** The card along the bottom, in design [style]. */
+@Composable
+internal fun TripCardSample(engine: NavEngine, style: String) {
+    val c = LocalVw.current
+    val e = remember { EtaInfo("18:42", 21_000.0, 1140.0, 0) }
+    CompositionLocalProvider(LocalSampleDesign provides style) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().panel(10.dp, ExpressiveSheetShape, c.surface.copy(alpha = 1f)).padding(top = 12.dp)) {
+            val tint = delayTint(0, c.surface)
+            when (style) {
+                "compact" -> CompactTrip(engine, Geo.fmtDur(e.secs), L.t("time left"), tint, e.arrive, Geo.fmtDist(e.dist, engine.imperial))
+                "original" -> ExpressiveTrip(engine, Geo.fmtDur(e.secs), L.t("time left"), tint, e.arrive, Geo.fmtDist(e.dist, engine.imperial), false, onTap = {}, close = {})
+                else -> TripTop(engine, style, e, tint) { }
             }
         }
     }

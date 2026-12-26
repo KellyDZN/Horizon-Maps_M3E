@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Choosing between designs: every setting with designs now shows them as pictures to swipe through, drawn with your own theme's colours, instead of just "Design 1, 2, 3". Tap one to use it
 - New settings: a cleaner list with what each page is set to, and pages of joined cards with a sign for every setting. Long explanations wait behind a small i, sizes have thick sliders, and plain on/off settings are tiles
 - Settings that are new in this version carry a NEW badge
 - New route choice on an upright phone: the map in a rounded frame with each route's time on it, and the weather along the way. Swipe through slippery roads, rain and whatever else is likely, and the routes are compared by it, with the better one marked. Four designs, or the original, under Settings › HUD › Choosing a route
@@ -47,6 +48,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Going back from the route choice, with Android's back gesture or the X, slides it apart and brings the search back up; the route choice opens the same way
+- Custom colours (your own map theme) matches the new settings: a swatch for every part, a palette that fills the width, and thick colour sliders
+- Settings: the M3E and NEW badges sit under the setting's name, so long names no longer break into short lines
 - Mapbox's logo now sits in a small pill at the top right, on the home screen, while navigating and in the route choice (upright screen); tap it for the map credits
 - The Settings sign on the home screen is bolder and rounder
 - The weather bar always shows how likely slippery roads are, even at 0%

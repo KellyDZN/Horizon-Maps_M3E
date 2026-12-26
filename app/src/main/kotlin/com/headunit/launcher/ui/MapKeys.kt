@@ -372,3 +372,20 @@ private fun SheetMenu(engine: NavEngine, keys: List<MapKey>, closer: MapKey, fur
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
+
+/** The opened map menu in design [style], for the settings. */
+@Composable
+internal fun MapKeysSample(engine: NavEngine, style: String) {
+    val c = LocalVw.current
+    val keys = remember(L.locale) { listOf(MapKey(L.t("Compass"), null, compass = true, act = {}), MapKey(L.t("Map"), Glyphs.layers, active = true, act = {}), MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Color(0xFFFFB020), act = {}),
+        MapKey(L.t("Overview"), Glyphs.overview, act = {})) }
+    val plus = MapKey("+", Glyphs.plus, act = {}); val minus = MapKey("−", Glyphs.minus, act = {})
+    when (style) {
+        "cookie" -> PillMenu(engine, keys, {}, {})
+        "sheet" -> SheetMenu(engine, keys, plus, minus, 0.0, {}, {})
+        "stock" -> Column(Modifier.panel(6.dp, RoundedCornerShape(26.dp), c.surface), horizontalAlignment = Alignment.CenterHorizontally) {
+            for (k in keys + plus + minus) Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { KeyFace(engine, k, k.tint ?: c.text, 24.dp) }
+        }
+        else -> ColumnMenu(engine, keys, listOf(plus, minus), {}, {})
+    }
+}

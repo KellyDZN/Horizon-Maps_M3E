@@ -40,6 +40,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -463,4 +464,37 @@ private fun Board(hits: List<Hit>, sel: Int, f: Look2, modifier: Modifier) {
         }
     }
     GoButton(hits[sel], f)
+}
+
+// ---- examples for the settings ----
+
+/** The list of places found in design [look], with three filling stations. */
+@Composable
+internal fun FindSample(look: String) {
+    val hits = remember(L.locale) {
+        listOf(Triple("Aral", 2800.0, 200.9), Triple("Shell", 11_000.0, 203.9), Triple("Avia", 16_000.0, 198.9), Triple("Esso", 21_000.0, 204.9)).mapIndexed { i, (n, far, price) ->
+            val near = L.t("{0} ahead", Geo.fmtDist(far, false))
+            Hit("s$i", n, near + " · " + L.t("just off your route"), near, price, "€", if (i == 0) 1 else 2, true, far, "", "", {}, {})
+        }
+    }
+    CompositionLocalProvider(LocalVw provides deepVw(LocalVw.current)) {
+        val c = LocalVw.current
+        val (sign, tint) = findSign("fuel")
+        val f = Look2(sign, tint, 198.9, L.t("Add as a stop"), true)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(c.surface.copy(alpha = 1f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { SignDot(f, 46.dp, true); Words(L.t("Fuel"), 22.sp, c.text, Modifier.padding(start = 12.dp)) }
+            if (look != "2" && look != "4" && look != "stock") SortRow(listOf(Sort("a", L.t("Detour")), Sort("b", L.t("Price")), Sort("c", L.t("Nearest"))), "a") { }
+            when (look) {
+                "2" -> Carousel(hits, 0, f)
+                "3" -> AlongLine(hits, 0, f, Modifier.weight(1f, fill = false))
+                "4" -> BestFirst(hits, 0, f, Modifier.weight(1f, fill = false))
+                "5" -> Board(hits, 0, f, Modifier.weight(1f, fill = false))
+                "stock" -> for (h in hits.take(3)) Row(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Words(h.name, 17.sp, c.text, weight = FontWeight.Medium); Words(h.near, 13.sp, c.sub, weight = FontWeight.Medium) }
+                    Price(h, 17.sp, c.text)
+                }
+                else -> Rows(hits.take(3), 0, f, Modifier.weight(1f, fill = false))
+            }
+        }
+    }
 }

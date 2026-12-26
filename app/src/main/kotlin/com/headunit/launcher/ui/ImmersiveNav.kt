@@ -355,6 +355,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
     BackHandler(enabled = quickReportOpen) { quickReportOpen = false }
     val routing = engine.route != null && !engine.previewing
     val previewing = engine.previewing
+    // back from choosing a route: the search and its card come up again as the choice slides away
+    val homeIn = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(previewing) {
+        if (previewing) homeIn.snapTo(0f)
+        else if (homeIn.value < 1f) { if (com.headunit.launcher.AppLook.anim) homeIn.animateTo(1f, tween(380, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) else homeIn.snapTo(1f) }
+    }
     val simple by remember { derivedStateOf { engine.driving && engine.prefs.b(PreferenceKeys.DRIVESIMPLE, true) } }
     // Clean view has two states: Full (0) and Map only (2). Older saved Minimal (1) is migrated to Full.
     val savedCleanView = engine.prefs.i(PreferenceKeys.CLEAN_VIEW, 0)
@@ -1173,7 +1179,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     .heightIn(max = (screenH - imeDp - tripH - 56.dp).coerceAtLeast(140.dp))) { ImmResults(engine, q) { q = "" } }
                 val sheetBelow = homeSheetUp && !searchFocused
                 Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().imePadding()
-                    .onSizeChanged { tripPx = it.height; tripWPx = it.width }.onGloballyPositioned { report(1, it.boundsInParent()) }) {
+                    .onSizeChanged { tripPx = it.height; tripWPx = it.width }.onGloballyPositioned { report(1, it.boundsInParent()) }
+                    .graphicsLayer { translationY = size.height * (1f - homeIn.value) }) {
                     HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
                         { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = sheetBelow, search = searchBar, dragged = pullHome) { homeDraft = it }
                 }
@@ -1182,7 +1189,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if ((engine.nearbyKind ?: "") in FIND_KINDS && findLook(engine) != "stock") FindSheet(engine, Modifier.fillMaxWidth().heightIn(max = screenH * 0.56f))
                 else NearbyCard(engine, sheet = true, screenH = screenH)
             } else if (homeSheetUp) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
-                .onGloballyPositioned { report(1, it.boundsInParent()) }) {
+                .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * (1f - homeIn.value) }) {
                 // (in the trip card's place: everything that keeps clear of the trip card, the speed, re-centre and your arrow, keeps
                 // clear of the sheet the same way)
                 HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = true, search = null, dragged = pullHome) { homeDraft = it }
@@ -1971,7 +1978,7 @@ private fun SpeedWithNext(engine: NavEngine) {
     val k = if (engine.imperial) 2.23694 else 3.6
     // with the speedometer ring, the limit sign pokes up above the ring's top corner: the gap leaves room for it, so the two
     // don't overlap (on the car screen they did)
-    val ringSign = (engine.prefs.b(PreferenceKeys.SPEEDRING, true) || speedStyle(engine) != "stock") && shownLimit(engine) != null && engine.prefs.b(PreferenceKeys.MAPSPEED, true) && !carCompactSpeed(engine)
+    val ringSign = (engine.prefs.b(PreferenceKeys.SPEEDRING, true) || (LocalSampleDesign.current ?: speedStyle(engine)) != "stock") && shownLimit(engine) != null && engine.prefs.b(PreferenceKeys.MAPSPEED, true) && !carCompactSpeed(engine)
     // (on the car screen the upcoming limit follows Speed-limit sign size, like the main sign: it was small on an 8-inch screen)
     val ls = if (shownCar(engine)) engine.prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).coerceIn(80, 170) / 100f else 1f
     val dNext = LocalDensity.current
@@ -2062,7 +2069,7 @@ private fun SpeedBlockFixedText(engine: NavEngine) {
     val k = if (engine.imperial) 2.23694 else 3.6
     if (carCompactSpeed(engine)) { SpeedPill(engine, show, k); return }
     // the new speedometers (this screen only; the car screen has its own settings)
-    if (show && !shownCar(engine)) speedStyle(engine).let { if (it != "stock") { SpeedDesign(engine, it, k); return } }
+    if (show && !shownCar(engine)) (LocalSampleDesign.current ?: speedStyle(engine)).let { if (it != "stock") { SpeedDesign(engine, it, k); return } }
     // swapped round (Settings > Speed display > Big speed limit sign): only with a limit known, else the speedometer as usual
     if (show && lim != null && engine.prefs.b(PreferenceKeys.SPEED_SWAP, false)) { SwappedSpeed(engine, k); return }
     // the Horizon theme: the limit sign on top of a dark block with your speed in it, as in Mapbox's navigation demo
@@ -2223,7 +2230,7 @@ internal fun ImmTurnCard(
     /** Extra row along the bottom of the card (Android Auto puts the hazards ahead there). */
     footer: (@Composable () -> Unit)? = null,
 ) { TextSides {
-    val design = turnDesign(engine)
+    val design = LocalSampleDesign.current ?: turnDesign(engine)
     if (!car && !compact && design != "stock") {
         DesignTurnCard(engine, t, design, slim, footer, turnCardPair(engine).second)
         return@TextSides
@@ -3929,4 +3936,22 @@ internal fun SettingsCardsPreview(engine: NavEngine, car: Boolean, maxHeightDp: 
             }
         }
     }
+}
+
+/** The turn card in [design], for the settings: right in 300 m, with its lanes. */
+@Composable
+internal fun TurnSample(engine: NavEngine, design: String) {
+    val t = remember(L.locale) {
+        com.headunit.launcher.TurnInfo(300.0, "Hauptstraße", "TURN_RIGHT", "TURN_LEFT", L.t("Then {0}", Geo.maneuverText("TURN_LEFT")),
+            com.headunit.launcher.LaneSec(0.0, 1.0, listOf(com.headunit.launcher.Lane(listOf("LEFT"), null), com.headunit.launcher.Lane(listOf("STRAIGHT"), null), com.headunit.launcher.Lane(listOf("RIGHT"), "RIGHT"))))
+    }
+    CompositionLocalProvider(LocalSampleDesign provides design) { ImmTurnCard(engine, t) }
+}
+
+/** The speedometer in [design], for the settings: 46 in a 50 limit. */
+@Composable
+internal fun SpeedSample(engine: NavEngine, design: String) {
+    val k = if (engine.imperial) 2.23694 else 3.6
+    val demo = remember(k) { SpeedDemo((if (engine.imperial) 30 else 50) / k, (if (engine.imperial) 27 else 44) / k, false, true) }
+    CompositionLocalProvider(LocalSpeedDemo provides demo, LocalSampleDesign provides design) { SpeedBlock(engine) }
 }

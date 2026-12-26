@@ -480,3 +480,15 @@ private fun Tile(icon: ImageVector, label: String, value: String, modifier: Modi
         Figure(value, 13.sp, c.text, Modifier.padding(start = 4.dp))
     }
 }
+
+/** The trip values in design [style], for the settings. */
+@Composable
+internal fun TripHudSample(engine: NavEngine, style: String) {
+    val c = LocalVw.current
+    val v = remember { TripValues(avg = 24.2, max = 36.7, plan = 22.8, gained = 2, running = true, seconds = 1260, metres = 28_000.0, standing = 80, gainedSecs = 210, lostSecs = 70,
+        progress = 0.56f, planProgress = 0.47f, sectors = listOf(1, 1, 0, -1, 1, 1), started = true) }
+    val k = if (engine.imperial) 2.23694 else 3.6
+    Box(Modifier.size(104.dp).background(c.surface.copy(alpha = 1f), CircleShape), contentAlignment = Alignment.Center) {
+        when (style) { "s" -> RouteRing(v, k, 6.dp); "r" -> Race(v, k); else -> BalanceRing(v, k, 6.dp) }
+    }
+}

@@ -134,9 +134,12 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
                 Column(Modifier.weight(1f, fill = false)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, color = c.text, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
-                        if (LocalFork.current) Badge("M3E", Color(0xFFC9B6FF), Color(0xFF2A1A5E), Modifier.padding(start = 6.dp))
-                        if (isNewSetting(title)) NewBadge(Modifier.padding(start = 5.dp))
                         if (folded) InfoSign(told, c.sub) { told = !told }
+                    }
+                    // (on a line of their own: beside the name they left it too little room)
+                    if (LocalFork.current || isNewSetting(title)) Row(Modifier.padding(top = 1.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (LocalFork.current) Badge("M3E", Color(0xFFC9B6FF), Color(0xFF2A1A5E))
+                        if (isNewSetting(title)) NewBadge()
                     }
                     if (!sub.isNullOrBlank() && (!folded || told)) Text(sub, color = c.sub, fontSize = 14.sp, lineHeight = 18.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
                 }
@@ -269,7 +272,7 @@ internal fun ValuePill(text: String, modifier: Modifier = Modifier) {
 
 /** Joined buttons across the width: the one chosen is round, filled and a little wider; it springs over to the next. */
 @Composable
-private fun Joined(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
+internal fun Joined(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
     val c = LocalVw.current
     val anim = com.headunit.launcher.AppLook.anim
     Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
