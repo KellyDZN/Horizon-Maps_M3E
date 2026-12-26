@@ -104,6 +104,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Back gesture on a route: it closed the app while music was showing. Several of those in a row also put the map on its lightest setting, where map colours don't show; that is put right by itself once
+- Picking map colours on the Lightest map did nothing: the map now goes back to one that shows them
+- The strips behind the clock and the gesture bar kept the previous page's or theme's colour
 - The trip card's music player now also shows the queue of music apps that only offer it to cars and watches, such as Namida
 - The compass and menu buttons no longer sit on top of the search results on the upright home screen
 - Android's back gesture goes back to the search screen from the route choice, a held spot, search results and lists of places, instead of closing the app

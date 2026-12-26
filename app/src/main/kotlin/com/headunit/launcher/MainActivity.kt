@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
                 val stamp = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.UK).format(java.util.Date())
                 crashFile.writeText("Horizon Nav ${BuildConfig.VERSION_NAME} · $stamp\nThread ${t.name}\n" + android.util.Log.getStackTraceString(e).take(3000))
             } catch (x: Throwable) { }
+            // (seen and written down here: not one of the silent freezes that the safe start below turns the map down for)
+            try { boot.edit().putBoolean(CrashGuardPrefs.STARTING, false).commit() } catch (x: Throwable) { }
             // a crash in the first 25 seconds counts as "crashed while starting"
             try { if (System.currentTimeMillis() - startedAt < 25_000L) boot.edit().putInt(CrashGuardPrefs.START_FAILURES, boot.getInt(CrashGuardPrefs.START_FAILURES, 0) + 1).commit() } catch (x: Throwable) { }
             prev?.uncaughtException(t, e)
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
         // once the map has run for 25 seconds, or when the app is closed normally; if it's still set on the next start, that start
         // went wrong. After three in a row the heavy map features are turned down (a fourth turns the map down to Lightest), and
         // the app says so once, so it can be turned back up in Settings.
+        try { mapBack(boot, prefs) } catch (e: Throwable) { }
         val safeLevel = try { safeStart(boot, prefs) } catch (e: Throwable) { 0 }
         // the whole head unit restarting while the app was open (which nothing above can see): after two, safer drawing
         val sessionStep = try { SessionWatch.onStartup(applicationContext, prefs) } catch (e: Throwable) { 0 }
@@ -422,6 +425,23 @@ private fun NoGlesPage(gl: Int) {
         androidx.compose.material3.Text(L.t("This head unit can't draw the Mapbox map"), color = fg, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         androidx.compose.material3.Text(L.t("Horizon Nav needs OpenGL ES 3.0 graphics, and this unit has version {0}. Versions of Horizon Nav from before the Mapbox map work on older graphics, if you still have one.", "${gl shr 16}.${gl and 0xFFFF}"), color = fg.copy(alpha = 0.8f), fontSize = 16.sp)
     }
+}
+
+/**
+ * Once: the back gesture on a route closed the app, and after a few of those the safe start put the map on Lightest at 30 frames a
+ * second, where no map colours show. Puts a phone it happened to back on the full map.
+ */
+private fun mapBack(boot: android.content.SharedPreferences, prefs: Prefs) {
+    if (prefs.b("mapback1", false)) return
+    prefs.put("mapback1", true)
+    if (prefs.s(PreferenceKeys.MAP_DETAIL, "full") == "full" || prefs.s(PreferenceKeys.MAP_FPS, "") != "30" || !DeviceClass.strong()) return
+    prefs.put(PreferenceKeys.MAP_DETAIL, "full"); prefs.put(PreferenceKeys.MAP_FPS, "auto")
+    for (k in listOf(PreferenceKeys.LAMPS, PreferenceKeys.FURNITURE3D, PreferenceKeys.RAIN_EFFECTS, PreferenceKeys.FACADES, PreferenceKeys.LANDMARKS3D)) prefs.put(k, true)
+    if (!prefs.b(PreferenceKeys.MAPFAST, true)) {
+        prefs.put(PreferenceKeys.MAPFAST, true); prefs.put(PreferenceKeys.MAP_RESOLUTION, "80")
+        for (k in listOf(PreferenceKeys.MOONLIT, PreferenceKeys.SUN_REAL)) prefs.put(k, true)
+    }
+    boot.edit().putBoolean(CrashGuardPrefs.STARTING, false).putInt(CrashGuardPrefs.BAD_STARTS, 0).commit()
 }
 
 /**

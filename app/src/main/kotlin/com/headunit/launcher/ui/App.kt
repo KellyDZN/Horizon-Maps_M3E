@@ -618,19 +618,20 @@ internal fun SafeArea(prefs: Prefs, content: @Composable () -> Unit) {
     val ins = if (full) notchInsets() else notchInsets().union(WindowInsets.systemBars)
     androidx.compose.foundation.layout.Box(
         // (drawn in the colour of whatever page is showing, so the strips behind the clock and the gesture bar belong to it)
-        Modifier.fillMaxSize().drawBehind { drawRect(BarUi.color.value) }.windowInsetsPadding(ins),
+        Modifier.fillMaxSize().drawBehind { drawRect(BarUi.color.value.value) }.windowInsetsPadding(ins),
     ) { content() }
 }
 
 /** The colour behind the status and navigation bars: the page's own, set by [BarColour]. Black until there is one. */
-internal object BarUi { val color = mutableStateOf(Color.Black) }
+internal object BarUi { val color = mutableStateOf<androidx.compose.runtime.State<Color>>(mutableStateOf(Color.Black)) }
 
 /** Colours the strips behind the clock and the gesture bar like the page showing, and their signs dark on a light one. */
 @Composable
 private fun BarColour(color: Color) {
     val act = findActivity(LocalContext.current)
-    val now by androidx.compose.animation.animateColorAsState(color.copy(alpha = 1f), androidx.compose.animation.core.tween(if (com.headunit.launcher.AppLook.anim) 260 else 0), label = "bars")
-    androidx.compose.runtime.SideEffect { BarUi.color.value = now }
+    // (handed over as it is and read where it's drawn: read here it wasn't followed, and the strips kept the colour before)
+    val now = androidx.compose.animation.animateColorAsState(color.copy(alpha = 1f), androidx.compose.animation.core.tween(if (com.headunit.launcher.AppLook.anim) 260 else 0), label = "bars")
+    androidx.compose.runtime.SideEffect { if (BarUi.color.value !== now) BarUi.color.value = now }
     LaunchedEffect(color, act) {
         val w = act?.window ?: return@LaunchedEffect
         try {

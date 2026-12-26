@@ -760,7 +760,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     if (com.headunit.launcher.ScreenFit.needsRoom(cover, narrow)) phoneTight = true
                                 }
                                 CompositionLocalProvider(LocalDensity provides Density(turnDensity.density * cardSize, turnDensity.fontScale),
-                                    LocalCardBottom provides { y: Float -> cardBottomPx = y }) {
+                                    // (not while the cards slide off with the back gesture: what hangs under the card would follow it up, off the screen)
+                                    LocalCardBottom provides { y: Float -> if (gone() <= 0f) cardBottomPx = y }) {
                                     // the lines along its bottom (average speed check, services, parking...: they were cards of
                                     // their own under it), as many as keep it clear of the trip card at the bottom of the screen
                                     val freePx = boxTopPx + boxH - tripPx - with(dens) { 26.dp.toPx() } - turnBottomPx
@@ -783,7 +784,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     // (one under the other: inside the animated block they were drawn on top of each other, so a warning
                                     // "under" the turn card covered its top, the turn and the distance)
                                     Column {
-                                    Column(Modifier.onGloballyPositioned { turnBottomPx = it.positionInRoot().y + it.size.height }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.onGloballyPositioned { if (gone() <= 0f) turnBottomPx = it.positionInRoot().y + it.size.height }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (routeSheet && !altFocus && turnDesign(engine) == "stock") {
                                             val baseDensity = LocalDensity.current
                                             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * 0.92f, baseDensity.fontScale)) {
@@ -1300,7 +1301,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             !previewing && !altFocus && !sheet && !tripOpen && engine.arrival == null && engine.nearbyKind == null && com.headunit.launcher.MediaNow.showing()) {
             val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
             if (anchor > 0f) {
-                val top = with(dens) { (anchor - boxTopPx).toDp() } + 8.dp
+                val top = with(dens) { (anchor - boxTopPx).coerceAtLeast(0f).toDp() } + 8.dp
                 val room = with(dens) { (boxH - tripPx).toDp() } - top - 8.dp
                 // how far down the folded cover may be slid: above whatever sits in the bottom left corner
                 val stopPx = with(dens) {
@@ -1311,7 +1312,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     y
                 }
                 val stop = (with(dens) { stopPx.toDp() } - top).coerceIn(0.dp, room.coerceAtLeast(0.dp))
-                MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = 14.dp, top = top))
+                MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, Modifier.align(Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = 1f - gone() }.padding(start = 14.dp, top = top))
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&

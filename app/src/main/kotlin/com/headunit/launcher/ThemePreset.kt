@@ -140,6 +140,8 @@ object ThemePresets {
 
     /** Puts the map's night into [p]'s colours. Colours of your own that aren't saved anywhere are first kept under Your themes, as [keepAs]. */
     fun pickMap(prefs: Prefs, p: ThemePreset, keepAs: String = L.t("My theme")) {
+        // (the Lightest map is Mapbox's old one, which takes no colours: picking some would do nothing)
+        if (prefs.mapDetail() == "lightest") prefs.put(PreferenceKeys.MAP_DETAIL, if (DeviceClass.strong()) "full" else "lite")
         val now = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")
         val night = prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""); val day = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
         val spec = CustomLook.parse(night)
