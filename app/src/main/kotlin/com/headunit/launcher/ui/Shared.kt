@@ -167,7 +167,9 @@ fun FogOverlay(modifier: Modifier = Modifier) {
     val night = LocalVw.current.dark
     val col = if (night) Color(0xFF9AA3B5) else Color(0xFFF2F4F7)
     androidx.compose.foundation.Canvas(modifier) {
-        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(col.copy(alpha = 0.55f), col.copy(alpha = 0.22f), col.copy(alpha = 0.08f))), Offset.Zero, size)
+        // (by night only a breath of it at the very top: over the whole map it turned every set of night colours, and the route, the same grey)
+        if (night) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(col.copy(alpha = 0.16f), col.copy(alpha = 0f)), 0f, size.height * 0.3f), Offset.Zero, size.copy(height = size.height * 0.3f))
+        else drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(col.copy(alpha = 0.55f), col.copy(alpha = 0.22f), col.copy(alpha = 0.08f))), Offset.Zero, size)
     }
 }
 
