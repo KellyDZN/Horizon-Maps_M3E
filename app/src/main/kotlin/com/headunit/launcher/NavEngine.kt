@@ -1985,6 +1985,33 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     class RouteTag(val route: Int, val pos: LL, val look: MapBinding.PinLook, val top: Boolean)
     private var routeTags: List<RouteTag> = emptyList()
 
+    /** The stop (or the end of the trip) tapped on the trip card: the map shows it, with its name on a pin, until it goes back to you. */
+    var stopShownAt by mutableStateOf<LL?>(null)
+        private set
+
+    fun showStop(p: Place, text: String) {
+        if (isCar || route == null || previewing || chain != null || chainBusy) return
+        following = false
+        stopShownAt = p.pos
+        val ink = pinInks
+        val look = MapBinding.PinLook("pill", "mark", text, ink?.get(2) ?: 0xFF8AB4F8.toInt(), ink?.get(3) ?: 0xFF0C1C38.toInt(), 0, true)
+        showRouteTags(listOf(RouteTag(-1, p.pos, look, true)))
+        scope.launch {
+            // (once the card has folded, so the stop lands in the middle of what's left of the map)
+            delay(340)
+            if (stopShownAt != p.pos || following) return@launch
+            val top = panels[0][3].toDouble().let { if (it in 0.02..0.5) it else 0.12 }
+            val low = panels[1][1].toDouble().let { if (it in 0.5..0.98) it else 0.85 }
+            try { map.fitFrac(listOf(LL(p.pos.lat - 0.0013, p.pos.lon - 0.0013), LL(p.pos.lat + 0.0013, p.pos.lon + 0.0013)), 0.16, top + 0.04, 0.16, (1.0 - low) + 0.04) } catch (e: Exception) { }
+        }
+        scheduleRecentre(15_000)
+    }
+
+    /** Back from a stop looked at to the drive. */
+    fun leaveStop() { if (stopShownAt != null) recenter() }
+
+    private fun dropStopPin() { if (stopShownAt == null) return; stopShownAt = null; showRouteTags(emptyList()) }
+
     fun showRouteTags(l: List<RouteTag>) {
         if (l.isEmpty() && routeTags.isEmpty()) return
         // (the same pins as the places found, whose list has them to itself while it's open)
@@ -4453,6 +4480,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     fun endRoute() {
         voiceHold = false
+        dropStopPin()
         saveRide(); routeStats.reset(); tripValues = TripValues()
         resetTripMode()
         // (what ended a trip under way, for the problem report: a route that ends by itself, as on carlb051's Home button, #226)
@@ -4516,6 +4544,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var homeSheetSize by mutableIntStateOf(2)
 
     fun recenter(byUser: Boolean = false) {
+        dropStopPin()
         homeTucked = false
         // re-centring yourself while stopped means you want your usual view: the flat "traffic round you" view (after 30 s stopped)
         // came straight back as the zoom was reset, so re-centre always gave a top-down map (bluelions25, #312). It comes back
@@ -9667,11 +9696,18 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
     }
 
+    private val spans = HashMap<String, Double>()
+    /** How long an incident's stretch of road is. */
+    private fun spanOf(i: Incident): Double {
+        if (spans.size > 300) spans.clear()
+        return spans.getOrPut(i.id + "|" + i.pts.size) { var d = 0.0; for (n in 1 until i.pts.size) d += Geo.dist(i.pts[n - 1], i.pts[n]); d }
+    }
+
     /** The markers of the route bar and route band: everything known along the route, the most important first. */
     private fun updateBar(r: Route, progress: Double, pl: Placed?) {
         // (with the bar switched off too: the trip card's road and list show them as well)
         val ev = ArrayList<BarEvent>()
-        if (incFor === r) for ((inc, off, label) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat), label, inc.delaySec / 60)
+        if (incFor === r) for ((inc, off, label) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat), label, inc.delaySec / 60, span = spanOf(inc))
         if (camerasOn() && camsRoute === r) for ((_, off) in routeCams) ev += BarEvent(off, "camera")
         if (pl != null) {
             for (a in pl.avg) ev += BarEvent(a.start, "avg", limit = a.def.limit)

@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Trip card, swiped up: three new pages. A music player on the song's own artwork, with a wave to slide along, shuffle and repeat; tap the artwork for the songs that come next and tap one to play it
+- Trip card, stops page: drag your stops and the destination into another order, swipe one to the right to take it out, or tap it to see it in the middle of the map. The map goes back to the drive after 15 seconds
+- Trip card, what's ahead: every roadworks, jam, camera and hazard on the route with its distance, time, length and delay. Three designs under Settings, HUD
 - Search page on an upright screen: tap the search bar and it rises to the top, over a page of its own instead of the map, with your recent places and find buttons before you type and drive times beside the results. Four designs under Settings, HUD: a list with filters, the best match big, tiles, or sorted by distance
 - Choosing between designs: every setting with designs now shows them as pictures to swipe through, drawn with your own theme's colours, instead of just "Design 1, 2, 3". Tap one to use it
 - New settings: a cleaner list with what each page is set to, and pages of joined cards with a sign for every setting. Long explanations wait behind a small i, sizes have thick sliders, and plain on/off settings are tiles
@@ -49,6 +52,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- The trip card at the bottom has the same darker fields as the turn card and the stops page
 - Going back from the route choice, with Android's back gesture or the X, slides it apart and brings the search back up; the route choice opens the same way
 - Custom colours (your own map theme) matches the new settings: a swatch for every part, a palette that fills the width, and thick colour sliders
 - Settings: the M3E and NEW badges sit under the setting's name, so long names no longer break into short lines

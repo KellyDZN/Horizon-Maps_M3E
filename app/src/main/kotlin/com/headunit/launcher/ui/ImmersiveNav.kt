@@ -390,13 +390,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val hClass = com.headunit.launcher.ScreenFit.heightClass(heightDp)
         // the trip sheet pulled up (also steps the turn card down to one line)
         var tripOpen by remember { mutableStateOf(false) }
-        // (Fuel tapped on the notification; the older cards have no stops page, so there it's the usual list)
+        // (Fuel tapped on the notification)
         LaunchedEffect(engine.stopsAsked) {
             if (engine.stopsAsked > 0 && engine.route != null) {
                 engine.stopsAsked = 0
-                val style = tripCardStyle(engine.prefs)
-                if (style == "compact" || style == "original") engine.loadNearby(if (engine.hideFuel) "charging" else "fuel", false)
-                else { engine.prefs.put(PreferenceKeys.TRIP_PAGE, 2); tripOpen = true }
+                engine.loadNearby(if (engine.hideFuel) "charging" else "fuel", false)
             }
         }
         // Landscape (a phone held sideways, a head unit, a tablet): the cards are sized as a share of the width (about 30%, at least 90%
@@ -1340,13 +1338,14 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         // ---- bottom centre: re-centre once you have panned away, or zoomed in / out with the buttons (it puts the zoom back to automatic)
         AnimatedVisibility(
-            !previewing && away && (!recentreWithZoom || (!routing && engine.walk == null && engine.following && kotlin.math.abs(engine.zoomOffset) > 0.01)), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
+            !previewing && away && (engine.stopShownAt != null || !recentreWithZoom || (!routing && engine.walk == null && engine.following && kotlin.math.abs(engine.zoomOffset) > 0.01)), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
                 // (on a walk: above the walk's bottom card, which is measured by the card itself; read at layout time, so the screen isn't redrawn)
                 .offset { androidx.compose.ui.unit.IntOffset(0, -engine.walkBarPx) },
             enter = fadeIn(tween(200)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 0.85f), exit = fadeOut(tween(150)) + androidx.compose.animation.scaleOut(tween(150), targetScale = 0.9f),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!recentreWithZoom) ImmPill(L.t("Re-centre"), { engine.recenter(byUser = true) }, Icons.Rounded.MyLocation, filled = true)
+                if (engine.stopShownAt != null) ImmPill(L.t("Back to the drive"), { engine.leaveStop() }, Icons.Rounded.Navigation, filled = true)
+                else if (!recentreWithZoom) ImmPill(L.t("Re-centre"), { engine.recenter(byUser = true) }, Icons.Rounded.MyLocation, filled = true)
                 // zoomed with + and - while following you, with no route: keep this as your normal zoom
                 if (!routing && engine.walk == null && engine.following && kotlin.math.abs(engine.zoomOffset) > 0.01) ImmPill(L.t("Make this my default"), { engine.saveZoomAsDefault() }, Icons.Rounded.ZoomIn)
             }
@@ -2462,6 +2461,14 @@ internal fun ImmTurnCard(
 @Composable
 private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com.headunit.launcher.ScreenFit.HeightClass, open: Boolean, setOpen: (Boolean) -> Unit,
     onOptions: () -> Unit, onReport: () -> Unit) {
+    // (its fields as dark as the turn card's and the stops page's)
+    val base = LocalVw.current
+    CompositionLocalProvider(LocalVw provides remember(base) { deepVw(base) }) { TripSheetBody(engine, media, screenH, level, open, setOpen, onOptions, onReport) }
+}
+
+@Composable
+private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level: com.headunit.launcher.ScreenFit.HeightClass, open: Boolean, setOpen: (Boolean) -> Unit,
+    onOptions: () -> Unit, onReport: () -> Unit) {
     val c = LocalVw.current
     val e = engine.eta ?: return
     // Slim by default: the handle, the thin route bar, the figures with Add stop and End. The rest (the next stop, services and
@@ -2549,7 +2556,7 @@ private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com
                     androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.6f, 380f)) { it / 5 },
             exit = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
-            if (band) TripPages(engine, e, minOf(264.dp, screenH * 0.42f), onTouch = { touched++ }, close = { setOpen(false) })
+            if (band) TripPages(engine, minOf(302.dp, screenH * 0.42f), onTouch = { touched++ }, close = { setOpen(false) })
             else Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (compact) TripActions(engine, onTap = { touched++ }, close = { setOpen(false) })

@@ -255,6 +255,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Choosing a route", "The routes with the weather on the way (upright phone)", "HUD", 13),
     SettingRef("Search page", "Opens over the whole screen when you tap the search bar (upright screen)", "HUD", 13),
     SettingRef("Fuel, parking and toilets", "How the places found look, in the list and as pins on the map", "HUD", 13),
+    SettingRef("What's ahead on the trip card", "The last page when you swipe the card up: roadworks, jams, cameras and more, with details", "HUD", 13),
     SettingRef("Music player", "A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)", "HUD", 13),
     SettingRef("Map buttons while navigating", "Above the trip values on an upright screen: the compass and More, opening to all buttons", "HUD", 13),
     SettingRef("Speedometer ring", "Fills towards the limit, turning amber then red", "Speed display", 13),

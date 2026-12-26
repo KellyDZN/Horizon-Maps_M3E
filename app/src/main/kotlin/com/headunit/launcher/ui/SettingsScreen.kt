@@ -1637,6 +1637,9 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SDesigns(L.t("Fuel, parking and toilets"), L.t("How the places found look, in the list and as pins on the map"),
                 listOf("1" to "Design 1", "2" to "Design 2", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")),
                 findLook(engine), SampleSize(238, 330, 400, 555), { prefs.put(PreferenceKeys.FIND_LOOK, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter).padding(10.dp)) { FindSample(it) } }
+            SDesigns(L.t("What's ahead on the trip card"), L.t("The last page when you swipe the card up: roadworks, jams, cameras and more, with details"),
+                listOf("a" to "Design A", "b" to "Design B", "c" to "Design C"),
+                eventsLook(engine), SampleSize(270, 208, 400, 308), { prefs.put(PreferenceKeys.EVENTS_LOOK, it) }) { EventsSample(engine, it) }
             SDesigns(L.t("Music player"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
                 prefs.s(PreferenceKeys.MUSIC_HUD, "5"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }

@@ -22,7 +22,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +91,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -223,6 +227,65 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
                     key(g) { Box(Modifier.padding(top = 10.dp)) { UndoBar(g.place.name, { if (gone === g) gone = null }) { stops = stops.toMutableList().also { it.add(g.at.coerceIn(0, it.size), g.place) }; gone = null } } }
                 }
                 if (changed) Box(Modifier.padding(top = 10.dp)) { UpdateRow(engine, fits, { undo() }) { goal?.let { engine.setTrip(stops, it) }; onClose() } }
+            }
+        }
+    }
+}
+
+/**
+ * The trip card's page of stops: the same rows as on the stops page, to be dragged into another order and swiped away; a tap shows
+ * the stop on the map. Nothing changes until "Update route" is tapped, which takes the place of "Add stop" meanwhile.
+ */
+@Composable
+internal fun HudStops(engine: NavEngine, height: androidx.compose.ui.unit.Dp, onTouch: () -> Unit, close: () -> Unit) {
+    val c = LocalVw.current
+    var stops by remember(engine.via) { mutableStateOf(engine.via) }
+    var goal by remember(engine.dest) { mutableStateOf(engine.dest) }
+    val all = stops + listOfNotNull(goal)
+    var gone by remember(engine.via) { mutableStateOf<Gone?>(null) }
+    var plan by remember { mutableStateOf<Pair<List<Place>, NavEngine.StopPlan>?>(null) }
+    LaunchedEffect(all) {
+        if (stops.isEmpty() && stops == engine.via && goal == engine.dest) { plan = null; return@LaunchedEffect }
+        delay(600)
+        for (n in 1..4) {
+            val r = engine.planStops(stops, goal) { plan = all to it }
+            if (r != null) { plan = all to r; if (stops.size > 4 || r.adds.none { it == null }) break }
+            delay(5000L * n)
+        }
+    }
+    val fits = plan?.takeIf { it.first == all }?.second
+    val changed = stops != engine.via || goal != engine.dest
+    // (a changed list isn't lost by the card folding away on its own)
+    LaunchedEffect(changed) { while (changed) { onTouch(); delay(10_000) } }
+    val speak = rememberVoiceInput(L.t("Search for a stop to add")) { said -> if (said.isNotBlank()) { close(); engine.openStopSearch(said.trim()) } }
+    Column(Modifier.fillMaxWidth().height(height)) {
+        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).calmScroll()) {
+            StopRows(engine, all, goal != null, fits, !changed, -1,
+                change = { l -> onTouch(); if (goal != null && l.isNotEmpty()) { stops = l.dropLast(1); goal = l.last() } else stops = l; gone = null },
+                remove = { i -> onTouch(); stops.getOrNull(i)?.let { p -> stops = stops.filterIndexed { n, _ -> n != i }; gone = Gone(p, i) } },
+                swapFor = { }, save = { _, _ -> },
+                tap = { i -> all.getOrNull(i)?.let { p ->
+                    val there = if (changed) null else if (i < stops.size) engine.stopEtas.getOrNull(i)?.takeIf { Geo.dist(it.place.pos, p.pos) < 5.0 }?.arrive else engine.eta?.arrive
+                    val name = if (p.name.length > 24) p.name.take(23) + "…" else p.name
+                    close(); engine.showStop(p, listOfNotNull(name, there).joinToString(" · "))
+                } }, rise = true)
+        }
+        gone?.let { g -> key(g) { Box(Modifier.padding(top = 8.dp)) { UndoBar(g.place.name, { if (gone === g) gone = null }) { stops = stops.toMutableList().also { it.add(g.at.coerceIn(0, it.size), g.place) }; gone = null } } } }
+        Box(Modifier.padding(top = 8.dp).rise(4)) {
+            AnimatedContent(changed, transitionSpec = {
+                if (AppLook.anim) (fadeIn(tween(180, 50)) + slideInVertically(spring(0.7f, 450f)) { it / 2 }) togetherWith fadeOut(tween(90)) using SizeTransform(false) else EnterTransition.None togetherWith ExitTransition.None
+            }, label = "foot") { ch ->
+                if (ch) UpdateRow(engine, fits, { stops = engine.via; goal = engine.dest; gone = null }) { goal?.let { engine.setTrip(stops, it) }; close() }
+                else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val ink = accentInk(c)
+                    MorphBox(c.accent, 28.dp, Modifier.weight(1f).height(56.dp), { close(); engine.stopsEditor = true }, endCorner = 10.dp) { p ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(BoldGlyphs.plus, null, tint = ink, modifier = Modifier.size(24.dp).turning(p, 90f))
+                            Words(L.t("Add stop"), 17.sp, ink, Modifier.padding(start = 9.dp))
+                        }
+                    }
+                    MorphBox(c.accent.copy(alpha = 0.26f).compositeOver(c.surface.copy(alpha = 1f)), 10.dp, Modifier.size(62.dp, 56.dp), speak, endCorner = 28.dp) { p -> BoldIcon(BoldSign.MIC, c.accent.read(), 27.dp, L.t("Voice search"), Modifier.turning(p, 10f)) }
+                }
             }
         }
     }
@@ -520,7 +583,9 @@ private fun StopLine(engine: NavEngine, i: Int, p: Place, plan: NavEngine.StopPl
 /** [list]: the stops in order, then ([hasGoal]) where you're going: whatever stands last is where the trip ends. Held by its handle, a stop is dragged to another place; swiped to the right, it's taken out. */
 @Composable
 private fun StopRows(engine: NavEngine, stops: List<Place>, hasGoal: Boolean, plan: NavEngine.StopPlan?, asDriven: Boolean, swap: Int,
-                     change: (List<Place>) -> Unit, remove: (Int) -> Unit, swapFor: (Int) -> Unit, save: (Place, Boolean) -> Unit) {
+                     change: (List<Place>) -> Unit, remove: (Int) -> Unit, swapFor: (Int) -> Unit, save: (Place, Boolean) -> Unit,
+                     /** A tap does this instead of opening what can be done with a stop: its number, and the line under its name. */
+                     tap: ((Int) -> Unit)? = null, rise: Boolean = false) {
     val c = LocalVw.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -556,7 +621,7 @@ private fun StopRows(engine: NavEngine, stops: List<Place>, hasGoal: Boolean, pl
                 val far by remember { derivedStateOf { x.value > width * 0.3f } }
                 LaunchedEffect(far) { if (far) tick(HapticFeedbackType.LongPress) }
                 val shape = if (held == i || open == i || swiping || swap == i) RoundedCornerShape(26.dp) else corners(i == 0, i == stops.size - 1)
-                Column(Modifier.zIndex(if (held == i) 1f else 0f).graphicsLayer {
+                Column(Modifier.zIndex(if (held == i) 1f else 0f).then(if (rise) Modifier.rise(i) else Modifier).graphicsLayer {
                         translationY = if (held == at) moved else stand.value - at * step
                         translationX = x.value
                         scaleX = 1f + 0.02f * lift; scaleY = 1f + 0.02f * lift
@@ -567,18 +632,25 @@ private fun StopRows(engine: NavEngine, stops: List<Place>, hasGoal: Boolean, pl
                         val edge = if (red > 0f) Bad.copy(alpha = red) else if (swap == at) c.accent else null
                         if (edge != null) drawRoundRect(edge, Offset(1.5.dp.toPx(), 1.5.dp.toPx()), Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), CornerRadius(25.dp.toPx()), style = Stroke(3.dp.toPx()))
                     }) {
+                    val outside by rememberUpdatedState(tap != null)
                     Row(Modifier.fillMaxWidth().height(60.dp).pointerInput(Unit) {
-                        detectHorizontalDragGestures(onDragEnd = {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            // (only what this row can use is taken: to the left, or on the end of the trip, the swipe turns the card's page)
+                            val go = awaitHorizontalTouchSlopOrCancellation(down.id) { ch, over -> if (!outside || (over > 0f && at != end)) ch.consume() } ?: return@awaitEachGesture
+                            var to = 0f
+                            val done = horizontalDrag(go.id) { ch ->
+                                to += ch.positionChange().x
+                                ch.consume()
+                                // (the end of the trip can be moved or changed, not taken out)
+                                if (at != end) { val v = to.coerceAtLeast(0f); scope.launch { x.snapTo(v) } }
+                            }
                             scope.launch {
-                                if (x.value > width * 0.3f) { x.animateTo(width * 1.15f, tween(if (AppLook.anim) 170 else 0)); open = -1; drop(at) }
+                                if (done && at != end && to > width * 0.3f) { x.animateTo(width * 1.15f, tween(if (AppLook.anim) 170 else 0)); open = -1; drop(at) }
                                 else x.animateTo(0f, if (AppLook.anim) spring(0.55f, 420f) else snap())
                             }
-                        }, onDragCancel = { scope.launch { x.animateTo(0f) } }) { ch, dx ->
-                            ch.consume()
-                            // (the end of the trip can be moved or changed, not taken out)
-                            if (at != end) scope.launch { x.snapTo((x.value + dx).coerceAtLeast(0f)) }
                         }
-                    }.clickable { open = if (open == i) -1 else i }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    }.clickable { if (tap != null) tap(i) else open = if (open == i) -1 else i }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val dot by animateColorAsState(if (swiping) Bad else if (i == last) Good else c.accent, if (AppLook.anim) tween(140) else snap(), label = "dot")
                         Dot(dot) {
                             if (swiping) Icon(Icons.Rounded.Delete, L.t("Remove"), tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer {

@@ -23,31 +23,18 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.LocalCafe
-import androidx.compose.material.icons.rounded.LocalGasStation
-import androidx.compose.material.icons.rounded.LocalParking
-import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -55,20 +42,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -315,7 +299,7 @@ private fun MaxPill(engine: NavEngine) {
 
 // ---------------------------------------------------------------- what's ahead: shared by the bar, the road and the list
 
-private class Ahead(val off: Double, val kind: String, val waze: Int?, val name: String, val delayMin: Int, val limit: Double?) {
+private class Ahead(val off: Double, val kind: String, val waze: Int?, val name: String, val delayMin: Int, val limit: Double?, val span: Double = 0.0) {
     val icon: ImageVector get() = if (waze != null) wazeIcon(waze) else barIcon(kind)
     val color: Color get() = if (waze != null) wazeColour(waze) else when (kind) {
         // (like the plain route bar's colours, but deep enough for a white symbol)
@@ -332,9 +316,6 @@ private class Ahead(val off: Double, val kind: String, val waze: Int?, val name:
         "incident" -> if (name.isBlank()) L.t("Hazard") else L.t(name)
         else -> name
     }
-    /** A few words more: the hold-up, or the limit at a camera. */
-    fun note(imperial: Boolean): String = if (delayMin >= 1) L.t("+{0} min", delayMin)
-        else if (limit != null) "${(Math.round(limit * (if (imperial) 2.23694 else 3.6) / 5.0) * 5)}" else ""
 }
 
 /** Every warning on the route, the most important first and each once: Waze's first, then those of the app's own sources. */
@@ -345,8 +326,8 @@ private fun aheadOf(r: Route, waze: List<BarEvent>, own: List<BarEvent>): List<A
         val kind = when (w) { null -> e.kind; WazeLink.CAMERA -> "camera"; WazeLink.WORKS -> "works"; WazeLink.HAZARD -> "incident"; else -> "jam" }
         // (the same thing from two sources is shown once)
         if (out.any { it.kind == kind && kotlin.math.abs(it.off - e.off) < 300.0 }) continue
-        val limit = e.limit ?: if (kind == "camera") r.limits.firstOrNull { e.off >= it.off && e.off < it.end }?.ms else null
-        out += Ahead(e.off, kind, w, e.name, e.delayMin, limit)
+        val limit = e.limit ?: if (kind == "camera" || kind == "works") r.limits.firstOrNull { e.off >= it.off && e.off < it.end }?.ms else null
+        out += Ahead(e.off, kind, w, e.name, e.delayMin, limit, e.span)
     }
     return out
 }
@@ -440,191 +421,65 @@ private fun WazeMark(modifier: Modifier) {
 
 private const val PAGES = 3
 
-/** Below the card's top when it's pulled up: the road ahead, the same as a list, and places to stop. */
+/** Below the card's top when it's pulled up: the music player, the stops, and what's ahead. */
 @Composable
-internal fun TripPages(engine: NavEngine, e: EtaInfo, height: Dp, onTouch: () -> Unit, close: () -> Unit) {
+internal fun TripPages(engine: NavEngine, height: Dp, onTouch: () -> Unit, close: () -> Unit) {
     val c = LocalVw.current
     val page = engine.prefs.i(PreferenceKeys.TRIP_PAGE, 0).coerceIn(0, PAGES - 1)
     val now by rememberUpdatedState(page)
     val touch by rememberUpdatedState(onTouch)
     FixedText {
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp)) {
-            Swiped(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(24.dp)), { step ->
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
+            Swiped(Modifier.fillMaxWidth().height(height), { step ->
                 engine.prefs.put(PreferenceKeys.TRIP_PAGE, (now + step + PAGES) % PAGES)
                 touch()
             }) {
-                when (page) {
-                    0 -> RoadPage(engine, height)
-                    1 -> ListPage(engine, e, height)
-                    else -> StopsPage(engine, height, onTouch, close)
+                androidx.compose.runtime.key(page) {
+                    when (page) {
+                        0 -> MusicPage(height, onTouch)
+                        1 -> HudStops(engine, height, onTouch, close)
+                        else -> EventsPage(engine, rememberComing(engine), eventsLook(engine), height, onTouch)
+                    }
                 }
             }
-            // which page this is: the open one's dot is bigger and white
-            Row(Modifier.fillMaxWidth().padding(top = 11.dp).height(12.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            // which page this is; a tap on a dot goes there
+            val names = listOf(L.t("Music player"), L.t("Stops"), L.t("What's ahead"))
+            Row(Modifier.fillMaxWidth().height(30.dp), Arrangement.Center, Alignment.CenterVertically) {
                 for (i in 0 until PAGES) {
-                    val s by animateDpAsState(if (i == page) 11.dp else 7.dp, if (AppLook.anim) spring(0.6f, 400f) else snap(), label = "dot")
-                    Box(Modifier.size(s).background(if (i == page) (if (c.dark) Color.White else c.text) else c.sub.copy(alpha = 0.5f), CircleShape))
-                }
-            }
-        }
-    }
-}
-
-/** The next three warnings with how far off they are; read here, so only the open page follows your position. */
-@Composable
-private fun nextThree(engine: NavEngine): List<Pair<Ahead, Double>> {
-    val r = engine.route ?: return emptyList()
-    val at = engine.barProgress
-    val all = rememberAhead(engine, r)
-    val sorted = remember(all) { all.sortedBy { it.off } }
-    return sorted.asSequence().filter { it.off > at }.take(3).map { it to it.off - at }.toList()
-}
-
-/** Page 1: a drawn road (the same bends every time), with the next three warnings along it in order. */
-@Composable
-private fun RoadPage(engine: NavEngine, height: Dp) {
-    val c = LocalVw.current
-    val next = nextThree(engine)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).background(c.tile)) {
-        // (drawn for 388 x 232)
-        val kx = maxWidth / 388f
-        val ky = height / 232f
-        val lane = c.sub.copy(alpha = 0.35f).compositeOver(c.tile)
-        Box(Modifier.fillMaxSize().drawWithCache {
-            val x = kx.toPx(); val y = ky.toPx()
-            val road = Path().apply {
-                moveTo(26 * x, 186 * y)
-                cubicTo(64 * x, 186 * y, 62 * x, 120 * y, 104 * x, 120 * y)
-                cubicTo(146 * x, 120 * y, 140 * x, 148 * y, 172 * x, 142 * y)
-                cubicTo(204 * x, 136 * y, 208 * x, 70 * y, 250 * x, 70 * y)
-                cubicTo(292 * x, 70 * y, 276 * x, 112 * y, 306 * x, 108 * y)
-                cubicTo(336 * x, 104 * y, 330 * x, 52 * y, 362 * x, 52 * y)
-            }
-            val measure = PathMeasure().apply { setPath(road, false) }
-            val done = Path().also { measure.getSegment(0f, measure.length * 0.12f, it, true) }
-            val me = measure.getPosition(measure.length * 0.12f)
-            val st = Stroke(15.dp.toPx(), cap = StrokeCap.Round)
-            onDrawBehind {
-                drawPath(road, lane, style = st)
-                drawPath(done, c.accent, style = st)
-                drawCircle(c.tile, 15.dp.toPx(), me)
-                drawCircle(if (c.dark) Color.White else c.text, 12.dp.toPx(), me)
-            }
-        })
-        @Composable fun mark(x: Float, y: Float, color: Color, icon: ImageVector, waze: Boolean) {
-            Box(Modifier.offset(kx * x - 23.dp, ky * y - 23.dp).size(46.dp).background(c.tile, CircleShape).padding(4.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp))
-            }
-            if (waze) WazeMark(Modifier.offset(kx * x + 9.dp, ky * y - 20.dp))
-        }
-        mark(362f, 52f, Good, Icons.Rounded.Flag, false)
-        next.forEachIndexed { i, (a, d) ->
-            val (x, y) = when (i) { 0 -> 118f to 122f; 1 -> 232f to 74f; else -> 306f to 108f }
-            mark(x, y, a.color, a.icon, a.waze != null)
-            Column(Modifier.offset(kx * x - 44.dp, ky * y + 22.dp).width(88.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
-                Num(Geo.fmtDist(d, engine.imperial), 15.sp, c.text)
-                val note = a.note(engine.imperial)
-                Num(note.ifEmpty { a.title() }, 11.sp, if (a.delayMin >= 1) maxInk() else c.sub, weight = FontWeight.Bold)
-            }
-        }
-        if (next.isEmpty()) Num(L.t("No warnings ahead"), 15.sp, c.sub, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), FontWeight.Bold)
-    }
-}
-
-private fun rowShape(i: Int, count: Int) = RoundedCornerShape(if (i == 0) 24.dp else 8.dp, if (i == 0) 24.dp else 8.dp,
-    if (i == count - 1) 24.dp else 8.dp, if (i == count - 1) 24.dp else 8.dp)
-
-/** Page 2: the next three warnings and the destination, one under the other. */
-@Composable
-private fun ListPage(engine: NavEngine, e: EtaInfo, height: Dp) {
-    val c = LocalVw.current
-    val next = nextThree(engine)
-    val each = (height - 9.dp) / 4
-    @Composable fun row(i: Int, count: Int, color: Color, icon: ImageVector, waze: Boolean, title: String, note: String, noteInk: Color, dist: String) {
-        Row(Modifier.fillMaxWidth().height(each).clip(rowShape(i, count)).background(c.tile).padding(start = 9.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp)) {
-                Box(Modifier.align(Alignment.Center).size(36.dp).background(color, CircleShape), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
-                if (waze) WazeMark(Modifier.align(Alignment.TopEnd))
-            }
-            Num(title, 16.sp, c.text, Modifier.padding(start = 11.dp, end = 8.dp).weight(1f))
-            if (note.isNotEmpty()) Num(note, 13.sp, noteInk, Modifier.padding(end = 12.dp))
-            Num(dist, 17.sp, c.text)
-        }
-    }
-    Column(Modifier.fillMaxWidth().height(height), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        val count = maxOf(1, next.size) + 1
-        if (next.isEmpty()) row(0, count, Good, Icons.Rounded.CheckCircle, false, L.t("No warnings ahead"), "", c.sub, "")
-        next.forEachIndexed { i, (a, d) ->
-            row(i, count, a.color, a.icon, a.waze != null, a.title(), a.note(engine.imperial).let { if (a.limit != null && a.delayMin < 1) it + (if (engine.imperial) " mph" else " km/h") else it },
-                if (a.delayMin >= 1) maxInk() else c.sub, Geo.fmtDist(d, engine.imperial))
-        }
-        row(count - 1, count, Good, Icons.Rounded.Flag, false, engine.dest?.name?.takeIf { it.isNotBlank() } ?: L.t("Destination"), e.arrive, c.sub, Geo.fmtDist(e.dist, engine.imperial))
-    }
-}
-
-/** Page 3: fuel, rest areas, food and parking, each with a + that makes it a stop; the wide button searches for anything else. */
-@Composable
-private fun StopsPage(engine: NavEngine, height: Dp, onTouch: () -> Unit, close: () -> Unit) {
-    val c = LocalVw.current
-    val power = if (engine.hideFuel) "charging" else "fuel"
-    var kind by rememberSaveable { mutableStateOf("") }
-    val shown = kind.ifEmpty { power }
-    LaunchedEffect(shown, engine.route) { engine.findCardStops(shown) }
-    // (a little less than a third of the room, so the next row peeks out: there's more to scroll to)
-    val each = ((height - 42.dp - 46.dp - 14.dp) / 3.3f).coerceAtLeast(40.dp)
-    var picked by remember(shown, engine.route) { mutableStateOf<LL?>(null) }
-    DisposableEffect(shown) { onDispose { engine.hideCardStop() } }
-    val ink = if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.4f) Color(0xFF0C1C38) else Color.White
-    Column(Modifier.fillMaxWidth().height(height), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for ((k, icon, label) in listOf(
-                Triple(power, if (power == "fuel") Icons.Rounded.LocalGasStation else Icons.Rounded.EvStation, L.t(if (power == "fuel") "Fuel" else "Charging")),
-                Triple("services", Icons.Rounded.LocalCafe, L.t("Rest")), Triple("food", Icons.Rounded.Restaurant, L.t("Food")),
-                Triple("parking", Icons.Rounded.LocalParking, L.t("Parking")))) {
-                val on = k == shown
-                Row(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(if (on) 21.dp else 13.dp)).background(if (on) c.accent else c.tile)
-                    .clickable { kind = k; onTouch() }.padding(horizontal = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
-                    Icon(icon, null, tint = if (on) ink else c.accent, modifier = Modifier.size(16.dp))
-                    Num(label, (if (label.length <= 6) 13f else if (label.length <= 8) 11f else 9f).sp, if (on) ink else c.text, Modifier.padding(start = 3.dp))
-                }
-            }
-        }
-        // any other place as a stop: as wide as the card, to be hit easily
-        Row(Modifier.fillMaxWidth().height(46.dp).pressClick { close(); engine.stopsEditor = true }.clip(CircleShape).background(c.accent.copy(alpha = 0.22f).compositeOver(c.surface)),
-            Arrangement.Center, Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Search, null, tint = c.accent, modifier = Modifier.size(24.dp))
-            Num(L.t("Add stop"), 16.sp, c.text, Modifier.padding(start = 8.dp))
-        }
-        val found = engine.cardStops
-        if (found.isNullOrEmpty()) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(c.tile).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-            if (found == null) CircularProgressIndicator(Modifier.size(34.dp), color = c.accent, strokeWidth = 4.dp)
-            else Text(L.t(if (shown == "parking") "Nothing found nearby" else "Nothing found along the route ahead"), color = c.sub, maxLines = 2,
-                style = TextStyle(fontFamily = AppFont, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-        } else {
-            val list = rememberLazyListState()
-            LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) onTouch() }
-            LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)), list, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                itemsIndexed(found) { i, n ->
-                    val on = picked == n.place.pos
-                    Row(Modifier.fillMaxWidth().height(each).clip(rowShape(i, found.size)).background(if (on) c.accent.copy(alpha = 0.3f).compositeOver(c.surface) else c.tile)
-                        .clickable { picked = n.place.pos; onTouch(); engine.showCardStop(n) }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy((-5).dp)) {
-                            Num(n.place.name, 15.sp, c.text)
-                            if (shown != "parking" && !n.ahead) Num(L.t("Nearby"), 10.sp, c.sub, weight = FontWeight.Bold)
-                            else if (n.detourMin > 0) Num(L.t("+{0} min", n.detourMin), 10.sp, c.sub, weight = FontWeight.Bold)
-                        }
-                        n.price?.let { Num(fmtFuelPrice(it, n.unit), 14.sp, if (c.surface.luminance() > 0.5f) Color(0xFF1B873A) else Good, Modifier.padding(end = 10.dp)) }
-                        // (parking is looked for round the destination: how long the walk from it is)
-                        Num(if (shown == "parking") L.t("{0} min walk", maxOf(1, Math.round(n.dist / 80.0).toInt())) else Geo.fmtDist(n.dist, engine.imperial),
-                            if (shown == "parking") 13.sp else 16.sp, c.text, Modifier.padding(end = 10.dp))
-                        val round = minOf(42.dp, each - 8.dp)
-                        Box(Modifier.size(round).pressClick { close(); if (shown == "parking") engine.parkAt(n) else engine.addStop(n.place) }.clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, L.t("Add stop"), tint = ink, modifier = Modifier.size(round * 0.6f))
-                        }
+                    val w by animateDpAsState(if (i == page) 24.dp else 8.dp, if (AppLook.anim) spring(0.55f, 400f) else snap(), label = "dot")
+                    val ink by androidx.compose.animation.animateColorAsState(if (i == page) c.accent else c.sub.copy(alpha = 0.45f), tween(if (AppLook.anim) 200 else 0), label = "ink")
+                    Box(Modifier.height(30.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = names[i]) { engine.prefs.put(PreferenceKeys.TRIP_PAGE, i); onTouch() }
+                        .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(w.coerceAtLeast(1.dp), 8.dp).background(ink, CircleShape))
                     }
                 }
             }
         }
+    }
+}
+
+/** Everything ahead on the route, nearest first, with how far off and how long until then. Follows your position in steps of 25 m. */
+@Composable
+private fun rememberComing(engine: NavEngine): List<Coming> {
+    val r = engine.route ?: return emptyList()
+    val all = rememberAhead(engine, r)
+    val at by remember(engine) { derivedStateOf { Math.floor(engine.barProgress / 25.0) * 25.0 } }
+    val left by remember(engine) { derivedStateOf { engine.eta?.secs ?: -1.0 } }
+    // the time from the start to each point, where the route says how long each piece takes
+    val times = r.segmentTimes
+    val sums = remember(times) { if (times.size != r.pts.size - 1) null else DoubleArray(times.size + 1).also { for (i in times.indices) it[i + 1] = it[i] + times[i] } }
+    fun reach(m: Double): Double { val i = java.util.Arrays.binarySearch(r.cum, m).let { if (it < 0) -it - 1 else it }; return sums!![i.coerceIn(0, sums.size - 1)] }
+    val imperial = engine.imperial
+    return remember(all, at, left, sums, imperial, L.locale) {
+        val rest = maxOf(1.0, r.len - at)
+        val whole = if (sums == null) 0.0 else sums.last() - reach(at)
+        all.filter { it.off > at }.sortedBy { it.off }.map { a ->
+            // (the pieces' times give the share, the arrival time the total: both then say the same)
+            val share = if (sums != null && whole > 1.0) (reach(a.off) - reach(at)) / whole else (a.off - at) / rest
+            val limit = a.limit?.let { "${(Math.round(it * (if (imperial) 2.23694 else 3.6) / 5.0) * 5)}" + (if (imperial) " mph" else " km/h") }
+            val note = listOfNotNull(if (a.span >= 150.0) L.t("{0} long", Geo.fmtDist(a.span, imperial)) else null, limit, if (a.waze != null) "Waze" else null).joinToString(" · ")
+            Coming("${a.kind}${Math.round(a.off)}", a.icon, a.color, a.title(), note, a.delayMin, a.off - at, if (left < 0) -1.0 else left * share.coerceIn(0.0, 1.0), a.kind, a.waze != null)
+        }.distinctBy { it.id }
     }
 }
 
@@ -658,9 +513,9 @@ private fun SampleBar() {
 /** The card along the bottom, in design [style]. */
 @Composable
 internal fun TripCardSample(engine: NavEngine, style: String) {
-    val c = LocalVw.current
     val e = remember { EtaInfo("18:42", 21_000.0, 1140.0, 0) }
-    CompositionLocalProvider(LocalSampleDesign provides style) {
+    CompositionLocalProvider(LocalSampleDesign provides style, LocalVw provides deepVw(LocalVw.current)) {
+        val c = LocalVw.current
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().panel(10.dp, ExpressiveSheetShape, c.surface.copy(alpha = 1f)).padding(top = 12.dp)) {
             val tint = delayTint(0, c.surface)
             when (style) {

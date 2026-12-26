@@ -12,6 +12,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +48,24 @@ object MediaNow {
     var lastPlayAt by mutableStateOf(0L)
     var hasAccess by mutableStateOf(false)
 
+    // ---- more, for the player on the trip card (ui/MusicPage.kt) ----
+    var album by mutableStateOf("")
+    /** The artwork large enough to fill the card (the small one is [art]). */
+    var cover by mutableStateOf<ImageBitmap?>(null)
+    /** A song waiting to be played. [icon]: its small picture when the app sent it along, [uri] where else to get it. */
+    class Song(val id: Long, val title: String, val artist: String, val icon: Bitmap?, val uri: android.net.Uri?)
+    /** What the music app says it'll play, in order, with the song playing now at [queueAt] (-1: not known). Empty: it doesn't say. */
+    var queue by mutableStateOf<List<Song>>(emptyList())
+    var queueAt by mutableStateOf(-1)
+    /** Playing over: "off", "all", "one", or "" when it can't be set. */
+    var repeat by mutableStateOf("")
+    /** In mixed order; null when it can't be set. */
+    var shuffle by mutableStateOf<Boolean?>(null)
+    var canSeek by mutableStateOf(false)
+
     // where the song is, for the ring round the cover (0 length = not known)
-    private var durationMs = 0L
+    var durationMs by mutableStateOf(0L)
+        private set
     private var posMs = 0L
     private var posAt = 0L
     private var posSpeed = 0f
@@ -57,6 +76,153 @@ object MediaNow {
         if (len <= 0L) return 0f
         val on = if (playing && posAt > 0L) ((SystemClock.elapsedRealtime() - posAt) * posSpeed).toLong() else 0L
         return ((posMs + on).toFloat() / len).coerceIn(0f, 1f)
+    }
+
+    /** The session once more through the media library, which knows about repeating and mixing (Android's own class doesn't). */
+    private var compat: MediaControllerCompat? = null
+    private val compatCb = object : MediaControllerCompat.Callback() {
+        override fun onSessionReady() { readModes() }
+        override fun onRepeatModeChanged(repeatMode: Int) { readModes() }
+        override fun onShuffleModeChanged(shuffleMode: Int) { readModes() }
+    }
+    /** The app can't repeat by itself: the song is taken back to its start from here, just before it ends. */
+    private var ownLoop = false
+    private val loopTick = Runnable { loopNow() }
+
+    private fun words(a: PlaybackState.CustomAction) = (a.action + " " + a.name).lowercase()
+    private fun custom(vararg w: String): PlaybackState.CustomAction? = try { ctrl?.playbackState?.customActions?.firstOrNull { a -> w.any { it in words(a) } } } catch (e: Throwable) { null }
+    private fun can(action: Long): Boolean = try { ((compat?.playbackState?.actions ?: 0L) and action) != 0L } catch (e: Throwable) { false }
+
+    private fun readModes() {
+        val cc = compat
+        val mode = try { cc?.repeatMode ?: -1 } catch (e: Throwable) { -1 }
+        val mix = try { cc?.shuffleMode ?: -1 } catch (e: Throwable) { -1 }
+        repeat = when {
+            ctrl == null -> ""
+            ownLoop -> "one"
+            mode == PlaybackStateCompat.REPEAT_MODE_ONE -> "one"
+            mode == PlaybackStateCompat.REPEAT_MODE_ALL || mode == PlaybackStateCompat.REPEAT_MODE_GROUP -> "all"
+            can(PlaybackStateCompat.ACTION_SET_REPEAT_MODE) || custom("repeat", "loop") != null -> "off"
+            canSeek && durationMs > 0L -> "off"
+            else -> ""
+        }
+        shuffle = when {
+            ctrl == null -> null
+            mix > 0 -> true
+            can(PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE) || custom("shuffle") != null -> false
+            else -> null
+        }
+    }
+
+    /** Off, the whole list, one song, and round again. An app that can't do that itself still gets one song over and over, done from here. */
+    fun nextRepeat() {
+        val cc = compat
+        try {
+            if (cc != null && can(PlaybackStateCompat.ACTION_SET_REPEAT_MODE)) {
+                val to = when (repeat) { "off" -> PlaybackStateCompat.REPEAT_MODE_ALL; "all" -> PlaybackStateCompat.REPEAT_MODE_ONE; else -> PlaybackStateCompat.REPEAT_MODE_NONE }
+                cc.transportControls.setRepeatMode(to)
+                // (shown at once; the app's own word follows and is the one that counts)
+                repeat = when (repeat) { "off" -> "all"; "all" -> "one"; else -> "off" }
+                main.postDelayed({ readModes() }, 900L)
+                return
+            }
+            val c = custom("repeat", "loop")
+            if (c != null) { ctrl?.transportControls?.sendCustomAction(c, null); main.postDelayed({ readModes() }, 500L); return }
+        } catch (e: Throwable) { }
+        ownLoop = !ownLoop
+        readModes(); planLoop()
+    }
+
+    fun toggleShuffle() {
+        val cc = compat
+        try {
+            if (cc != null && can(PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE)) {
+                val on = shuffle != true
+                cc.transportControls.setShuffleMode(if (on) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE)
+                shuffle = on
+                main.postDelayed({ readModes() }, 900L)
+            } else custom("shuffle")?.let { ctrl?.transportControls?.sendCustomAction(it, null); main.postDelayed({ readModes() }, 500L) }
+        } catch (e: Throwable) { }
+    }
+
+    private fun planLoop() {
+        main.removeCallbacks(loopTick)
+        if (!ownLoop || !playing || durationMs <= 0L) return
+        val left = ((1f - progress()) * durationMs).toLong()
+        main.postDelayed(loopTick, (left - 700L).coerceIn(0L, 20_000L))
+    }
+
+    private fun loopNow() {
+        if (!ownLoop || !playing || durationMs <= 0L) return
+        val left = ((1f - progress()) * durationMs).toLong()
+        if (left > 900L) { planLoop(); return }
+        try { ctrl?.transportControls?.seekTo(0L) } catch (e: Throwable) { }
+        posMs = 0L; posAt = SystemClock.elapsedRealtime()
+        planLoop()
+    }
+
+    /** To [f] of the song, 0 to 1. */
+    fun seek(f: Float) {
+        val to = (durationMs * f.coerceIn(0f, 1f)).toLong()
+        try { ctrl?.transportControls?.seekTo(to) ?: return } catch (e: Throwable) { return }
+        posMs = to; posAt = SystemClock.elapsedRealtime()
+        planLoop()
+    }
+
+    fun play(s: Song) { try { ctrl?.transportControls?.skipToQueueItem(s.id) } catch (e: Throwable) { } }
+
+    private fun readQueue(list: List<android.media.session.MediaSession.QueueItem>?) {
+        val now = try { ctrl?.playbackState?.activeQueueItemId ?: -1L } catch (e: Throwable) { -1L }
+        val all = list.orEmpty()
+        val at = all.indexOfFirst { it.queueId == now }
+        // (a list can be thousands long: the part from the song playing now on is what's shown)
+        val from = at.coerceAtLeast(0)
+        queue = try {
+            all.subList(from, minOf(all.size, from + 100)).map { q ->
+                val d = q.description
+                Song(q.queueId, d.title?.toString()?.trim().orEmpty(), d.subtitle?.toString()?.trim().orEmpty(), d.iconBitmap, d.iconUri)
+            }.filter { it.title.isNotEmpty() }
+        } catch (e: Throwable) { emptyList() }
+        queueSize = all.size
+        queueAt = at
+    }
+    var queueSize by mutableStateOf(0)
+        private set
+
+    // the small pictures of the songs waiting, kept while the app runs (at most 60, some 10 KB each)
+    private val thumbs = object : android.util.LruCache<String, ImageBitmap>(60) {}
+    fun thumb(s: Song): ImageBitmap? = thumbs.get(s.uri?.toString() ?: ("#" + s.id + s.title))
+    /** Off the main thread. */
+    fun loadThumb(c: Context, s: Song): ImageBitmap? {
+        thumb(s)?.let { return it }
+        val b = try {
+            if (s.icon != null) s.icon
+            else {
+                val u = s.uri ?: return null
+                val o = android.graphics.BitmapFactory.Options()
+                val bytes = when (u.scheme) {
+                    "http", "https" -> {
+                        val con = java.net.URL(u.toString()).openConnection() as java.net.HttpURLConnection
+                        con.connectTimeout = 6000; con.readTimeout = 8000
+                        try { con.inputStream.use { it.readBytes() } } finally { con.disconnect() }
+                    }
+                    else -> c.contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return null
+                }
+                o.inJustDecodeBounds = true
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+                o.inSampleSize = maxOf(1, minOf(o.outWidth, o.outHeight) / 120)
+                o.inJustDecodeBounds = false
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            }
+        } catch (e: Throwable) { null } ?: return null
+        val out = try { scaled(b, 120f) } catch (e: Throwable) { null } ?: return null
+        thumbs.put(s.uri?.toString() ?: ("#" + s.id + s.title), out)
+        return out
+    }
+
+    private fun scaled(b: Bitmap, most: Float): ImageBitmap {
+        val s = most / maxOf(b.width, b.height).coerceAtLeast(1)
+        return (if (s < 1f) Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true) else b).asImageBitmap()
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -223,24 +389,31 @@ object MediaNow {
     private val cb = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) { readMeta(metadata) }
         override fun onPlaybackStateChanged(state: PlaybackState?) { readState(state) }
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) { readQueue(queue) }
         override fun onSessionDestroyed() { main.post { follow(null); try { mgr?.let { pick(it.getActiveSessions(ComponentName(ctx ?: return@post, MediaListener::class.java))) } } catch (e: Throwable) { } } }
     }
 
     private fun follow(m: MediaController?) {
         try { ctrl?.unregisterCallback(cb) } catch (e: Throwable) { }
+        try { compat?.unregisterCallback(compatCb) } catch (e: Throwable) { }
+        compat = null; ownLoop = false
+        main.removeCallbacks(loopTick)
         ctrl = m
         if (m == null) {
+            album = ""; cover = null; queue = emptyList(); queueAt = -1; queueSize = 0; repeat = ""; shuffle = null; canSeek = false
             if (hasAccess) { title = ""; artist = ""; art = null; artFrom = null; playing = false }
             durationMs = 0L; posMs = 0L; posAt = 0L
             return
         }
         try { m.registerCallback(cb, main) } catch (e: Throwable) { }
+        try { compat = MediaControllerCompat(ctx!!, MediaSessionCompat.Token.fromToken(m.sessionToken)).also { it.registerCallback(compatCb, main) } } catch (e: Throwable) { }
         app = try {
             val pm = ctx!!.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(m.packageName, 0)).toString()
         } catch (e: Throwable) { "" }
         readMeta(m.metadata)
         readState(m.playbackState)
+        try { readQueue(m.queue) } catch (e: Throwable) { }
     }
 
     private fun readMeta(md: MediaMetadata?) {
@@ -251,12 +424,14 @@ object MediaNow {
         title = f(MediaMetadata.METADATA_KEY_TITLE) ?: f(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: desc?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: ""
         artist = f(MediaMetadata.METADATA_KEY_ARTIST) ?: f(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: f(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: f(MediaMetadata.METADATA_KEY_ALBUM) ?: desc?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: ""
+        album = f(MediaMetadata.METADATA_KEY_ALBUM).orEmpty().takeIf { it != artist && it != title }.orEmpty()
         durationMs = try { md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L } catch (e: Throwable) { 0L }
         val b = try {
             md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         } catch (e: Throwable) { null }
         if (b === artFrom) return
         artFrom = b
+        cover = try { if (b == null || b.isRecycled) null else scaled(b, 720f) } catch (e: Throwable) { null }
         art = try {
             if (b == null || b.isRecycled) null
             else {
@@ -274,6 +449,11 @@ object MediaNow {
         posMs = st?.position?.coerceAtLeast(0L) ?: 0L
         posAt = st?.lastPositionUpdateTime ?: 0L
         posSpeed = st?.playbackSpeed ?: 0f
+        canSeek = ((st?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
+        // (on to another song: the list starts at that one)
+        val id = st?.activeQueueItemId ?: -1L
+        if (id >= 0L && queue.firstOrNull()?.id != id) try { readQueue(ctrl?.queue) } catch (e: Throwable) { }
+        readModes(); planLoop()
     }
 
     /** Without access: is anything playing? Asked every 3 seconds while the driving screen shows. Twice running counts, so a

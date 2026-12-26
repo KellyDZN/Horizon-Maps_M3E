@@ -76,7 +76,9 @@ class AvgInfo(val avgMs: Double, val limitMs: Double?, val leftM: Double, val ov
 class ServiceAhead(val name: String, val dist: Double, val fuel: String, val pos: LL = LL(0.0, 0.0), val off: Double = 0.0)
 
 /** A marker on the route bar: what it is and how far along the route. */
-class BarEvent(val off: Double, val kind: String, val name: String = "", val delayMin: Int = 0, val limit: Double? = null)
+class BarEvent(val off: Double, val kind: String, val name: String = "", val delayMin: Int = 0, val limit: Double? = null,
+               /** How long the stretch is (metres), 0 when not known. */
+               val span: Double = 0.0)
 
 object RouteExtras {
     /** Points along the route between two distances, about every [step] metres (used as an Overpass "around" line). */
