@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Map options on an upright screen: half a screen high along the bottom, so the map above shows each change as you make it. A rail down the side goes between this trip, the map's look, what's on it, reporting and finding
+- Card outlines: the fine line round the cards with the dark app colours can be switched off (Settings, Screen & sizes)
+- Bottom card: its lower corners can be rounded like its upper ones, left square, or only its outline taken away
 - App colours: the whole app in blue, purple, pink, orange, red, white or green, each also as a nearly black dark version. Pick one from the pictures under Settings, Screen & sizes. These replace the old app themes
 - Map colours by night: the same fourteen colours for the night map, shown as small maps to swipe through under Settings, Map style. Each part of the map can still be changed afterwards
 - Make your own colours: three sliders for hue, saturation and brightness (or the dice), and the app and the map are coloured to match while you watch. Save it with a name, and hold it later to change or delete it

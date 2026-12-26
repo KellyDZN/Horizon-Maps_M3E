@@ -308,6 +308,10 @@ internal object PreferenceKeys {
     const val PRESETS_OWN = "presetsown"
     /** Picking the app's colours puts the map's night in the same ones. */
     const val MAP_FOLLOWS = "mapfollows"
+    /** The fine light line round the cards with the dark app presets. */
+    const val CARD_EDGES = "cardedges"
+    /** The card along the bottom of the upright screen: "square" (default), "round" (its lower corners like its upper ones) or "off" (no line round it). */
+    const val BOTTOM_CARD = "bottomcard"
     const val HABITS = "habits"
     const val HAZARDRADAR = "hazardradar"
     const val INCIDENTS = "incidents"
@@ -637,6 +641,9 @@ internal object AppLook {
     val m3e: Boolean get() = false
     /** "AMOLED": always dark, with pure black cards and backgrounds. */
     val amoled: Boolean get() = false
+    /** The line round the cards of the dark presets, and what the card along the bottom does (see [PreferenceKeys.BOTTOM_CARD]). */
+    val edges: Boolean get() = prefs?.b(PreferenceKeys.CARD_EDGES, true) != false
+    val bottomCard: String get() = prefs?.s(PreferenceKeys.BOTTOM_CARD, "square") ?: "square"
     /** The colours the app is in. */
     val preset: ThemePreset get() = prefs?.let { ThemePresets.current(it) } ?: ThemePresets.blue
     /** The springy Material 3 Expressive movement (Settings, My M3E extras). */

@@ -235,7 +235,7 @@ private fun ImmCircle(onClick: () -> Unit, size: Dp = 52.dp, active: Boolean = f
         Box((if (inRail) Modifier.size(size).padding(3.dp) else Modifier.size(size).shadow(6.dp, shape)).clip(shape)
             .background(if (active) c.accent else if (inRail) c.tile else c.surface)
             .then(if (c.amoled && !inRail && !active) Modifier.border(1.dp, AmoledEdge, shape) else Modifier)
-            .then(c.look?.let { p -> if (c.low && !inRail && !active) Modifier.border(1.dp, Color(p.edge), shape) else null } ?: Modifier)
+            .then(c.look?.let { p -> if (c.low && com.headunit.launcher.AppLook.edges && !inRail && !active) Modifier.border(1.dp, Color(p.edge), shape) else null } ?: Modifier)
             .clickable(interactionSource = src, indication = androidx.compose.material3.ripple(), onClick = onClick), contentAlignment = Alignment.Center, content = content)
         return
     }
@@ -475,6 +475,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // either way: the map kept clear for the routes
         val altFocus = altSheet || altSide
         // the stops page on an upright screen: cards floating on the map, so what's usually along the bottom steps aside for them
+        // map options: a drawer along the bottom too, and what's down there makes way for it
+        val optsUp = narrow && sheet && !engine.previewing
+        var optsPx by remember { mutableStateOf(0) }
         val stopsCards = narrow && engine.stopsEditor && engine.chain == null && !engine.chainBusy
         var stopsPx by remember { mutableStateOf(0) }
         // the places found along the route, in the same place: how tall their sheet is
@@ -487,9 +490,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val homePull = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         // the weather bar opened (its height is the same whatever the weather, so the map buttons can move along with it at once)
         var wxOpen by remember { mutableStateOf(false) }
-        val sheetPx = if (hereUp) herePx else if (stopsCards) stopsPx else if (findUp) findPx else 0
+        val sheetPx = if (optsUp) optsPx else if (hereUp) herePx else if (stopsCards) stopsPx else if (findUp) findPx else 0
         // (either of them up: the trip card, the speed and the trip values make way)
-        val coverUp = stopsCards || hereUp
+        val coverUp = stopsCards || hereUp || optsUp
         // (the results' own pins go with their sheet: an upright screen only)
         val pinCard = c.surface.copy(alpha = 1f).toArgb(); val pinText = c.text.toArgb(); val pinAccent = c.accent.toArgb(); val pinOn = accentInk(c).toArgb()
         androidx.compose.runtime.SideEffect {
@@ -502,8 +505,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         var altSideR by remember { mutableStateOf(0f) }
         BackHandler(enabled = altFocus && !sheet) { engine.closeAlternatives() }
         // (the routes panel counts like the trip card, which steps aside for it: your arrow is kept clear of it)
-        LaunchedEffect(narrow, tripPx, screenH, altSheet, altSheetPx) {
-            val coverPx = if (altSheet) altSheetPx else tripPx
+        LaunchedEffect(narrow, tripPx, screenH, altSheet, altSheetPx, optsUp, optsPx) {
+            val coverPx = if (altSheet) altSheetPx else if (optsUp) maxOf(optsPx, tripPx) else tripPx
             engine.bottomCover = if (narrow && coverPx > 0) (with(dens) { coverPx.toDp() } / screenH).coerceIn(0f, 0.5f).toDouble() else 0.0
         }
         // the routes are fitted into the map above the panel (again once the panel has its full height, as the routes fill it)
@@ -1245,7 +1248,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     // (behind the search page it stays where it is, whatever the keyboard does)
                     .then(if (pageShown) Modifier.consumeWindowInsets(WindowInsets.ime) else Modifier.imePadding())
                     .onSizeChanged { tripPx = it.height; tripWPx = it.width }.onGloballyPositioned { report(1, it.boundsInParent()) }
-                    .graphicsLayer { translationY = size.height * (1f - homeIn.value) }) {
+                    .graphicsLayer { translationY = size.height * (1f - homeIn.value); alpha = underStops.value }) {
                     HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
                         { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = sheetBelow, search = searchBar, dragged = pullHome) { homeDraft = it }
                 }
@@ -1254,7 +1257,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if ((engine.nearbyKind ?: "") in FIND_KINDS && findLook(engine) != "stock") FindSheet(engine, Modifier.fillMaxWidth().heightIn(max = screenH * 0.56f))
                 else NearbyCard(engine, sheet = true, screenH = screenH)
             } else if (homeSheetUp) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
-                .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * (1f - homeIn.value) }) {
+                .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * (1f - homeIn.value); alpha = underStops.value }) {
                 // (in the trip card's place: everything that keeps clear of the trip card, the speed, re-centre and your arrow, keeps
                 // clear of the sheet the same way)
                 HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = true, search = null, dragged = pullHome) { homeDraft = it }
@@ -1450,10 +1453,15 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         // ---- the options sheet slides in from the right; tapping the map closes it
         if (sheet && !previewing) Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f))
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (narrow) 0f else 0.12f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheet = false },
         )
-        AnimatedVisibility(
+        AnimatedVisibility(optsUp, modifier = Modifier.align(Alignment.BottomCenter).zIndex(8f),
+            enter = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.82f, 380f)) { it } else androidx.compose.animation.EnterTransition.None,
+            exit = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideOutVertically(tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.7f, 0.6f))) { it } else androidx.compose.animation.ExitTransition.None) {
+            OptionsDrawer(engine, Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { optsPx = it.height }, shareEta, { sheet = false; onSettings() }, voice) { sheet = false }
+        }
+        if (!narrow) AnimatedVisibility(
             visible = sheet && !previewing,
             modifier = Modifier.align(side(Alignment.CenterEnd)),
             enter = slideInHorizontally(initialOffsetX = { if (mir) -it else it }) + fadeIn(),
@@ -2525,7 +2533,6 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
     val showNext = more || tall || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)
     val showChips = more || tall || prefs.b(PreferenceKeys.SHEET_CHIPS, false)
     val showFuel = more || tall || prefs.b(PreferenceKeys.SHEET_FUEL, false)
-    val shape = ExpressiveSheetShape
     val dc = delayTint(e.delayMin, c.surface)
     val shareCtx = androidx.compose.ui.platform.LocalContext.current
     val canShare = (engine.fix?.speed ?: 0.0) < 2.0
@@ -2533,7 +2540,7 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
     // (folds again by itself after a while, so the map isn't left covered while you drive)
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(open, touched) { if (open) { delay(if (band) 30_000L else 15_000L); setOpen(false) } }
-    Column(Modifier.fillMaxWidth().panel(12.dp, shape, c.surface)
+    Column(Modifier.fillMaxWidth().bottomCard(12.dp, c.surface)
         .pointerInput(Unit) {
             var dragged = 0f
             detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {

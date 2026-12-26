@@ -310,7 +310,7 @@ internal fun SheetCard(modifier: Modifier, up: () -> Unit, down: () -> Unit, tap
     val goUp by rememberUpdatedState(up)
     val goDown by rememberUpdatedState(down)
     val tapped by rememberUpdatedState(tap)
-    Column(modifier.graphicsLayer { translationY = pull.value }.panel(14.dp, ExpressiveSheetShape, c.surface.copy(alpha = 1f))
+    Column(modifier.graphicsLayer { translationY = pull.value }.bottomCard(14.dp, c.surface.copy(alpha = 1f))
         // (taps and drags stay here: the map isn't moved by a near miss)
         .pointerInput(Unit) { detectTapGestures { tapped() } }
         .pointerInput(Unit) {

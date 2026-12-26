@@ -69,13 +69,18 @@ fun glassVw(c: Vw): Vw =
  * A floating card: clipped to its shape and filled. Solid cards get a soft drop shadow; see-through (glass) cards don't,
  * because the shadow would show through the fill as a faint ring and corner lines.
  */
-fun Modifier.panel(elev: Dp, shape: Shape, fill: Color): Modifier =
+fun Modifier.panel(elev: Dp, shape: Shape, fill: Color, edged: Boolean = true): Modifier =
     (if (fill.alpha >= 0.99f) this.shadow(elev, shape) else this).clip(shape).background(fill)
-        .then(if (fill == Color.Black && com.headunit.launcher.AppLook.amoled) Modifier.border(1.dp, AmoledEdge, shape) else presetEdge(fill)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)
+        .then(if (fill == Color.Black && com.headunit.launcher.AppLook.amoled) Modifier.border(1.dp, AmoledEdge, shape) else presetEdge(fill)?.takeIf { edged }?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)
+
+/** The card along the bottom of the upright screen, as Settings › App colours › Bottom card has it: its lower corners, and whether it's outlined. */
+internal fun Modifier.bottomCard(elev: Dp, fill: Color): Modifier = com.headunit.launcher.AppLook.bottomCard.let {
+    panel(elev, if (it == "round") RoundedCornerShape(36.dp) else ExpressiveSheetShape, fill, it != "off")
+}
 
 /** The tinted line round a card in the nearly black presets, which would melt into a dark map without it; null for any other fill. */
 internal fun presetEdge(fill: Color): Color? =
-    com.headunit.launcher.AppLook.preset.let { if (it.dark && fill.copy(alpha = 1f) == Color(it.surface)) Color(it.edge) else null }
+    com.headunit.launcher.AppLook.preset.let { if (it.dark && com.headunit.launcher.AppLook.edges && fill.copy(alpha = 1f) == Color(it.surface)) Color(it.edge) else null }
 
 /**
  * The Horizon theme's palette, after Mapbox's navigation demo: flat near-black cards by night and white ones by day, with a bright

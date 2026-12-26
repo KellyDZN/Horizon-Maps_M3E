@@ -106,7 +106,7 @@ internal object PresetEditor {
 private fun hexColour(s: String?): Color = try { Color(android.graphics.Color.parseColor(s ?: "#808080")) } catch (_: Exception) { Color.Gray }
 
 /** The colours of a map, ready to draw with. */
-private class MapInk(s: CustomLook.Spec) {
+internal class MapInk(s: CustomLook.Spec) {
     val land = hexColour(s.colours["land"]); val water = hexColour(s.colours["water"]); val green = hexColour(s.colours["green"])
     val roads = hexColour(s.colours["roads"]); val main = hexColour(s.colours["main"]); val buildings = hexColour(s.colours["buildings"])
     val route = hexColour(s.route)
@@ -140,7 +140,7 @@ private fun DrawScope.town(m: MapInk, u: Float) {
 
 /** The map in a preset's colours, filling the picture. */
 @Composable
-private fun BoxScope.TownGround(ink: MapInk) { Canvas(Modifier.matchParentSize()) { town(ink, 1.dp.toPx()) } }
+internal fun BoxScope.TownGround(ink: MapInk) { Canvas(Modifier.matchParentSize()) { town(ink, 1.dp.toPx()) } }
 
 /** The screen while navigating, small: the turn, two map buttons, the speed and the trip, over the map. */
 @Composable
