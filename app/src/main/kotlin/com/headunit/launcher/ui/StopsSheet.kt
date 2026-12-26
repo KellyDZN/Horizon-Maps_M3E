@@ -284,7 +284,9 @@ private fun clockIn(secs: Double) = Clock.hm(System.currentTimeMillis() + (secs 
 /** Search, voice and the button that closes the page, each a pill sliding over the one before it. The voice pill makes room while you type. */
 @Composable
 internal fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Boolean, changing: Boolean, field: FocusRequester, solid: Color, speak: () -> Unit,
-                        locked: Boolean = false, up: Boolean = false, downLabel: String = L.t("Close"), onFocus: (Boolean) -> Unit = {}, onSearch: () -> Unit, onDown: () -> Unit) {
+                        locked: Boolean = false, up: Boolean = false, downLabel: String = L.t("Close"), onFocus: (Boolean) -> Unit = {},
+                        /** The field only opens something (the search page): nothing is typed here. */
+                        open: (() -> Unit)? = null, onSearch: () -> Unit, onDown: () -> Unit) {
     val c = LocalVw.current
     var focused by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
@@ -310,11 +312,11 @@ internal fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Bo
     Box(Modifier.fillMaxWidth().height(60.dp)) {
         Row(Modifier.fillMaxSize().padding(end = (50 + 50 * m + 34 * w).dp).clip(CircleShape).background(under).drawBehind {
                 if (edge.alpha > 0f) drawRoundRect(edge, Offset(1.5.dp.toPx(), 1.5.dp.toPx()), Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), CornerRadius(size.height / 2), style = Stroke(3.dp.toPx()))
-            }.padding(start = 18.dp, end = (28 + 6 * m).dp), verticalAlignment = Alignment.CenterVertically) {
+            }.then(if (open != null) Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = hint) { open() } else Modifier).padding(start = 18.dp, end = (28 + 6 * m).dp), verticalAlignment = Alignment.CenterVertically) {
             BoldIcon(BoldSign.SEARCH, c.accent, 27.dp)
             Box(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (q.isEmpty()) Words(if (listening) L.t("Listening…") else hint, if (locked) 14.sp else 17.sp, c.text.copy(alpha = 0.85f))
-                BasicTextField(q, set, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }, enabled = !locked, singleLine = true,
+                BasicTextField(q, set, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }, enabled = !locked && open == null, singleLine = true,
                     textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSearch() }))
             }

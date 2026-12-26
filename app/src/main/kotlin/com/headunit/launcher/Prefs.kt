@@ -157,6 +157,8 @@ internal object PreferenceKeys {
     const val FIND_LOOK = "findlook"
     /** The route choice on an upright phone (ui/RouteSheet.kt): "1", "3", "5", "6", or "stock" for the original panel. */
     const val ROUTE_LOOK = "routelook"
+    /** The search page on an upright screen (ui/SearchPage.kt): "1", "2" (default), "5", "6", or "stock" for the list over the map. */
+    const val SEARCH_LOOK = "searchlook"
     const val PLACES_FAVOURITES = "places_fav"
     /** Settings > On the map: your favourites as stars on the map (#249). */
     const val FAVS_ON_MAP = "favsonmap"

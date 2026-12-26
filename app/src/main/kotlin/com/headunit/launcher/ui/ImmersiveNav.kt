@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -334,8 +335,16 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
     // the search field has the keyboard: if it loses it just as results arrive while you're still typing, it's given back (#442)
     var searchFocused by remember { mutableStateOf(false) }
     var focusLostAt by remember { mutableStateOf(0L) }
+    // the search page (upright home screen, ui/SearchPage.kt): open or not, how far open, whether it goes by fading where it is, and
+    // whether it was opened to type in
+    var pageUp by rememberSaveable { mutableStateOf(false) }
+    var pageFade by remember { mutableStateOf(false) }
+    var pageType by remember { mutableStateOf(false) }
+    val pageGo = remember { androidx.compose.animation.core.Animatable(if (pageUp) 1f else 0f) }
+    val pageShown by remember { derivedStateOf { pageUp || pageGo.value > 0f } }
+    var barY by remember { mutableStateOf(0f) }
     LaunchedEffect(engine.results) {
-        if (engine.results.isNotEmpty() && q.isNotEmpty() && !searchFocused && !typingLocked && android.os.SystemClock.uptimeMillis() - focusLostAt < 1200L)
+        if (engine.results.isNotEmpty() && q.isNotEmpty() && !searchFocused && !(pageShown && !pageUp) && !typingLocked && android.os.SystemClock.uptimeMillis() - focusLostAt < 1200L)
             try { focus.requestFocus() } catch (_: Exception) { }
     }
     LaunchedEffect(q) {
@@ -514,7 +523,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // They fold away again 20 seconds after you last searched, or when a route starts
         val searchBtn = engine.prefs.b(PreferenceKeys.SEARCH_BUTTON, false)
         var searchOpen by remember { mutableStateOf(false) }
-        val searchBusy = q.isNotEmpty() || engine.results.isNotEmpty() || engine.nearbyKind != null || engine.phoneDest != null || engine.shownTrack != null
+        val searchBusy = pageUp || q.isNotEmpty() || engine.results.isNotEmpty() || engine.nearbyKind != null || engine.phoneDest != null || engine.shownTrack != null
         // (no search bar or search button while you walk, as on a route: the walk's turn card takes the top of the screen)
         val compact = searchBtn && !routing && !previewing && engine.walk == null && !searchOpen && !searchBusy
         // the portrait layout with no route (Settings › Screen & sizes › New portrait layout): only the search bar at the top, with
@@ -530,11 +539,30 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val walking = engine.walk != null
         // places found by a round button (Fuel, Food...): their list takes the bottom panel's place, with the map above showing where they are
         val nearbySheet = !walking && sheetMode && engine.nearbyKind != null && !engine.stopMode
-        val homeSheetUp = !walking && sheetMode && q.isEmpty() && engine.results.isEmpty() && engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy
+        val homeSheetUp = !walking && sheetMode && (pageShown || (q.isEmpty() && engine.results.isEmpty())) && engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy
         // Settings › Trip card › On an upright screen › Search bar at the bottom: the search is a bar just above the home sheet, within
         // reach, with its results above it and the keyboard under it. While a place's card, a list of places nearby or "all locations"
         // is up it goes back to the top, where those leave it.
         val searchAtBottom = sheetMode && !walking && engine.prefs.b(PreferenceKeys.SEARCH_BOTTOM, true) && !hudOff && engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy && engine.arrival == null
+        // the search page: opened by a tap on the bar, or by something being searched for (by voice, or from another app)
+        val pageLook = searchLook(engine)
+        val pageOk = pageLook != "stock" && sheetMode && !walking && !hudOff && !sheet && !engine.stopsEditor && engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy && engine.arrival == null
+        LaunchedEffect(pageOk) { if (!pageOk && pageUp) { pageFade = true; pageUp = false } }
+        LaunchedEffect(pageOk, q, engine.results) { if (pageOk && !pageShown && (q.isNotEmpty() || engine.results.isNotEmpty())) { pageType = false; pageUp = true } }
+        val narrowNow by androidx.compose.runtime.rememberUpdatedState(narrow)
+        LaunchedEffect(pageUp) {
+            val anim = com.headunit.launcher.AppLook.anim
+            if (pageUp) {
+                pageFade = false
+                if (anim) pageGo.animateTo(1f, tween(520, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.75f, 0.15f, 1f))) else pageGo.snapTo(1f)
+            } else if (pageGo.value > 0f) {
+                if (!anim) pageGo.snapTo(0f) else if (pageFade) pageGo.animateTo(0f, tween(220)) else pageGo.animateTo(0f, tween(400, easing = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.15f, 1f)))
+                searchFocused = false
+                // (kept while the branches of a shop are looked through, so closing that comes back to what was found)
+                if (engine.chain == null && !engine.chainBusy && narrowNow) { q = ""; engine.endSearch() }
+            }
+        }
+        val openPage: () -> Unit = { engine.searchMins.clear(); pageFade = false; pageType = true; pageUp = true }
         // a wide screen with no route: the search bar on its own at the top with the weather under it, and your saved places along the
         // bottom (see PlaceChips). Tapping the bar, or its arrow, slides a panel out under it with the find buttons, the notices and
         // your recent places; moving the map, driving off or the arrow again puts it away. (A place sent from your phone, or a trip
@@ -549,11 +577,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             // the upright home screen: the same search card as the stops page; its arrow folds the cards under it, or brings them back
             if (sheetMode) {
                 val keys = androidx.compose.ui.platform.LocalFocusManager.current
-                val typing = searchFocused || q.isNotEmpty()
+                val typing = !pageShown && (searchFocused || q.isNotEmpty())
                 val openNow = engine.homeSheetOpen && !engine.cruising
                 fun clear() { q = ""; engine.results = emptyList() }
-                StopSearch(q, { if (it.isEmpty()) clear() else q = it }, if (typingLocked) L.t("Tap the mic to search while driving") else L.t("Where to?"), false, false, focus,
-                    LocalVw.current.surface.copy(alpha = 1f), voice, locked = typingLocked, up = !typing && !openNow,
+                Box(Modifier.onGloballyPositioned { if (!pageShown) barY = it.positionInRoot().y }.graphicsLayer { alpha = if (pageShown && !pageFade) 0f else 1f }) {
+                StopSearch(if (pageShown) "" else q, { if (it.isEmpty()) clear() else q = it }, if (typingLocked) L.t("Tap the mic to search while driving") else L.t("Where to?"), false, false, if (pageOk || pageShown) remember { FocusRequester() } else focus,
+                    LocalVw.current.surface.copy(alpha = 1f), voice, open = if (pageOk || pageShown) openPage else null, locked = typingLocked, up = !typing && !openNow,
                     downLabel = if (typing) L.t("Close") else if (openNow) L.t("Hide saved and recent") else L.t("Show saved and recent"),
                     onFocus = { f -> searchFocused = f; if (f) engine.homeTucked = false else focusLostAt = android.os.SystemClock.uptimeMillis() },
                     onSearch = { engine.search(q) },
@@ -562,6 +591,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         else if (openNow) engine.homeSheetOpen = false
                         else if (!engine.cruising) { engine.homeSheetOpen = true; engine.homeTucked = false }
                     })
+                }
             } else ImmSearch(engine, q, { q = it }, typingLocked, focus, voice, showFold = !sheetMode,
                 onFocus = { f -> searchFocused = f; if (!f) focusLostAt = android.os.SystemClock.uptimeMillis(); if (f && !narrow) { landOpen = true; engine.homeTucked = false } },
                 foldOpen = if (narrow) null else landOpen && !engine.homeTucked,
@@ -569,7 +599,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         }
         LaunchedEffect(searchOpen, searchBusy) { if (searchOpen && !searchBusy) { delay(20_000); searchOpen = false } }
         LaunchedEffect(routing) { if (routing) { searchOpen = false; engine.homeTucked = false } }
-        LaunchedEffect(searchOpen) { if (searchOpen && !typingLocked) { delay(350); try { focus.requestFocus() } catch (_: Exception) {} } }
+        LaunchedEffect(searchOpen) { if (searchOpen && !typingLocked) { delay(350); if (searchLook(engine) != "stock" && engine.portraitSheetOn) { pageType = true; pageUp = true } else try { focus.requestFocus() } catch (_: Exception) {} } }
         // a phone held upright, on a route: the turn card takes the whole width and the map buttons go under it, instead of being
         // squeezed in beside it (the cards that come and go under the turn card still leave room for the buttons)
         var turnBottomPx by remember { mutableStateOf(0f) }
@@ -602,7 +632,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             AnimatedVisibility(!routing && !previewing && !compact && !walking, enter = fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(260)), exit = fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically(tween(220))) {
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // the upright home screen: the weather and Settings in a bar of their own, always there but while you type
-                val typingNow = searchFocused || q.isNotEmpty() || engine.results.isNotEmpty()
+                val typingNow = !pageShown && (searchFocused || q.isNotEmpty() || engine.results.isNotEmpty())
                 if (sheetMode && !typingNow) WeatherBar(engine, { wxOpen = it }) { sheet = false; onSettings() }
                 // (a search kept at the bottom doesn't jump up here while a place or a list has the bottom)
                 val away = sheetMode && engine.prefs.b(PreferenceKeys.SEARCH_BOTTOM, true) && !hudOff && engine.arrival == null && !typingNow
@@ -614,7 +644,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if (!tucked && !sheetMode) engine.phoneDest?.let { pd -> PhoneDestCard(engine, pd) }
                 // a GPX track you're looking at (Settings › Places & trips › GPX tracks › Show)
                 if (!tucked) engine.shownTrack?.let { t -> TrackCard(engine, t) }
-                val showResults = engine.results.isNotEmpty()
+                val showResults = engine.results.isNotEmpty() && !pageShown
                 // (fading in and out without growing: a list growing under the search field while you type moved things under the keyboard,
                 // and the field could lose it, desko1973 #442)
                 AnimatedVisibility(showResults && !searchAtBottom, enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
@@ -792,7 +822,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // card on a route; the map buttons keep below it
         val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || altFocus || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
-            else if (sheetMode && !walking && !searchFocused && q.isEmpty() && engine.results.isEmpty()) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() }
+            else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() }
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
         if (brandAt > 0f) {
             val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
@@ -1174,11 +1204,13 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 // the results sit just above the search bar (not counted as covered map: they come and go as you type)
                 // (kept below the top of the screen with the keyboard up: the list is up to 420 dp, more than a phone has left over it)
                 val imeDp = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-                if (engine.results.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth()
+                if (engine.results.isNotEmpty() && !pageShown) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth()
                     .imePadding().padding(start = 10.dp, end = 10.dp, bottom = tripH + 8.dp)
                     .heightIn(max = (screenH - imeDp - tripH - 56.dp).coerceAtLeast(140.dp))) { ImmResults(engine, q) { q = "" } }
-                val sheetBelow = homeSheetUp && !searchFocused
-                Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().imePadding()
+                val sheetBelow = homeSheetUp && (pageShown || !searchFocused)
+                Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth()
+                    // (behind the search page it stays where it is, whatever the keyboard does)
+                    .then(if (pageShown) Modifier.consumeWindowInsets(WindowInsets.ime) else Modifier.imePadding())
                     .onSizeChanged { tripPx = it.height; tripWPx = it.width }.onGloballyPositioned { report(1, it.boundsInParent()) }
                     .graphicsLayer { translationY = size.height * (1f - homeIn.value) }) {
                     HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
@@ -1405,6 +1437,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         else if (stopsUp)
             StopsPanel(engine, Modifier.align(side(Alignment.TopStart)).zIndex(6f).padding(16.dp).width(420.dp).heightIn(max = maxHeight - 32.dp),
                 onClose = { engine.stopsEditor = false })
+        // the search page, over everything else on the home screen
+        if (pageShown) Box(Modifier.matchParentSize().zIndex(7f)) {
+            SearchPage(engine, pageLook, q, { q = it; if (it.isEmpty()) engine.endSearch() }, pageUp, pageFade, pageGo, pageType, typingLocked, focus, { barY }, voice,
+                onFocus = { f -> searchFocused = f; if (!f) focusLostAt = android.os.SystemClock.uptimeMillis() },
+                close = { if (pageUp) { pageFade = false; pageUp = false } }, picked = { pageFade = true; pageUp = false })
+        }
         BackHandler(enabled = engine.stopsEditor) { if (engine.chain != null || engine.chainBusy) engine.closeChain(back = true) else engine.stopsEditor = false }
     }
 }

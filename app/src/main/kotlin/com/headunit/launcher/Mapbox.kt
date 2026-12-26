@@ -898,13 +898,15 @@ object MapboxRest {
         val sub = pr.optString("full_address").takeIf { it.isNotBlank() && it != name && pr.optString("feature_type") == "poi" }
             ?: pr.optString("place_formatted")
         val web = pr.optJSONObject("metadata")?.optString("website").orEmpty()
+        val ids = pr.optJSONArray("poi_category_ids") ?: pr.optJSONArray("poi_category")
+        val cat = PlaceKind.mapbox(pr.optString("feature_type"), if (ids == null) "" else (0 until ids.length()).joinToString(",") { ids.optString(it) })
         // an address: Mapbox's routable point, on the street in front of it, when it gives one (the address point itself can be in
         // the middle of the plot, nearer a road behind the house than the one it's on)
         if (pr.optString("feature_type") == "address") co?.optJSONArray("routable_points")?.optJSONObject(0)?.let { rp ->
             val la = rp.optDouble("latitude"); val lo = rp.optDouble("longitude")
-            if (!la.isNaN() && !lo.isNaN() && Geo.dist(LL(la, lo), LL(lat, lon)) < 200.0) return Place(name, sub, LL(la, lo), web, onStreet = true)
+            if (!la.isNaN() && !lo.isNaN() && Geo.dist(LL(la, lo), LL(lat, lon)) < 200.0) return Place(name, sub, LL(la, lo), web, onStreet = true).also { it.cat = cat }
         }
-        return Place(name, sub, LL(lat, lon), web)
+        return Place(name, sub, LL(lat, lon), web).also { it.cat = cat }
     }
 
     /** Branches of a shop or chain named [q] near [near] (Mapbox gives up to 10), for "See all locations". */
@@ -1058,7 +1060,7 @@ object MapboxRest {
             for (i in 0 until arr.length()) {
                 val x = arr.getJSONObject(i)
                 val disp = x.optString("display_name")
-                addOne(Place(x.optString("name").ifBlank { disp.substringBefore(',') }, disp.substringAfter(", ", ""), LL(x.getDouble("lat"), x.getDouble("lon"))))
+                addOne(Place(x.optString("name").ifBlank { disp.substringBefore(',') }, disp.substringAfter(", ", ""), LL(x.getDouble("lat"), x.getDouble("lon"))).also { it.cat = PlaceKind.osm(x.optString("category"), x.optString("type")) })
             }
         } catch (e: Exception) { }
         return out

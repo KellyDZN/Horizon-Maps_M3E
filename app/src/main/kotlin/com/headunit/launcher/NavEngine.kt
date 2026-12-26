@@ -3070,11 +3070,36 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      */
     private val osmOnly: Boolean get() = !hasKey && !hasMapbox
 
+    /** A search is under way; and what the last finished one was for (so an empty list can say that nothing was found). */
+    var searching by mutableStateOf(false)
+    var searchedFor by mutableStateOf<String?>(null)
+
+    /** Drops the search under way and what was found. */
+    fun endSearch() { ++searchGen; searchJob?.cancel(); searching = false; searchedFor = null; results = emptyList() }
+
+    /** Minutes to drive to the places on the search page, by [placeTimeKey]; missing while not known. */
+    val searchMins = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    private var searchMinsJob: kotlinx.coroutines.Job? = null
+    /** Looks up the drive to the first nine of [list] that aren't known yet, in one request, once the list has stood still for a moment. */
+    fun timeResults(list: List<Place>) {
+        searchMinsJob?.cancel()
+        val from = fix?.pos ?: return
+        if (!hasMapbox || !hasOnline) return
+        val want = list.take(9).filter { !it.web.startsWith("gpx:") && placeTimeKey(it.pos) !in searchMins && Geo.dist(from, it.pos) < 600_000.0 }
+        if (want.isEmpty()) return
+        searchMinsJob = scope.launch {
+            delay(700)
+            val t = withContext(Dispatchers.IO) { try { if (online()) MapboxRest.matrix(mbToken, from, want.map { it.pos }) else null } catch (e: Exception) { null } } ?: return@launch
+            want.forEachIndexed { i, p -> t.getOrNull(i)?.let { searchMins[placeTimeKey(p.pos)] = Math.max(1, Math.round(it.first / 60.0).toInt()) } }
+        }
+    }
+
     fun search(q: String, typed: Boolean = false) {
         val gen = ++searchGen
-        if (q.length < 2) { results = emptyList(); return }
+        if (q.length < 2) { searching = false; results = emptyList(); return }
         val near = fix?.pos ?: map.center()
         searchJob?.cancel()
+        searching = true
         searchJob = scope.launch {
             // with signal it always searches online (TomTom, Mapbox, or OpenStreetMap with neither); with none, the downloaded names
             if (!online()) {
@@ -3118,6 +3143,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (merged.isEmpty()) toast(if (net == null) L.t("Search failed: weak or no signal") else L.t("No matches. Try adding a town or postcode."), 3500)
             else if (net == null) toast(L.t("Weak signal: showing saved places and offline towns"), 3500)
         }
+        // (however it ends; one replaced by a newer search says nothing)
+        searchJob?.invokeOnCompletion { if (gen == searchGen) { searchedFor = q; searching = false } }
     }
 
     /**

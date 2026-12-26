@@ -27,6 +27,8 @@ data class Step(val off: Double, val maneuver: String, val street: String, val m
  * search service gave the point on the street in front of it (an address's entrance), so it needn't be looked for again.
  */
 data class Place(val name: String, val sub: String, val pos: LL, val web: String = "", val onStreet: Boolean = false) {
+    /** What the search service says it is, as [PlaceKind] writes it; blank when not known. (Not part of what makes two places the same.) */
+    @Volatile var cat: String = ""
     /** "28 wrengardens" for "28 Wren Gardens, Alder Holt": the house number and street, to tell one address from two. Blank when not an address. */
     // (worked out once per place: search results are compared with each other many times as you type)
     val addressKey: String by lazy {
@@ -296,6 +298,13 @@ object TomTomRest {
                 if (ep.optString("type") == "main") break
             }
             val p = Place(name, sub, at, poi?.optString("url").orEmpty(), onStreet)
+            val codes = poi?.optJSONArray("classifications")
+            p.cat = when (x.optString("type")) {
+                "POI" -> "poi:" + (if (codes == null) "" else (0 until codes.length()).joinToString(",") { codes.optJSONObject(it)?.optString("code").orEmpty() })
+                "Geography" -> PlaceKind.TOWN
+                "Street", "Point Address", "Address Range", "Cross Street" -> PlaceKind.ADDRESS
+                else -> if (poi != null) "poi:" else ""
+            }
             if (out.none { it.name == p.name && Geo.dist(it.pos, p.pos) < 60 }) out += p
         }
     }
@@ -401,7 +410,7 @@ object TomTomRest {
             for (i in 0 until arr.length()) {
                 val x = arr.getJSONObject(i)
                 val disp = x.optString("display_name")
-                val p = Place(x.optString("name").ifBlank { disp.substringBefore(',') }, disp.substringAfter(", ", ""), LL(x.getDouble("lat"), x.getDouble("lon")))
+                val p = Place(x.optString("name").ifBlank { disp.substringBefore(',') }, disp.substringAfter(", ", ""), LL(x.getDouble("lat"), x.getDouble("lon"))).also { it.cat = PlaceKind.osm(x.optString("category"), x.optString("type")) }
                 if (out.none { Geo.dist(it.pos, p.pos) < 60 }) out += p
             }
         } catch (e: Exception) { }
@@ -1071,7 +1080,7 @@ object OsmSearch {
                 if (name.isBlank()) continue
                 val sub = listOf(if (name != street) street else "", pr.optString("city").takeIf { it != name } ?: "", pr.optString("postcode"),
                     pr.optString("county").takeIf { pr.optString("city").isBlank() } ?: "").filter { it.isNotBlank() }.joinToString(", ")
-                val p = Place(name, sub, LL(co.getDouble(1), co.getDouble(0)))
+                val p = Place(name, sub, LL(co.getDouble(1), co.getDouble(0))).also { it.cat = PlaceKind.osm(pr.optString("osm_key"), pr.optString("osm_value")) }
                 if (out.none { it.name == p.name && Geo.dist(it.pos, p.pos) < 60 }) out += p
             }
         } catch (e: Exception) { refused(e) }
@@ -1089,7 +1098,7 @@ object OsmSearch {
             for (i in 0 until arr.length()) {
                 val x = arr.getJSONObject(i)
                 val disp = x.optString("display_name")
-                val p = Place(x.optString("name").ifBlank { disp.substringBefore(',') }, disp.substringAfter(", ", ""), LL(x.getDouble("lat"), x.getDouble("lon")))
+                val p = Place(x.optString("name").ifBlank { disp.substringBefore(',') }, disp.substringAfter(", ", ""), LL(x.getDouble("lat"), x.getDouble("lon"))).also { it.cat = PlaceKind.osm(x.optString("category"), x.optString("type")) }
                 if (out.none { Geo.dist(it.pos, p.pos) < 60 }) out += p
             }
         } catch (e: Exception) { refused(e) }

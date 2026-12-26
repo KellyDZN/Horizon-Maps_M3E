@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Search page on an upright screen: tap the search bar and it rises to the top, over a page of its own instead of the map, with your recent places and find buttons before you type and drive times beside the results. Four designs under Settings, HUD: a list with filters, the best match big, tiles, or sorted by distance
 - Choosing between designs: every setting with designs now shows them as pictures to swipe through, drawn with your own theme's colours, instead of just "Design 1, 2, 3". Tap one to use it
 - New settings: a cleaner list with what each page is set to, and pages of joined cards with a sign for every setting. Long explanations wait behind a small i, sizes have thick sliders, and plain on/off settings are tiles
 - Settings that are new in this version carry a NEW badge
@@ -92,6 +93,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- The compass and menu buttons no longer sit on top of the search results on the upright home screen
 - Android's back gesture goes back to the search screen from the route choice, a held spot, search results and lists of places, instead of closing the app
 - The speedometer was half hidden behind the search on the upright home screen: it now sits above it, and fades away as you swipe the search open
 - Stops page: arrival times and the time each stop adds were missing while standing still or with a weak signal
