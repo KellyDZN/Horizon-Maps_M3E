@@ -312,7 +312,7 @@ internal fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Bo
     Box(Modifier.fillMaxWidth().height(60.dp)) {
         Row(Modifier.fillMaxSize().padding(end = (50 + 50 * m + 34 * w).dp).clip(CircleShape).background(under).drawBehind {
                 if (edge.alpha > 0f) drawRoundRect(edge, Offset(1.5.dp.toPx(), 1.5.dp.toPx()), Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), CornerRadius(size.height / 2), style = Stroke(3.dp.toPx()))
-            }.then(if (open != null) Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = hint) { open() } else Modifier).padding(start = 18.dp, end = (28 + 6 * m).dp), verticalAlignment = Alignment.CenterVertically) {
+            }.then(if (open != null) Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = hint) { open() } else Modifier).padding(start = 18.dp, end = (28 + 6 * m).dp), verticalAlignment = Alignment.CenterVertically) {
             BoldIcon(BoldSign.SEARCH, c.accent, 27.dp)
             Box(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (q.isEmpty()) Words(if (listening) L.t("Listening…") else hint, if (locked) 14.sp else 17.sp, c.text.copy(alpha = 0.85f))
