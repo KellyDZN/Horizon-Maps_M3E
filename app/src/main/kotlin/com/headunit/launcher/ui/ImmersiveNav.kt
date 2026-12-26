@@ -993,6 +993,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         },
                         onOptions = { quickReportOpen = false; sheet = !sheet },
                         onReport = { sheet = false; quickReportOpen = !quickReportOpen },
+                        onSettings = { sheet = false; onSettings() },
                         modifier = Modifier, home = homeKeys)
                 }
             } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
@@ -1178,6 +1179,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             WazePill(engine, Modifier.align(if (below) androidx.compose.ui.AbsoluteAlignment.TopLeft else androidx.compose.ui.AbsoluteAlignment.BottomLeft)
                 .absoluteOffset { androidx.compose.ui.unit.IntOffset(x.coerceAtLeast(0), if (below) y else -y) }.then(withSheet))
         }
+        // ---- a stretch that can be driven another way, just before its turn-off: under the turn card
+        if (routing && !previewing && !hudOff && !engine.isCar) PieceOffer(engine, Modifier.align(Alignment.TopCenter).zIndex(6f)
+            .absoluteOffset { androidx.compose.ui.unit.IntOffset(0, (turnBottomPx - boxTopPx).toInt().coerceAtLeast(0) + 10.dp.roundToPx()) }.padding(horizontal = 14.dp).widthIn(max = 440.dp))
         // ---- the trip display, in the bottom corner across from the speedometer
         var hudW = 0
         if (routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walkUp && !sheetOpenUp && !coverUp && tripPx > 0 &&

@@ -639,8 +639,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     // ---- scenic country roads ----
 
     /** Scenic country roads can be looked for: Mapbox says what kind of road each stretch is (not for lorries, nor on Plus's shared keys). */
-    val funOffered: Boolean get() = hasMapbox && !Vehicle.lorry && !frugal
-    val funOn: Boolean get() = funOffered && prefs.b(PreferenceKeys.FUN_ROUTES, true)
+    val funOffered: Boolean get() = hasMapbox && !Vehicle.lorry && !frugal && !prefs.b(PreferenceKeys.CLASSIC_ROUTES, false)
+    val funOn: Boolean get() = funOffered && prefs.b(PreferenceKeys.FUN_ROUTES, false)
     /** How much longer the nicer route may take (seconds). */
     private val funExtra: Double get() = prefs.i(PreferenceKeys.FUN_EXTRA, 15).coerceIn(2, 40) * 30.0
     private fun funTaste() = FunTaste(prefs.s(PreferenceKeys.FUN_TOWNS, "strong"), prefs.b(PreferenceKeys.FUN_SMALL, true), prefs.b(PreferenceKeys.FUN_LONG, true))
@@ -649,6 +649,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** Gives each route its points and marks the nicest one. */
     private fun rateRoutes(rs: List<Route>) {
+        if (!funOffered) { for (r in rs) { r.joy = -1.0; r.nice = false }; return }
         val t = funTaste()
         for (r in rs) { r.joy = try { FunRoutes.score(r, t) } catch (e: Exception) { -1.0 }; r.nice = false }
         if (funOffered) try { FunRoutes.pick(rs, funExtra)?.nice = true } catch (e: Exception) { }
@@ -701,7 +702,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         prefs.put(PreferenceKeys.FUN_ROUTES, on)
         if (busy) {
             // (still planning: once that's done)
-            scope.launch { while (busy) delay(200); if (previewing && prefs.b(PreferenceKeys.FUN_ROUTES, true) == on) setFunRoutes(on) }
+            scope.launch { while (busy) delay(200); if (previewing && prefs.b(PreferenceKeys.FUN_ROUTES, false) == on) setFunRoutes(on) }
             return
         }
         if (!previewing) return
@@ -718,6 +719,153 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun replanFun() {
         val d = dest ?: return
         if (previewing && !busy && tripMode == "drive") startRoute(d, departMin, true)
+    }
+
+    // ---- stretches to swap (Pieces) ----
+
+    /** What can be swapped on the route on screen, and what is. */
+    var pieceSet by mutableStateOf<PieceSet?>(null)
+        private set
+    /** The stretches in use are being joined into one route. */
+    var pieceBusy by mutableStateOf(false)
+        private set
+    /** Asked while driving, shortly before its turn-off. */
+    var pieceOffer by mutableStateOf<Piece?>(null)
+        private set
+    private val pieceSets = java.util.LinkedHashMap<Route, PieceSet>()
+    private val pieceAsked = HashSet<Piece>()
+    private var pieceJob: Job? = null
+    val piecesOn: Boolean get() = funOffered && prefs.b(PreferenceKeys.PIECES, true)
+
+    private fun clearPieces() { pieceJob?.cancel(); pieceSets.clear(); pieceAsked.clear(); pieceSet = null; pieceOffer = null; map.setPieces(emptyList()) }
+
+    /** Looks for other ways for parts of the route on screen, in the background: it never holds the route up. */
+    private fun loadPieces(wait: Long = 0L) {
+        pieceJob?.cancel()
+        val r = route
+        pieceSet = r?.let { pieceSets[it] }
+        drawPieces()
+        if (r == null || pieceSet != null || !piecesOn || r.from != "mapbox" || r.mine.isNotBlank() || trackVia.isNotEmpty() || simMode != 0 || departAtMs > 0L) return
+        if (!previewing && !prefs.b(PreferenceKeys.PIECES_DRIVE, true)) return
+        val d = dest ?: return
+        pieceJob = scope.launch {
+            if (wait > 0) delay(wait)
+            if (route !== r || !online() || System.currentTimeMillis() < mbDownUntil) return@launch
+            val driving = !previewing
+            val f = fix
+            val start = if (driving) curProgress else 0.0
+            val from = if (driving) f?.pos ?: return@launch else r.pts.first()
+            val hd = if (driving && f != null && f.speed > 2.0) f.heading else -1.0
+            val left = if (driving) eta?.secs ?: return@launch else r.time
+            val stops = routeVia(); val taste = funTaste()
+            val count = prefs.s(PreferenceKeys.PIECES_COUNT, "3").toIntOrNull() ?: 3
+            val most = prefs.i(PreferenceKeys.PIECES_MORE, 3).coerceIn(1, 10) * 60.0 + 20.0
+            val nicer = prefs.b(PreferenceKeys.PIECES_NICER, false)
+            val list = withContext(Dispatchers.IO) {
+                try {
+                    val line = Pieces.Line(r)
+                    val found = Pieces.spots(r, count, start, stops).map { (n, at) ->
+                        async {
+                            try {
+                                val skip = r.skip + at
+                                val alt = routesFrom("mapbox", from, d.pos, false, 0L, stops, hd, true, skip).firstOrNull() ?: return@async null
+                                if (FunRoutes.near(alt, at, 60.0)) return@async null
+                                Pieces.of(line, alt, skip, n, left, most, taste, nicer, start)
+                            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+                        }
+                    }.mapNotNull { it.await() }
+                    val out = Pieces.tidy(found)
+                    for (p in out) {
+                        p.route.tuned = true; p.route.skip = p.skip; p.route.joy = try { FunRoutes.score(p.route, taste) } catch (e: Exception) { -1.0 }
+                        val mid = FunRoutes.point(p.route, (p.altFrom + p.altTo) / 2)
+                        val here = MapboxRest.townAt(mbToken, mid)
+                        // (the same place either way: the road says more then)
+                        val same = here.isBlank() || here == MapboxRest.townAt(mbToken, FunRoutes.point(r, (p.from + p.to) / 2))
+                        p.name = (if (same) roadOn(p.route, p.altFrom, p.altTo) else "").ifBlank { here }
+                    }
+                    out.filter { it.name.isNotBlank() }
+                } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; emptyList() }
+            }
+            if (route !== r) return@launch
+            while (pieceSets.size > 8) pieceSets.remove(pieceSets.keys.first())
+            val set = PieceSet(r, list)
+            pieceSets[r] = set
+            for (p in list) pieceSets[p.route] = PieceSet(r, list, setOf(p))
+            pieceSet = set
+            drawPieces()
+        }
+    }
+
+    /** The road most of [r] between [a] and [b] metres is on. */
+    private fun roadOn(r: Route, a: Double, b: Double): String {
+        var best = ""; var bl = 0.0
+        for (i in r.steps.indices) {
+            val l = min(r.steps.getOrNull(i + 1)?.off ?: r.len, b) - max(r.steps[i].off, a)
+            if (l > bl && r.steps[i].street.isNotBlank()) { bl = l; best = r.steps[i].street }
+        }
+        return best
+    }
+
+    /** The line of [p] that's not being driven now: its own way, or the route's once it's swapped. */
+    fun pieceLine(p: Piece, set: PieceSet): List<LL> = if (p in set.on) slice(set.base, p.from, p.to) else slice(p.route, p.altFrom, p.altTo)
+
+    private fun drawPieces() {
+        val s = pieceSet
+        map.setPieces(if (s == null || !previewing || tripMode != "drive") pieceOffer?.let { listOf(slice(it.route, it.altFrom, it.altTo)) } ?: emptyList() else s.list.map { pieceLine(it, s) })
+    }
+
+    /** A stretch tapped on the route choice: swapped for its other way, or back. */
+    fun tapPiece(i: Int) { val s = pieceSet ?: return; val p = s.list.getOrNull(i) ?: return; usePieces(s, if (p in s.on) s.on - p else s.on + p) }
+    fun resetPieces() { pieceSet?.let { usePieces(it, emptySet()) } }
+
+    private fun usePieces(s: PieceSet, on: Set<Piece>) {
+        if (!previewing || pieceBusy || busy || on == s.on) return
+        val was = route ?: return
+        fun put(to: Route) {
+            if (route !== was || !previewing) return
+            pieceSets[to] = PieceSet(s.base, s.list, on)
+            routes = routes.map { if (it === was) to else it }
+            pieceSet = pieceSets[to]
+            updateRouteZones(); drawRoutes(); drawPieces()
+            loadRouteWeather(to); loadRoutesWeather(routes.take(3))
+        }
+        if (on.isEmpty()) { put(s.base); return }
+        if (on.size == 1) { put(on.first().route); return }
+        // more than one: the trip once more, keeping off all their spots
+        val d = dest ?: return
+        pieceBusy = true
+        scope.launch {
+            val skip = on.flatMap { it.skip }.distinct()
+            val stops = routeVia()
+            val got = withContext(Dispatchers.IO) { try { routesFrom("mapbox", s.base.pts.first(), d.pos, false, 0L, stops, -1.0, true, skip).firstOrNull()?.takeIf { r ->
+                !FunRoutes.passes(r, skip) && r.time <= s.base.time + on.sumOf { max(0.0, it.secs) } + 150.0
+            } } catch (e: Exception) { null } }
+            pieceBusy = false
+            if (got == null) { toast(L.t("These stretches can't be combined"), 3500); return@launch }
+            got.tuned = true; got.skip = skip; got.joy = withContext(Dispatchers.Default) { try { FunRoutes.score(got, funTaste()) } catch (e: Exception) { -1.0 } }
+            put(got)
+        }
+    }
+
+    /** While driving: a stretch is offered between about 12 and 45 seconds before its turn-off, once. */
+    private fun pieceTick(r: Route, progress: Double) {
+        val o = pieceOffer
+        if (o != null) { if (o.from - progress < 60.0 || pieceSets[r]?.list?.contains(o) != true) dropPieceOffer(); return }
+        if (isCar || previewing || !piecesOn || !prefs.b(PreferenceKeys.PIECES_DRIVE, true) || faster != null || altListOpen) return
+        val s = pieceSets[r] ?: return
+        if (s.on.isNotEmpty()) return
+        val v = max(8.0, fix?.speed ?: 0.0)
+        val p = s.list.firstOrNull { it !in pieceAsked && it.from - progress in (v * 12)..(v * 45) } ?: return
+        pieceAsked += p; pieceOffer = p
+        drawPieces()
+    }
+    fun dropPieceOffer() { if (pieceOffer != null) { pieceOffer = null; drawPieces() } }
+    fun takePieceOffer() {
+        val p = pieceOffer ?: return
+        pieceOffer = null
+        takeRoute(p.route, p.minutes, 0)
+        pieceSets.clear(); pieceSet = null
+        loadPieces(15_000)
     }
 
     /** Settings > Routes > Prefer main roads: of Mapbox's routes, one that keeps off small roads goes first (#402). */
@@ -3665,7 +3813,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** A pin on the map tapped: that branch. */
     fun chainTapped(i: Int) {
-        if (routeTags.isNotEmpty() && chain == null && !nearbyPins) { routeTags.getOrNull(i)?.route?.takeIf { it >= 0 }?.let { if (previewing) selectRoute(it) else if (altListOpen) chooseAlt(it - 1) }; return }
+        if (routeTags.isNotEmpty() && chain == null && !nearbyPins) { routeTags.getOrNull(i)?.route?.takeIf { it >= 0 }?.let { if (it >= 100) tapPiece(it - 100) else if (previewing) selectRoute(it) else if (altListOpen) chooseAlt(it - 1) }; return }
         // (the round buttons' places use the same pins: the pin's number is its place in the list)
         if (chain == null && nearbyPins) { map.chainLabel(i)?.toIntOrNull()?.let { nearbyTapped(it) }; return }
         chain?.spots?.getOrNull(i)?.let { selectChain(it) }
@@ -4216,6 +4364,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 stopSim()
                 if (TomTomRest.avoidDropped && !usedOffline) toast(L.t("Couldn't find a way round the areas you're avoiding, so the route goes through them"), 5000)
                 // (with the street's point, so a reroute on the way ends there too)
+                clearPieces()
                 dest = if (target != to.pos) to.copy(pos = target) else to; routes = rs
                 // Save the full set of stops as soon as route planning succeeds: drivers may preview it repeatedly before setting off.
                 rememberMultiStopJourney()
@@ -4239,6 +4388,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     val r0 = rs[active.coerceIn(0, rs.size - 1)]
                     map.flyRoute(r0.pts, r0.cum, r0.len, 50.0) { if (previewing && routes === rs) fitMap(allPts) }
                 } else fitMap(allPts)
+                loadPieces(300)
                 waitingFor = null; waitJob?.cancel()
                 // changing stops while already driving carries straight on, without the route options in between
                 // (and Settings › My routes › Start on it: straight onto your own route)
@@ -4270,6 +4420,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         drawRoutes()
         val r = routes[i]
         fitMap(r.pts.filterIndexed { n, _ -> n % 6 == 0 } + r.pts.last())
+        loadPieces(500)
     }
 
     /** A name for the map strip of the current route: "Southampton → Bristol" style, from where you are to the destination. */
@@ -4321,6 +4472,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (f != null) onPosition(f, true)
         else { updateGuidance(0.0); if (!demoNext) toast(L.t("No GPS fix yet. Use the play button for a demo drive."), 5000) }
         cardsForStartAlts()
+        // (with a stretch already swapped, what else can be is looked up from here on)
+        if (pieceSet?.on?.isNotEmpty() == true) { pieceSets.clear(); pieceSet = null; loadPieces(20_000) } else drawPieces()
         // chosen as a demo on the route choice: off it goes
         if (demoNext) { demoNext = false; route?.let { r -> simMode = 1; startSim(r) } }
     }
@@ -4471,7 +4624,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val now = System.currentTimeMillis()
         // (a route picked to keep out of towns: the new one keeps out of them too, or a missed turn would send you back through them.
         // Unless that has become a long way round from here: then the quickest)
-        val skip = if (funOn) route?.skip.orEmpty().filter { Geo.dist(it, from) > 700.0 } else emptyList()
+        val skip = if (funOffered) route?.skip.orEmpty().filter { Geo.dist(it, from) > 700.0 } else emptyList()
         if (skip.isNotEmpty() && now >= mbDownUntil) {
             val nice = async { try { routesFrom("mapbox", from, to, false, 0L, viaPts, hd, true, skip).firstOrNull() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } }
             val plain = async { try { routesFrom("mapbox", from, to, false, 0L, viaPts, hd, true).firstOrNull() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } }
@@ -4575,7 +4728,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                         if (rs.isNotEmpty()) {
                             // #287: the new route starts at the car, so its local progress must be added to the trip already completed.
                             routeFracBase = routeFrac.coerceIn(0f, 1f); routeFrac = routeFracBase
-                            routes = rs; active = 0; said.clear(); offCount = 0; lastIdx = 0; trustProg = -1.0; clearLiveAlts(); drawRoutes(); cardsForStartAlts(); err = null; break
+                            routes = rs; active = 0; said.clear(); offCount = 0; lastIdx = 0; trustProg = -1.0; clearLiveAlts(); clearPieces(); drawRoutes(); cardsForStartAlts(); loadPieces(12_000); err = null; break
                         }
                         err = "no route found"
                     } catch (e: Exception) { err = e.message ?: "unknown error" }
@@ -4624,6 +4777,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         itineraryOpen = false
         cancelWaiting()
         map.stopFly()
+        clearPieces()
         faster = null; resume = null; prefs.put(PreferenceKeys.RESUME, "{}")
         incMatches = emptyList(); incidentAhead = null; incAt = 0L; incFor = null; incAlerted.clear()
         routeCams = emptyList(); camsRoute = null; camsAt = 0L; camsCount = -1; hazardSig = 0; policeSig = 0; map.setHazards(emptyList())
@@ -8081,7 +8235,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             try {
                 syncRoutePrefs(f.pos, d.pos)
                 // (both route services when there are keys for both, so there are more ways to choose from)
-                val skip = if (funOn) cur.skip else emptyList()
+                val skip = if (funOffered) cur.skip else emptyList()
                 val rs = withContext(Dispatchers.IO) {
                     // (your route keeps out of towns: it's asked for again that way too, so it's timed afresh like the others)
                     val own = if (skip.isEmpty()) emptyList() else try { routesFrom("mapbox", f.pos, d.pos, true, 0L, viaPts, -1.0, true, skip) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; emptyList() }
@@ -8234,7 +8388,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         scope.launch {
             try {
                 syncRoutePrefs(f.pos, d.pos)
-                val skip = if (funOn && System.currentTimeMillis() >= mbDownUntil) cur.skip else emptyList()
+                val skip = if (funOffered && System.currentTimeMillis() >= mbDownUntil) cur.skip else emptyList()
                 val rs = try { withContext(Dispatchers.IO) { if (skip.isEmpty()) netRoutes(f.pos, d.pos, false, 0L, viaPts, -1.0, true) else routesFrom("mapbox", f.pos, d.pos, false, 0L, viaPts, -1.0, true, skip) } }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
                 if (route !== cur) return@launch
@@ -8336,31 +8490,37 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun switchToAlt(i: Int) {
         val a = liveAlts.getOrNull(i) ?: return
         altListOpen = false
+        takeRoute(a.route, a.diffMin, a.traffic)
+        loadPieces(15_000)
+    }
+
+    /** Onto another route while driving, from where the car is. The one left stays on the map as an alternative. */
+    private fun takeRoute(to: Route, diffMin: Int, traffic: Int) {
         val old = route; val oldProg = curProgress
         routeFracBase = routeFrac.coerceIn(0f, 1f)
-        routes = listOf(a.route); active = 0
+        routes = listOf(to); active = 0
         // Seed matching at the car's actual location and direction instead of route index zero.
-        val atCar = fix?.let { f -> RouteMatcher.snap(a.route, f.pos, 0, if (f.speed > 2.5) f.heading else goodHead) }
+        val atCar = fix?.let { f -> RouteMatcher.snap(to, f.pos, 0, if (f.speed > 2.5) f.heading else goodHead) }
         lastIdx = atCar?.segmentIndex ?: 0
         if (atCar != null) curProgress = atCar.progress
         said.clear(); offCount = 0; trustProg = atCar?.progress ?: -1.0; liveSaid.clear()
         // the arrow's smooth movement still held the distance along the OLD route: read against this one (which starts later) it put
         // you hundreds of metres ahead, with the directions to match, until the next GPS fix (Mikrz, #580)
-        if (atCar != null && atCar.dist < 45.0) { glideRoute = a.route; glideOnRoute = true; gProg = atCar.progress; mProg = atCar.progress; gPos = atCar.point }
+        if (atCar != null && atCar.dist < 45.0) { glideRoute = to; glideOnRoute = true; gProg = atCar.progress; mProg = atCar.progress; gPos = atCar.point }
         else { glideRoute = null; glideOnRoute = false }
         clearLiveAlts()
         lastFasterCheck = System.currentTimeMillis()
         drawRoutes()
         updateRouteZones()
-        toast(if (a.diffMin < 0) L.t("Switched: about {0} min quicker", -a.diffMin) else if (a.diffMin > 0) L.t("Switched: about {0} min longer", a.diffMin) else L.t("Switched route"), 3000)
+        toast(if (diffMin < 0) L.t("Switched: about {0} min quicker", -diffMin) else if (diffMin > 0) L.t("Switched: about {0} min longer", diffMin) else L.t("Switched route"), 3000)
         // back to following you on the new route (the map had zoomed out to show the routes)
         recenter(byUser = true)
         // the way you were going stays on the map as an alternative, with its card (the other way round: slower becomes faster)
-        if (old != null && old !== a.route && prefs.b(PreferenceKeys.LIVE_ALTERNATIVES, true)) {
-            val nr = a.route
+        if (old != null && old !== to && prefs.b(PreferenceKeys.LIVE_ALTERNATIVES, true)) {
+            val nr = to
             scope.launch {
                 val back = withContext(Dispatchers.Default) { try { altsFor(nr, nr, listOf(old), curProgress, oldProg) } catch (e: Exception) { emptyList() } }
-                    .map { LiveAlt(it.route, -a.diffMin, it.bubble, it.divergeOff, -a.traffic, it.divIdx) }
+                    .map { LiveAlt(it.route, -diffMin, it.bubble, it.divergeOff, -traffic, it.divIdx) }
                 if (route !== nr || back.isEmpty()) return@launch
                 liveAlts = back
                 map.setLiveAlts(back.map { it.line() }, back.map { it.bubble }, back.map { it.diffMin }, back.map { it.traffic }); syncPicked()
@@ -8579,6 +8739,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             pruneLiveAlts(progress)
             saveResumeBeat()
             checkFaster(r, secs)
+            pieceTick(r, curProgress)
             try { checkTraffic(r) } catch (e: Exception) { }
         }
 

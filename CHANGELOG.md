@@ -5,7 +5,13 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
-- Scenic country roads: a switch above the routes picks the nicest route to drive instead of the quickest, keeping out of long towns and on open, winding country roads, up to 7.5 minutes longer (1 to 20, your choice). Tap the row for its options, or find them under Settings, Routes. On long trips only the parts near the start and the end change; the motorway stays. Rerouting keeps to your choice. Needs a Mapbox token and a connection
+- This version is now called M3E Maps and has a new icon: a road to the horizon in a ring
+- Swap stretches (experimental): other ways for just a part of the route, near its start, in its middle and near its end, dotted on the map and as cards under the routes. Tap one and only that part changes; several can be combined. While driving, it asks shortly before the turn-off
+- Original route planning: a switch under Settings, Routes that brings back the original app's own routes and suggestions, without scenic roads and stretches
+- Backup has its own page and now takes everything with it: contacts' pictures, your drives and their statistics, your own arrow picture and 3D model as well as all settings, places, own colours and tracks
+- Load the standard design: one button on the Backup page takes the look back to what the app starts with; places and contacts stay
+- Settings in the map menu while navigating
+- Scenic country roads (experimental, off until you switch it on): a switch above the routes picks the nicest route to drive instead of the quickest, keeping out of long towns and on open, winding country roads, up to 7.5 minutes longer (1 to 20, your choice). Tap the row for its options, or find them under Settings, Routes. On long trips only the parts near the start and the end change; the motorway stays. Rerouting keeps to your choice. Needs a Mapbox token and a connection
 - Driving fun: every route from Mapbox shows points from 0 to 10 in a ring, and a coloured strip of the way: green country road, orange town, blue motorway
 - Map options on an upright screen: half a screen high along the bottom, so the map above shows each change as you make it. A rail down the side goes between this trip, the map's look, what's on it, reporting and finding
 - Card outlines: the fine line round the cards with the dark app colours can be switched off (Settings, Screen & sizes)
@@ -61,6 +67,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- The route has the same colour as the app, with all fourteen colours and your own, and a thin darker edge instead of the white one. A lighter edge can be picked under Settings, Your arrow & route line
+- Your arrow and the road name under it are white with every colour. On a red or orange route, slow traffic is yellow and queues are a deeper red so they still stand out
+- New standard design: Dark Blue with the matching map, trip bar 5, trip values 3, speedometer 2, places found 3 and Map detail Lite. It applies to everything you never changed yourself
 - Other routes while driving (upright screen): the Routes button now opens the same design you picked for choosing a route, with the weather on the way and each route's time on the map. Tap a route to see it, then Switch
 - What's ahead on the trip card: tap a camera, roadworks, a jam or anything else in the list and the map shows where it is, with its name on a pin
 - Android's back gesture on a route goes back to the start page, the cards sliding away with your finger, instead of leaving the app. An Undo button brings the route back for a few seconds

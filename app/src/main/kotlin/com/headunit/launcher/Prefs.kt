@@ -317,6 +317,16 @@ internal object PreferenceKeys {
     const val FUN_SMALL = "fun_small"
     const val FUN_LONG = "fun_long"
     const val FUN_POINTS = "fun_points"
+    /** The original app's own route planning and suggestions: no scenic roads, no stretches to swap. */
+    const val CLASSIC_ROUTES = "classic_routes"
+    /** Stretches to swap: on, how many minutes longer each may be, how many, only nicer ones, and while driving. */
+    const val PIECES = "pieces"
+    const val PIECES_MORE = "pieces_more"
+    const val PIECES_COUNT = "pieces_count"
+    const val PIECES_NICER = "pieces_nicer"
+    const val PIECES_DRIVE = "pieces_drive"
+    /** The line along both sides of the route: "dark" or "light". */
+    const val ROUTE_EDGE = "route_edge"
     /** The fine light line round the cards with the dark app presets. */
     const val CARD_EDGES = "cardedges"
     /** The card along the bottom of the upright screen: "square" (default), "round" (its lower corners like its upper ones) or "off" (no line round it). */
@@ -688,8 +698,10 @@ class Prefs(ctx: Context) {
 
     private fun state(k: String): MutableState<String?> = synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
 
-    fun s(k: String, d: String) = state(k).value ?: d
-    fun b(k: String, d: Boolean) = state(k).value?.toBooleanStrictOrNull() ?: d
+    fun s(k: String, d: String) = state(k).value ?: ForkDefaults.of(this, k) ?: d
+    fun b(k: String, d: Boolean) = (state(k).value ?: ForkDefaults.of(this, k))?.toBooleanStrictOrNull() ?: d
+    /** Whether [k] was ever set here (or came with a backup). */
+    fun has(k: String): Boolean = state(k).value != null
     fun i(k: String, d: Int) = state(k).value?.toIntOrNull() ?: d
     fun f(k: String, d: Float) = state(k).value?.toFloatOrNull() ?: d
 
@@ -707,7 +719,7 @@ class Prefs(ctx: Context) {
     }
 
     /** Restores values from [exportJson] output; validates the complete file before changing settings. */
-    fun importJson(text: String): Int {
+    fun importJson(text: String, before: () -> Unit = {}): Int {
         require(text.isNotBlank() && text.length <= 2 * 1024 * 1024) { "Backup is empty or too large" }
         val o = JSONObject(text)
         // Parse and validate everything first, so a malformed backup can never leave half the settings restored.
@@ -724,8 +736,16 @@ class Prefs(ctx: Context) {
             if (k in SECRET_KEYS && text0.isBlank()) continue
             pending[k] = text0
         }
+        before()
         pending.forEach { (k, v) -> put(k, v) }
         return pending.size
+    }
+
+    /** Takes [keys] back to what the app starts with. */
+    fun clear(keys: Collection<String>) {
+        val e = sp.edit()
+        for (k in keys) { synchronized(LOCK) { raw.remove(k) }; state(k).value = null; e.remove(k) }
+        e.apply()
     }
 
     fun put(k: String, v: Any) {

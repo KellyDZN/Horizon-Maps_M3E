@@ -65,8 +65,11 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
     /** The map's night colours: the parts of [CustomLook], and the route line. */
     val map: CustomLook.Spec get() {
         val m = mapOwn ?: made()
-        return CustomLook.Spec(m - "route", m["route"])
+        // (the route in the app's own colour, the same one its buttons have)
+        return CustomLook.Spec(m - "route", Hsl.hex(accent))
     }
+    /** The route's colour in the map colours before that, to find maps still saved with it. */
+    internal val oldRoute: String? get() = (mapOwn ?: made())["route"]
 
     private fun made(): Map<String, String> {
         // (a route in the colours of slow and standing traffic would look like a queue: lighter then)
@@ -126,6 +129,13 @@ object ThemePresets {
     }
 
     private fun like(prefs: Prefs, s: CustomLook.Spec): ThemePreset? { val now = norm(s); return all(prefs).firstOrNull { norm(it.map) == now } }
+    /** A map picked before the route took the app's colour gets it now. */
+    fun freshen(prefs: Prefs) {
+        if (!prefs.has(PreferenceKeys.CUSTOM_NIGHT)) return
+        val now = CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""))
+        val p = all(prefs).firstOrNull { norm(it.map).first == norm(now).first && it.oldRoute.equals(now.route, true) && !it.map.route.equals(now.route, true) } ?: return
+        prefs.put(PreferenceKeys.CUSTOM_NIGHT, p.map.toJson())
+    }
     private fun norm(s: CustomLook.Spec) = s.colours.mapValues { it.value.uppercase() } to s.route?.uppercase()
     /** The one the map is in by night, or null for other colours. */
     fun currentMap(prefs: Prefs): ThemePreset? {

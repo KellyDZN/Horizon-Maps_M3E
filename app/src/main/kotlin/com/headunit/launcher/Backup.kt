@@ -16,6 +16,26 @@ object Backup {
     private const val GPX = "__gpx"
     /** Your saved routes (My routes, #321), the same way as the tracks. */
     private const val MINE = "__myroutes"
+    /** Files that go in as they are: the pictures of your contacts, your drives and their roads, your own arrow picture and 3D model. */
+    private const val FILES = "__files"
+    private const val TIMES = "__journeytimes"
+    private fun fileList(ctx: Context): List<Pair<String, File>> {
+        val d = ctx.filesDir
+        fun all(dir: String, end: String) = (File(d, dir).listFiles { f -> f.isFile && f.name.endsWith(end) } ?: emptyArray()).map { "$dir/${it.name}" to it }
+        return all("contacts", ".jpg") + all("triproutes", ".json") + all("triproutes", ".saved") +
+            listOf("rides.json", "locator.png").map { it to File(d, it) }.filter { it.second.isFile } + listOfNotNull(OwnModel.file(ctx)?.let { it.name to it })
+    }
+    // (only names this app makes itself: a file from elsewhere can't put anything anywhere else)
+    private val fileName = Regex("^(contacts/[0-9]{1,20}\\.jpg|triproutes/[0-9]{1,20}\\.(json|saved)|rides\\.json|locator\\.png|own_model_[0-9]{1,20}\\.glb)$")
+
+    /** How many there are of each thing in the backup, for its page. (Off the main thread.) */
+    class Contents(val photos: Int, val drives: Int, val tracks: Int, val arrow: Int)
+    fun contents(ctx: Context): Contents {
+        fun n(dir: String, end: String) = File(ctx.filesDir, dir).listFiles { f -> f.name.endsWith(end) }?.size ?: 0
+        return Contents(n("contacts", ".jpg"), RideStore(ctx.filesDir).all().size, n("gpx", ".json") + n("myroutes", ".json"),
+            (if (File(ctx.filesDir, "locator.png").isFile) 1 else 0) + (if (OwnModel.file(ctx) != null) 1 else 0))
+    }
+
     /** Settings that belong to this device, never carried over: the automatic backup's folder (its permission is for this unit) and when it ran. */
     private val LOCAL = setOf(PreferenceKeys.AUTO_BACKUP_DIR, PreferenceKeys.AUTO_BACKUP_AT)
 
@@ -34,20 +54,42 @@ object Backup {
             try { mine.put(JSONObject().put("id", f.nameWithoutExtension).put("route", JSONObject(f.readText()))) } catch (e: Exception) { }
         }
         if (mine.length() > 0) o.put(MINE, mine)
+        val files = JSONArray()
+        for ((name, f) in fileList(ctx)) try { files.put(JSONObject().put("n", name).put("b", android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))) } catch (e: Exception) { }
+        if (files.length() > 0) o.put(FILES, files)
+        ctx.getSharedPreferences("journeys", Context.MODE_PRIVATE).getString("trips", null)?.let { o.put(TIMES, JSONArray(it)) }
         return o.toString(1)
     }
 
     /** Restores a backup: the tracks first (each one checked), then the settings. Returns how many settings and tracks came back. */
     fun restore(ctx: Context, prefs: Prefs, text: String): Pair<Int, Int> {
-        require(text.isNotBlank() && text.length <= 24 * 1024 * 1024) { "Backup is empty or too large" }
+        require(text.isNotBlank() && text.length <= 48 * 1024 * 1024) { "Backup is empty or too large" }
         val o = JSONObject(text)
         val tracks = o.optJSONArray(GPX)
         o.remove(GPX)
         val mine = o.optJSONArray(MINE)
         o.remove(MINE)
+        val files = o.optJSONArray(FILES)
+        o.remove(FILES)
+        val times = o.optJSONArray(TIMES)
+        o.remove(TIMES)
         for (k in LOCAL) o.remove(k)
         // the settings are checked in full before any are changed (Prefs.importJson); tracks only after that check has passed
-        val n = prefs.importJson(o.toString())
+        // (the pictures and the model have to be there before the settings that show them)
+        val n = prefs.importJson(o.toString(), before = {
+            if (files != null) for (i in 0 until files.length()) {
+                val e = files.optJSONObject(i) ?: continue
+                val name = e.optString("n")
+                if (!fileName.matches(name)) continue
+                try {
+                    val f = File(ctx.filesDir, name).apply { parentFile?.mkdirs() }
+                    val tmp = File(f.path + ".tmp")
+                    tmp.writeBytes(android.util.Base64.decode(e.optString("b"), android.util.Base64.DEFAULT))
+                    if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
+                } catch (x: Exception) { }
+            }
+            if (times != null) ctx.getSharedPreferences("journeys", Context.MODE_PRIVATE).edit().putString("trips", times.toString()).apply()
+        })
         var t = 0
         if (tracks != null) {
             val dir = File(ctx.filesDir, "gpx").apply { mkdirs() }

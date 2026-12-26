@@ -239,7 +239,10 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     val altColour = prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")
     LaunchedEffect(altColour) { map.setAltColour(altColour) }
     val routeColour = prefs.s(PreferenceKeys.ROUTE_COLOUR, "")
-    LaunchedEffect(routeColour) { map.setRouteColour() }
+    remember { try { com.headunit.launcher.ThemePresets.freshen(prefs) } catch (e: Exception) { } }
+    val routeEdge = prefs.s(PreferenceKeys.ROUTE_EDGE, "dark")
+    val appPreset = com.headunit.launcher.AppLook.preset.id + prefs.b(PreferenceKeys.MAP_FOLLOWS, false)
+    LaunchedEffect(routeColour, routeEdge, appPreset) { map.setRouteColour() }
     val arrowPct = prefs.s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toIntOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT
     // the old second slider (Screen & sizes > Navigation arrow size) multiplied this one: it's folded into Arrow size once (also
     // after restoring an older backup), so the arrow stays the same size, and the car screen's arrow is evened back out

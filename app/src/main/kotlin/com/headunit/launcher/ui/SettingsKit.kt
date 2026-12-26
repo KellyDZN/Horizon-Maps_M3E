@@ -59,6 +59,8 @@ private val LocalSegmented = androidx.compose.runtime.compositionLocalOf { false
 
 /** True round settings that only this version of the app has: they are tinted and carry an "M3E" mark. */
 internal val LocalFork = androidx.compose.runtime.compositionLocalOf { false }
+/** Settings still being tried out: they carry an "Experimental" mark. */
+internal val LocalTrial = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
 internal fun Segment(content: @Composable () -> Unit) {
@@ -137,8 +139,9 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
                         if (folded) InfoSign(told, c.sub) { told = !told }
                     }
                     // (on a line of their own: beside the name they left it too little room)
-                    if (LocalFork.current || isNewSetting(title)) Row(Modifier.padding(top = 1.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (LocalFork.current || LocalTrial.current || isNewSetting(title)) Row(Modifier.padding(top = 1.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         if (LocalFork.current) Badge("M3E", Color(0xFFC9B6FF), Color(0xFF2A1A5E))
+                        if (LocalTrial.current) Badge(L.t("Experimental"), Color(0xFFFFB020), Color(0xFF3A2500))
                         if (isNewSetting(title)) NewBadge()
                     }
                     if (!sub.isNullOrBlank() && (!folded || told)) Text(sub, color = c.sub, fontSize = 14.sp, lineHeight = 18.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))

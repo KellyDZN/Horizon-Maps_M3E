@@ -137,11 +137,11 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
             // (scenic country roads on: the nicest to drive is the first)
             shown.sortedBy { if (scenic && rs[it].nice) -1 else if (it == fastest) 0 else if (it == better) 1 else 2 + it }.map { i ->
                 val r = rs[i]
-                val name = if (r.mine.isNotBlank()) L.t("Your route") else if (r.nice) L.t("Driving fun") else if (i == fastest) L.t("Fastest")
+                val name = if (r.mine.isNotBlank()) L.t("Your route") else if (r.tuned) L.t("Adjusted") else if (r.nice) L.t("Driving fun") else if (i == fastest) L.t("Fastest")
                     else if (i == better) L.t(when (kind) { "ice" -> "Less slippery"; "snow" -> "Less snow"; "wind" -> "Less wind"; "thunder" -> "Less thunder"; else -> "Less rain" })
                     else if (r.noToll) L.t("No tolls") else if (r.mainRoads) L.t("Main roads") else if (r.simpler) L.t("Simplest")
                     else if (i == shortest && shorter) L.t("Shortest") else L.t("Alternative")
-                Choice(i, r, name, i == better || r.nice, if (mpg == null || ppl == null) "" else formatMoney(engine.prefs, if (ev) r.len / 1609.344 / mpg * ppl / 100.0 else r.len / 1609.344 / mpg * 4.54609 * ppl / 100.0), wx[i])
+                Choice(i, r, name, i == better || r.nice || r.tuned, if (mpg == null || ppl == null) "" else formatMoney(engine.prefs, if (ev) r.len / 1609.344 / mpg * ppl / 100.0 else r.len / 1609.344 / mpg * 4.54609 * ppl / 100.0), wx[i])
             }
         }
         val leaveAt = if (engine.departAtMs > 0) engine.departAtMs else System.currentTimeMillis()
@@ -248,6 +248,8 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                             "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { TallColumn(engine, x, n, list.size, leaveAt, kind) } } }
                             else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { Line(engine, x, n, list.size, leaveAt, kind) } } }
                         }
+                        // (other ways for just a part of the route picked)
+                        PieceCards(engine)
                         // the rest there may be to say about the route picked: its stops, a lorry's limits, zones, the battery, cheap fuel
                         if (cur != null) {
                             val stops = remember(cur, engine.via, engine.departAtMs) { engine.previewStopEtas(cur, leaveAt) }
@@ -370,7 +372,8 @@ private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: Li
     LaunchedEffect(rs) { spots = rs to withContext(Dispatchers.Default) { RouteWeather.spots(rs.mapIndexed { i, r -> if (i == 0 && own != null) own else r.pts }) } }
     val fill = c.surface.copy(alpha = 1f)
     val f = isImperial(engine.prefs)
-    LaunchedEffect(look, spots, list, points, kind, engine.active, driving, engine.nearbyKind, fill) {
+    val pieces = if (own == null) pieceTags(engine) else emptyList()
+    LaunchedEffect(look, spots, list, points, kind, engine.active, driving, engine.nearbyKind, fill, pieces) {
         if (!driving) { engine.showRouteTags(emptyList()); return@LaunchedEffect }
         val card = fill.toArgb(); val ink = c.text.toArgb(); val dark = 0xFF14162A.toInt()
         val sp = spots?.takeIf { it.first === rs || it.first == rs }?.second
@@ -387,7 +390,7 @@ private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: Li
             tags += NavEngine.RouteTag(x.i, at, MapBinding.PinLook("tag", "", Geo.fmtDur(x.time), if (on) c.accent.toArgb() else if (x.good) Good.toArgb() else card,
                 if (on) accentInk(c).toArgb() else if (x.good) dark else ink, card, on), on)
         }
-        engine.showRouteTags(tags)
+        engine.showRouteTags(tags + pieces)
     }
 }
 

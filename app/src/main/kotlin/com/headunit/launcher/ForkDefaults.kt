@@ -1,0 +1,43 @@
+package com.headunit.launcher
+
+/**
+ * What this version starts with, where it differs from the original: used for every setting never changed, wherever it's read, so
+ * the places that read one can't disagree. "Load the standard design" takes these settings back to it.
+ */
+internal object ForkDefaults {
+    private val own = mapOf(
+        PreferenceKeys.APP_PRESET to "dark_blue",
+        PreferenceKeys.MAP_FOLLOWS to "true",
+        PreferenceKeys.CARD_EDGES to "true",
+        PreferenceKeys.BOTTOM_CARD to "off",
+        PreferenceKeys.ANIMATIONS to "true",
+        PreferenceKeys.TRIP_BAR to "n5",
+        PreferenceKeys.MAP_KEYS to "column",
+        PreferenceKeys.TRIP_HUD to "s",
+        PreferenceKeys.SPEED_STYLE to "sign",
+        PreferenceKeys.TURN_DESIGN to "a",
+        PreferenceKeys.ROUTE_LOOK to "1",
+        PreferenceKeys.SEARCH_LOOK to "2",
+        PreferenceKeys.FIND_LOOK to "3",
+        PreferenceKeys.EVENTS_LOOK to "b",
+        PreferenceKeys.MUSIC_HUD to "5",
+        PreferenceKeys.WAZE_ALERTS to "2",
+        PreferenceKeys.MAP_DETAIL to "lite",
+        PreferenceKeys.KEEP_ZOOM to "true",
+        PreferenceKeys.MAP_COLOURS to "custom",
+        PreferenceKeys.FUN_ROUTES to "false",
+        PreferenceKeys.ROUTE_EDGE to "dark",
+    )
+    private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
+
+    fun of(prefs: Prefs, k: String): String? = when (k) {
+        // (the map in the app's dark blue, by day as the original draws it: only while no map colours were ever picked)
+        PreferenceKeys.CUSTOM_NIGHT -> if (prefs.has(PreferenceKeys.MAP_COLOURS)) null else night
+        PreferenceKeys.CUSTOM_BASE -> if (prefs.has(PreferenceKeys.MAP_COLOURS)) null else "horizon"
+        else -> own[k]
+    }
+
+    /** Back to the standard design. Places, contacts, keys, trips and your own saved colours stay. */
+    fun reset(prefs: Prefs) = prefs.clear(own.keys + listOf(PreferenceKeys.CUSTOM_NIGHT, PreferenceKeys.CUSTOM_DAY, PreferenceKeys.CUSTOM_BASE, PreferenceKeys.CUSTOM_ROUTE_W,
+        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.APP_STYLE))
+}

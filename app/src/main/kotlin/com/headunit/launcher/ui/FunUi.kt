@@ -15,12 +15,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Dp
@@ -62,6 +65,8 @@ import com.headunit.launcher.FunRoutes
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
+import com.headunit.launcher.Piece
+import com.headunit.launcher.PieceSet
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.RoadPart
 import com.headunit.launcher.Route
@@ -162,7 +167,7 @@ internal fun JoyStrip(r: Route, modifier: Modifier = Modifier, height: Dp = 7.dp
 internal fun FunRow(engine: NavEngine, open: Boolean, setOpen: (Boolean) -> Unit) {
     val c = LocalVw.current
     val prefs = engine.prefs
-    val on = prefs.b(PreferenceKeys.FUN_ROUTES, true)
+    val on = prefs.b(PreferenceKeys.FUN_ROUTES, false)
     val green = funInk()
     val base = c.surface.copy(alpha = 1f)
     val back by animateColorAsState(if (on) green.copy(alpha = 0.16f).compositeOver(base) else c.tile.compositeOver(base), tween(if (AppLook.anim) 260 else 0), label = "fun")
@@ -201,7 +206,7 @@ internal fun FunRow(engine: NavEngine, open: Boolean, setOpen: (Boolean) -> Unit
 /** What to look for on scenic routes: on the route choice, and in the settings (there with its own switch, [all]). */
 @Composable
 internal fun FunSettings(prefs: Prefs, all: Boolean) {
-    if (all) SToggle(prefs, L.t("Scenic country roads"), PreferenceKeys.FUN_ROUTES, true, L.t("The route with the most driving fun is picked first"))
+    if (all) SToggle(prefs, L.t("Scenic country roads"), PreferenceKeys.FUN_ROUTES, false, L.t("The route with the most driving fun is picked first"))
     Segment {
         val saved = prefs.i(PreferenceKeys.FUN_EXTRA, 15).coerceIn(2, 40).toFloat()
         var v by remember(saved) { mutableFloatStateOf(saved) }
@@ -216,4 +221,119 @@ internal fun FunSettings(prefs: Prefs, all: Boolean) {
     SToggle(prefs, L.t("Small country roads"), PreferenceKeys.FUN_SMALL, true, L.t("Narrow, winding roads count more"))
     SToggle(prefs, L.t("On long trips too"), PreferenceKeys.FUN_LONG, true, L.t("Looks for nicer stretches near the start and the end; the motorway stays"))
     SToggle(prefs, L.t("Show points"), PreferenceKeys.FUN_POINTS, true, L.t("Driving fun from 0 to 10 and the kinds of road: green country road, orange town, blue motorway"))
+}
+
+/** Settings › Routes: the original app's own way of planning, or this version's additions, which are still being tried out. */
+@Composable
+internal fun RouteExtras(prefs: Prefs) {
+    CompositionLocalProvider(LocalFork provides true) {
+        val classic = prefs.b(PreferenceKeys.CLASSIC_ROUTES, false)
+        SGroup { SToggle(prefs, L.t("Original route planning"), PreferenceKeys.CLASSIC_ROUTES, false, L.t("Routes and suggestions like in the original app")) }
+        Reveal(!classic) {
+            CompositionLocalProvider(LocalTrial provides true) {
+                Column {
+                    SGroup(L.t("Driving fun")) { FunSettings(prefs, true) }
+                    SGroup(L.t("Swap stretches")) {
+                        SToggle(prefs, L.t("Swap stretches"), PreferenceKeys.PIECES, true, L.t("Offers another way for just a part of the route"))
+                        if (prefs.b(PreferenceKeys.PIECES, true)) {
+                            SSlider(L.t("Longer per stretch"), prefs.i(PreferenceKeys.PIECES_MORE, 3).toFloat(), 1f..10f, " min", steps = 8, reset = 3f) { prefs.put(PreferenceKeys.PIECES_MORE, it) }
+                            SChoice(L.t("How many"), listOf("1" to "1", "2" to "2", "3" to "3"), prefs.s(PreferenceKeys.PIECES_COUNT, "3")) { prefs.put(PreferenceKeys.PIECES_COUNT, it) }
+                            SToggle(prefs, L.t("Only nicer ones"), PreferenceKeys.PIECES_NICER, false)
+                            SToggle(prefs, L.t("While driving too"), PreferenceKeys.PIECES_DRIVE, true, L.t("Asks shortly before the turn-off"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- stretches to swap ----
+
+private fun pieceMinutes(p: Piece) = p.minutes.let { if (it == 0) "±0 min" else if (it > 0) "+$it min" else "−${-it} min" }
+
+/** What the map writes on a stretch: where it goes and how much longer it takes; green once it's in use. */
+@Composable
+internal fun pieceTags(engine: NavEngine): List<NavEngine.RouteTag> {
+    val set = engine.pieceSet ?: return emptyList()
+    val c = LocalVw.current
+    val card = c.surface.copy(alpha = 1f)
+    return remember(set, card) {
+        set.list.mapIndexedNotNull { i, p ->
+            val on = p in set.on
+            // (written on its own way, also when that's the one being driven)
+            val at = FunRoutes.point(p.route, (p.altFrom + p.altTo) / 2)
+            NavEngine.RouteTag(100 + i, at, com.headunit.launcher.MapBinding.PinLook("tag", "", p.name + "  " + pieceMinutes(p), (if (on) FunGreen else card).toArgb(), (if (on) Color(0xFF07351F) else c.text).toArgb(), card.toArgb(), on), on)
+        }
+    }
+}
+
+/** The stretches under the routes: tap one to drive it the other way, again to go back. */
+@Composable
+internal fun PieceCards(engine: NavEngine) {
+    val set = engine.pieceSet
+    // (they stay while they fold away)
+    val kept = remember { mutableStateOf<PieceSet?>(null) }
+    if (set != null && set.list.isNotEmpty()) kept.value = set
+    Reveal(set != null && set.list.isNotEmpty()) {
+        val s = kept.value ?: return@Reveal
+        val c = LocalVw.current
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words(L.t("Swap stretches"), 13.sp, c.sub, Modifier.weight(1f))
+                if (engine.pieceBusy) Words("…", 13.sp, c.accent)
+                else if (s.on.isNotEmpty()) Words(L.t("Reset"), 13.sp, c.accent, Modifier.clip(RoundedCornerShape(10.dp)).clickable { engine.resetPieces() }.padding(horizontal = 8.dp, vertical = 3.dp))
+            }
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                s.list.forEachIndexed { i, p ->
+                    val on = p in s.on
+                    val green = funInk()
+                    val anim = AppLook.anim
+                    val back by animateColorAsState(if (on) green.copy(alpha = 0.2f).compositeOver(c.surface.copy(alpha = 1f)) else c.tile, tween(if (anim) 240 else 0), label = "piece")
+                    val a = androidx.compose.animation.core.animateDpAsState(if (on || i == 0) 24.dp else 9.dp, if (anim) spring(0.6f, 420f) else snap(), label = "pieceA")
+                    val b = androidx.compose.animation.core.animateDpAsState(if (on || i == s.list.size - 1) 24.dp else 9.dp, if (anim) spring(0.6f, 420f) else snap(), label = "pieceB")
+                    val shape = RoundedCornerShape(a.value.coerceAtLeast(0.dp), b.value.coerceAtLeast(0.dp), b.value.coerceAtLeast(0.dp), a.value.coerceAtLeast(0.dp))
+                    Row(Modifier.weight(1f).fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border(2.5.dp, green, shape) else Modifier).clickable { engine.tapPiece(i) }.padding(start = 14.dp, end = 9.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                            Words(L.t(when (p.where) { 0 -> "At the start"; 2 -> "At the end"; else -> "In the middle" }), 11.5.sp, if (on) green else c.sub)
+                            Words(p.name, 15.sp, c.text)
+                            Words(pieceMinutes(p), 13.5.sp, if (on) green else c.text)
+                        }
+                        // (three beside each other: no room for the rings)
+                        if (s.list.size < 3 && p.joy >= 0.0 && engine.prefs.b(PreferenceKeys.FUN_POINTS, true)) JoyRing(remember(p) { Route(emptyList(), DoubleArray(0), emptyList(), 0.0, 0.0, 0.0).also { it.joy = p.joy } }, 40.dp, Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** While driving, shortly before a stretch parts from the route: take it, or stay. Left alone, it goes and the route stays. */
+@Composable
+internal fun PieceOffer(engine: NavEngine, modifier: Modifier) {
+    val now = engine.pieceOffer
+    val kept = remember { mutableStateOf<Piece?>(null) }
+    if (now != null) kept.value = now
+    val anim = AppLook.anim
+    AnimatedVisibility(now != null, modifier,
+        enter = if (anim) fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(spring(0.75f, 380f)) { -it / 2 } else androidx.compose.animation.EnterTransition.None,
+        exit = if (anim) fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(200)) { -it / 2 } else androidx.compose.animation.ExitTransition.None) {
+        val p = kept.value ?: return@AnimatedVisibility
+        val c = LocalVw.current
+        val green = funInk()
+        Column(Modifier.fillMaxWidth().panel(8.dp, RoundedCornerShape(30.dp), c.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(BoldGlyphs.route, null, tint = green, modifier = Modifier.size(30.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+                    Words(p.name, 18.sp, c.text)
+                    Words(pieceMinutes(p) + " · " + L.t("Another way ahead"), 13.5.sp, c.sub)
+                }
+                if (p.joy >= 0.0 && engine.prefs.b(PreferenceKeys.FUN_POINTS, true)) JoyRing(remember(p) { Route(emptyList(), DoubleArray(0), emptyList(), 0.0, 0.0, 0.0).also { it.joy = p.joy } }, 44.dp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MorphBox(c.tile, 25.dp, Modifier.weight(1f).height(52.dp), { engine.dropPieceOffer() }, endCorner = 10.dp) { Words(L.t("Keep"), 16.sp, c.text) }
+                MorphBox(green, 10.dp, Modifier.weight(1.5f).height(52.dp), { engine.takePieceOffer() }, endCorner = 25.dp) { Words(L.t("Take this stretch"), 16.sp, if (green.luminance() > 0.35f) Color(0xFF07351F) else Color.White) }
+            }
+        }
+    }
 }

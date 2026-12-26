@@ -556,6 +556,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun customSpec(): CustomLook.Spec? = if (!customOn || satellite) null else if (lightPreset == "night" || lightPreset == "dusk") customNight else customDay
     // (Custom colours' route colour wins; otherwise the one picked in Settings > Route line colour, #623; blank = the usual blue)
     private fun customRouteCol(): String? = customSpec()?.route ?: prefs.s(PreferenceKeys.ROUTE_COLOUR, "").takeIf { it.isNotBlank() }
+        // (by day the map keeps its own colours, but the route follows the app's)
+        ?: if (prefs.b(PreferenceKeys.MAP_FOLLOWS, false) && !satellite) AppLook.preset.let { if (it.plain) null else CustomLook.hex(if (nightStyle) it.accent else it.dayAccent) } else null
 
     fun setCustom(on: Boolean, dayJson: String?, nightJson: String?, widthPct: Int) {
         val d = CustomLook.parse(dayJson); val n = CustomLook.parse(nightJson)
@@ -3025,6 +3027,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             labelBelow)
         addS(st, GeoJsonSource.Builder("dl-alts").featureCollection(empty()).tolerance(0.1).build())
         addS(st, GeoJsonSource.Builder("dl-live-alts").featureCollection(empty()).tolerance(0.1).build())
+        addS(st, GeoJsonSource.Builder("dl-pieces").featureCollection(pieceFeats()).tolerance(0.1).build())
         addS(st, GeoJsonSource.Builder("dl-live-bub").featureCollection(empty()).build())
         addS(st, GeoJsonSource.Builder("dl-route").featureCollection(empty()).tolerance(0.1).build())
         addS(st, GeoJsonSource.Builder("dl-flow").featureCollection(empty()).lineMetrics(true).build())
@@ -3124,6 +3127,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, ln("dl-alts-line", "dl-alts").lineColor(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")).lineWidth(if (im) 8.0 else 7.0).lineOpacity(0.92), labelBelow)
         // other ways to go while driving: grey, under the route
         addL(st, ln("dl-live-alts-line", "dl-live-alts").lineColor(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")).lineWidth(routeW(0.75f)).lineOpacity(0.92), labelBelow)
+        // stretches of the route to swap: dotted, over the other routes and under your own
+        addL(st, ln("dl-pieces-line", "dl-pieces").lineColor(pieceColour(dayLook)).lineWidth(if (im) 6.5 else 5.5).lineDasharray(listOf(0.0, 1.8)), labelBelow)
         // route ribbon: a soft shadow just below the line, so it looks lifted off the road (Full 3D, Settings > Route ribbon)
         if (ribbonOn && !lite) addL(st, ln("dl-route-shadow", "dl-route").lineColor("#000000").lineOpacity(if (dayLook) 0.22 else 0.35)
             .lineWidth(routeW(if (im) 1.2f else 1.1f)).lineBlur(5.0).lineTranslate(listOf(0.0, 5.0))
@@ -3132,9 +3137,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.45f else 1.3f)).lineBlur(4.0)
             .lineOpacity(if (im) 0.62 else 0.4).visibility(vis(!lite))
         addL(st, glow, labelBelow); glowLayer = glow
-        // by day a light blue edge, but deep enough to show against the light map
-        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (richRoute && customRouteCol() == null) routeCaseRich(dayLook) else if (dayLook) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0") else if (im) "#D4F4FF" else "#eaf2ff")
-            .lineWidth(routeW(if (im) 1.5f else 1.25f)).lineOpacity(if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
+        // a thin edge in the route's own colour, darker or lighter
+        addL(st, ln("dl-route-casing", "dl-route").lineColor(routeEdge(im, dayLook))
+            .lineWidth(routeW(if (im) 1.22f else 1.06f)), labelBelow)
         addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.0f else 0.85f)), labelBelow)
         // ...and the route showing faintly through 3D buildings that stand in front of it: a see-through copy drawn above them
         if (ribbonOn && slotsOn && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) addL(st, LineLayer("dl-route-xray", "dl-route").inSlot(TOP).lineEmissiveStrength(1.0)
@@ -4086,9 +4091,28 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             return "\"rgba(${android.graphics.Color.red(c)},${android.graphics.Color.green(c)},${android.graphics.Color.blue(c)},${String.format(java.util.Locale.US, "%.3f", android.graphics.Color.alpha(c) / 255.0)})\"" }
         // (by day on TomTom's map in the Horizon colours a deeper blue, with a white edge, as in TomTom's own examples)
         // (the Horizon app theme: a deeper blue, as Mapbox's navigation demo draws it)
-        val base = rgba(customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
-            else if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF")
+        val own = routeBase(im, day)
+        // (a route in the colours of traffic itself: its slow stretches are yellow and its queues a deep red, so they still stand out)
+        if (nearTraffic(own)) return Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"to-number\",[\"get\",\"sev\"],0],0,${rgba(own)},1,${rgba("#FFE94D")},2,${rgba("#B3001E")}]")
+        val base = rgba(own)
         return Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"to-number\",[\"get\",\"sev\"],0],0,$base,1,${rgba(if (im) "#F9AB00" else "#FFB020")},2,${rgba(if (im) "#D93025" else "#FF4D4D")}]")
+    }
+
+    /** The route's own colour, with no traffic on it. */
+    private fun routeBase(im: Boolean, day: Boolean): String = customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
+        else if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF"
+
+    private fun nearTraffic(hex: String): Boolean {
+        val h = FloatArray(3); android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(hex), h)
+        return h[1] > 0.3f && (h[0] < 45f || h[0] > 340f)
+    }
+
+    /** The line along both sides of the route: the route's own colour a little darker, or lighter (Settings › Your arrow & route line). */
+    private fun routeEdge(im: Boolean, day: Boolean): String {
+        val c = android.graphics.Color.parseColor(routeBase(im, day))
+        val light = prefs.s(PreferenceKeys.ROUTE_EDGE, "dark") == "light"
+        fun ch(v: Int) = if (light) v + ((255 - v) * 0.62f).toInt() else (v * 0.62f).toInt()
+        return String.format("#%02X%02X%02X", ch(android.graphics.Color.red(c)), ch(android.graphics.Color.green(c)), ch(android.graphics.Color.blue(c)))
     }
 
     /** Settings › On the map › Blend traffic colours (#334). */
@@ -4723,6 +4747,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val on = mainPts.isNotEmpty()
         if (on != routing) { routing = on; applyTraffic(); applyNearLook() }
         syncFlow()
+    }
+
+    // ---- stretches to swap ----
+    private var pieceLines: List<List<LL>> = emptyList()
+    private fun pieceFeats() = FeatureCollection.fromFeatures(pieceLines.filter { it.size >= 2 }.map { line(it) })
+    private fun pieceColour(day: Boolean) = if (day) "#4A5578" else "#C3CCEC"
+    /** The other ways for a stretch of the route, as dotted lines. */
+    fun setPieces(lines: List<List<LL>>) {
+        if (lines.isEmpty() && pieceLines.isEmpty()) return
+        main0.post { pieceLines = lines; try { src("dl-pieces")?.featureCollection(pieceFeats()) } catch (e: Exception) { } }
     }
 
     // ---- live alternatives while driving ----
@@ -5903,11 +5937,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** The road you're on, in a Google-style pill: deep blue, fully rounded, bold white text, a soft shadow. Drawn at 2x (shown at half). */
     private fun roadBitmap(name: String): Bitmap {
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD); color = 0xFFFFFFFF.toInt(); letterSpacing = 0.02f }
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD); color = 0xFF12151F.toInt(); letterSpacing = 0.02f }
         // (a second line, after a line break, is the town or district, smaller: after the name it cut long names short, desko1973 #574)
         val txt = if (name.isBlank()) " " else name.substringBefore('\n')
         val sub = name.substringAfter('\n', "")
-        val sp = Paint(tp).apply { textSize = 30f; typeface = android.graphics.Typeface.DEFAULT; color = 0xE6FFFFFF.toInt() }
+        val sp = Paint(tp).apply { textSize = 30f; typeface = android.graphics.Typeface.DEFAULT; color = 0xCC12151F.toInt() }
         val maxText = 640f
         fun fit(t: String, p: Paint) = if (p.measureText(t) > maxText) android.text.TextUtils.ellipsize(t, android.text.TextPaint(p), maxText, android.text.TextUtils.TruncateAt.END).toString() else t
         val shown = fit(txt, tp)
@@ -5919,12 +5953,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val c = Canvas(bmp)
         val rect = android.graphics.RectF(8f, 6f, 8f + w, 6f + hgt)
         c.drawRoundRect(android.graphics.RectF(rect).apply { offset(0f, 4f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000; maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
-        val look = AppLook.preset
-        val roadTop = if (look.plain) 0xFF3B8BD0.toInt() else look.roadTop; val roadDeep = if (look.plain) 0xFF2A72B5.toInt() else look.roadDeep
-        c.drawRoundRect(rect, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.bottom, roadTop, roadDeep, android.graphics.Shader.TileMode.CLAMP)
-        })
-        c.drawRoundRect(android.graphics.RectF(rect).apply { inset(1.5f, 1.5f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f; color = 0x40FFFFFF })
+        // (white like the arrow, whatever colours the app is in)
+        c.drawRoundRect(rect, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
+        c.drawRoundRect(android.graphics.RectF(rect).apply { inset(1.5f, 1.5f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f; color = 0x1A12151F })
         if (shownSub.isEmpty()) c.drawText(shown, rect.left + 32f, rect.centerY() - (tp.descent() + tp.ascent()) / 2, tp)
         else {
             // (two lines: each centred in the pill)
@@ -6000,8 +6031,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val im = theme == "immersive"; val day = !nightStyle
                 for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
                 if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(
-                    if (richRoute && customRouteCol() == null) routeCaseRich(day)
-                    else if (day) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0") else if (im) "#D4F4FF" else "#eaf2ff"))
+                    routeEdge(im, day)))
             } catch (e: Throwable) { }
         }
     }

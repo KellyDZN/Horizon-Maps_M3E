@@ -51,7 +51,11 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.Map
@@ -145,10 +149,11 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, presetTint(Color(0xFF6FDFA2))),
     // (number 19: opened from the card at the top of the list)
     Section(L.t("My M3E extras"), L.t("Everything only this version has"), Icons.Rounded.AutoAwesome, presetTint(Color(0xFFC9B6FF))),
+    Section(L.t("Backup"), L.t("Settings, places and tracks"), Icons.Rounded.Backup, DeviceTint),
 )
 
 /** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
-private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 17)
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
 internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int, String?) -> Unit> { { _, _ -> } }
@@ -366,6 +371,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         16 -> KeysSection(prefs, engine)
                         17 -> AboutSection(prefs, engine)
                         19 -> { SGroup(L.t("App colours")) { ForkTheme(prefs) }; ForkHud(prefs, engine) }
+                        20 -> BackupSection(prefs, engine)
                         else -> BasicsSection(prefs, engine)
                     }
                 }
@@ -729,6 +735,7 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Keep the arrow to the side"), PreferenceKeys.ARROW_SIDE, false, L.t("When the cards fold away, instead of moving to the middle"))
     }
     SGroup(L.t("Route line")) {
+        CompositionLocalProvider(LocalFork provides true) { SChoice(L.t("Route edge"), listOf("dark" to L.t("Darker"), "light" to L.t("Lighter")), prefs.s(PreferenceKeys.ROUTE_EDGE, "dark")) { prefs.put(PreferenceKeys.ROUTE_EDGE, it) } }
         SToggle(prefs, L.t("3D flags"), PreferenceKeys.FLAGS_3D, true, L.t("A tall flag at where you're going, and smaller amber ones at your stops, standing above the buildings so you can see them from a distance"))
         SToggle(prefs, L.t("Turn arrow on the route"), "turnarrows", true, L.t("A white arrow through the next junction or roundabout"))
         SToggle(prefs, L.t("Chevrons along the route"), "routechevrons", true, L.t("Small arrows along the line when zoomed in"))
@@ -787,7 +794,7 @@ private fun RoutesSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Avoid Clean Air Zones and ULEZ"), "avoidzones", false, L.t("A zone you start or finish in can't be avoided"))
         ZonesItem()
     }
-    SGroup(L.t("Driving fun")) { CompositionLocalProvider(LocalFork provides true) { FunSettings(prefs, true) } }
+    RouteExtras(prefs)
     SGroup(L.t("Choosing a route")) {
         SToggle(prefs, L.t("Eco routes"), "route_eco", false, L.t("Fuel-efficient instead of fastest"))
         SToggle(prefs, L.t("Prefer simpler routes"), "prefer_simple", true, L.t("When a route is only a minute or so slower but has far fewer turns, it's picked first (labelled Simplest). Off always picks the fastest"))
@@ -1606,7 +1613,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
 private fun ForkTheme(prefs: Prefs) {
     CompositionLocalProvider(LocalFork provides true) {
         AppPresets(prefs)
-        SToggle(prefs, L.t("Map matches the app"), PreferenceKeys.MAP_FOLLOWS, false, L.t("Picking the app's colours gives the map the same ones at night"))
+        SToggle(prefs, L.t("Map matches the app"), PreferenceKeys.MAP_FOLLOWS, true, L.t("Picking the app's colours gives the map the same ones at night"))
         SToggle(prefs, L.t("Card outlines"), PreferenceKeys.CARD_EDGES, true, L.t("The fine light line round the cards with the dark app colours"))
         SChoice(L.t("Bottom card"), listOf("round" to L.t("Rounded"), "square" to L.t("Square"), "off" to L.t("No line")), prefs.s(PreferenceKeys.BOTTOM_CARD, "square"),
             L.t("Rounded: its lower corners like its upper ones. No line: only this card goes without its outline")) { prefs.put(PreferenceKeys.BOTTOM_CARD, it) }
@@ -1933,6 +1940,130 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
     }
 }
 
+// ------------------------------------------------------------------ Backup
+
+/** Backup: everything into one file on the phone and back, by hand or once a day; and the standard design. */
+@Composable
+private fun BackupSection(prefs: Prefs, engine: NavEngine) {
+    val ctx = LocalContext.current
+    val c = LocalVw.current
+    var back by remember { mutableIntStateOf(0) }
+    // (with the GPX tracks in it a backup can be a couple of megabytes: written and read off the main thread, so a slow unit
+    // doesn't stall; bijindas)
+    val mainH = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) Thread {
+            val ok = try {
+                val text = com.headunit.launcher.Backup.export(ctx, prefs)
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
+            } catch (e: Throwable) { false }
+            mainH.post { android.widget.Toast.makeText(ctx, if (ok) L.t("Backup saved") else L.t("Could not save the backup"), android.widget.Toast.LENGTH_SHORT).show() }
+        }.start()
+    }
+    val restoreFrom: (android.net.Uri?) -> Unit = { uri ->
+        if (uri != null) Thread {
+            val msg = try {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val (n, t) = com.headunit.launcher.Backup.restore(ctx, prefs, text)
+                back++
+                L.t("Restored {0} settings", n) + (if (t > 0) " · " + L.t("{0} GPX tracks", t) else "")
+            } catch (e: Throwable) { L.t("That file is not a valid backup") }
+            mainH.post { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreFrom(uri) }
+    // (the older kind of file picker, for a phone or unit where nothing answers the newer one: franciscoserranoadt's Xiaomi
+    // crashed on Restore)
+    val importer2 = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> restoreFrom(res.data?.data) }
+    // automatic backup: a folder picked once (its permission kept), then a backup there once a day when the app opens
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
+            prefs.put(PreferenceKeys.AUTO_BACKUP_DIR, uri.toString())
+            com.headunit.launcher.Backup.maybeRun(ctx, prefs, force = true)
+        }
+    }
+    val inside by androidx.compose.runtime.produceState<com.headunit.launcher.Backup.Contents?>(null, back) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { com.headunit.launcher.Backup.contents(ctx) } catch (e: Exception) { null } }
+    }
+    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        BackupButton(L.t("Back up"), Icons.Rounded.Download, true, Modifier.weight(1f)) {
+                try { exporter.launch("m3e-maps-backup.json") }
+                catch (e: Exception) { android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show() }
+        }
+        BackupButton(L.t("Restore"), Icons.Rounded.Upload, false, Modifier.weight(1f)) {
+                try { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                catch (e: Exception) {
+                    try { importer2.launch(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(android.content.Intent.CATEGORY_OPENABLE)) }
+                    catch (e2: Exception) { android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show() }
+                }
+        }
+    }
+    SGroup(L.t("In the backup")) {
+        val n = inside
+        BackupRow(L.t("Settings and designs"), "")
+        BackupRow(L.t("Your themes"), "${com.headunit.launcher.ThemePresets.own(prefs).size + com.headunit.launcher.CustomLook.saved(prefs).size}")
+        BackupRow(L.t("Places"), "${engine.places.favourites().size}")
+        BackupRow(L.t("Contacts with pictures"), "${engine.places.contacts().size}")
+        BackupRow(L.t("Drives"), "${n?.drives ?: "…"}")
+        BackupRow(L.t("GPX tracks") + " · " + L.t("Your route"), "${n?.tracks ?: "…"}")
+        BackupRow(L.t("Own arrow and 3D model"), "${n?.arrow ?: "…"}")
+    }
+    SGroup {
+        SToggle(prefs, L.t("Include API keys"), PreferenceKeys.BACKUP_KEYS, false, L.t("Puts your TomTom, Mapbox and Met Office keys in the backup file, so Restore brings them back. The file is plain text: keep it somewhere safe"))
+        val autoDir = prefs.s(PreferenceKeys.AUTO_BACKUP_DIR, "")
+        val lastAt = prefs.s(PreferenceKeys.AUTO_BACKUP_AT, "0").toLongOrNull() ?: 0L
+        val failAt = prefs.s(PreferenceKeys.AUTO_BACKUP_AT + "fail", "0").toLongOrNull() ?: 0L
+        SItem(L.t("Automatic backup"),
+            if (autoDir.isBlank()) L.t("Once a day, to a folder you choose")
+            else L.t("Once a day, to {0}", com.headunit.launcher.Backup.folderName(autoDir)) +
+                (if (failAt > lastAt) " · " + L.t("the last one couldn't be saved: choose the folder again") else if (lastAt > 0) " · " + L.t("last {0}", com.headunit.launcher.Clock.format("EEE d MMM, ").format(java.util.Date(lastAt))) else "")) {
+            if (autoDir.isBlank()) SButton(L.t("Choose folder")) {
+                try { folderPicker.launch(null) } catch (e: Exception) { android.widget.Toast.makeText(ctx, L.t("This unit can't pick a folder"), android.widget.Toast.LENGTH_LONG).show() }
+            } else {
+                SButton(L.t("Change")) { try { folderPicker.launch(null) } catch (e: Exception) { } }
+                SButton(L.t("Turn off"), danger = true) {
+                    try { ctx.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(autoDir), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
+                    prefs.put(PreferenceKeys.AUTO_BACKUP_DIR, "")
+                }
+            }
+        }
+        if (autoDir.isNotBlank()) SChoice(L.t("Backup files"), listOf("one" to L.t("Replace the last one"), "week" to L.t("Keep the last 7")), prefs.s(PreferenceKeys.AUTO_BACKUP_KEEP, "one"),
+            L.t("Replace the last one keeps a single file, overwritten each day. Keep the last 7 adds one a day and removes the oldest")) { prefs.put(PreferenceKeys.AUTO_BACKUP_KEEP, it) }
+    }
+    var sure by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(5000); sure = false } }
+    SGroup {
+        CompositionLocalProvider(LocalFork provides true) {
+            SItem(L.t("Load the standard design"), if (sure) L.t("Tap again to confirm") else L.t("Places and contacts stay")) {
+                SButton(L.t("Reset"), danger = sure) { if (sure) { sure = false; com.headunit.launcher.ForkDefaults.reset(prefs) } else sure = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupButton(text: String, icon: ImageVector, main: Boolean, modifier: Modifier, act: () -> Unit) {
+    val c = LocalVw.current
+    val ink = if (main) accentInk(c) else c.text
+    MorphBox(if (main) c.accent else c.tile, if (main) 32.dp else 11.dp, modifier.height(98.dp), act, endCorner = if (main) 11.dp else 32.dp) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.material3.Icon(icon, null, tint = ink, modifier = Modifier.size(32.dp))
+            Words(text, 17.sp, ink)
+        }
+    }
+}
+
+@Composable
+private fun BackupRow(text: String, count: String) = Segment {
+    val c = LocalVw.current
+    Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Icon(Icons.Rounded.CheckCircle, null, tint = c.accent, modifier = Modifier.size(24.dp))
+        Text(text, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+        Text(count, color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 // ------------------------------------------------------------------ About & backup
 
 @Composable
@@ -1964,81 +2095,13 @@ private fun AboutSection(prefs: Prefs, engine: NavEngine) {
         // (the licence's own words, so they stay in English in every language)
         SItem(L.t("Map and postcode data"), "© OpenStreetMap contributors. " + com.headunit.launcher.OfflinePostcodes.attribution() + " US ZIP codes: U.S. Census Bureau.")
     }
+    SGroup(L.t("Based on")) { SItem("Horizon Nav", "benbishop028-arch · github.com/benbishop028-arch/Horizon-Maps · GPL-3.0") }
     SGroup(L.t("Permissions"), footer = L.t("While a route is running, guidance carries on when you switch apps and a notification shows. Allow notifications so it can appear.")) {
         val hasLoc = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         SItem(L.t("Location"), if (hasLoc) L.t("Allowed") else L.t("Not allowed: navigation needs it")) {
             SButton(L.t("App permissions"), primary = !hasLoc) { openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg) }
         }
         SItem(L.t("Location services")) { SButton(L.t("Open")) { openSystemSettings(ctx, Settings.ACTION_LOCATION_SOURCE_SETTINGS) } }
-    }
-    // (with the GPX tracks in it a backup can be a couple of megabytes: written and read off the main thread, so a slow unit
-    // doesn't stall; bijindas)
-    val mainH = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) Thread {
-            val ok = try {
-                val text = com.headunit.launcher.Backup.export(ctx, prefs)
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
-            } catch (e: Throwable) { false }
-            mainH.post { android.widget.Toast.makeText(ctx, if (ok) L.t("Backup saved") else L.t("Could not save the backup"), android.widget.Toast.LENGTH_SHORT).show() }
-        }.start()
-    }
-    val restoreFrom: (android.net.Uri?) -> Unit = { uri ->
-        if (uri != null) Thread {
-            val msg = try {
-                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val (n, t) = com.headunit.launcher.Backup.restore(ctx, prefs, text)
-                L.t("Restored {0} settings", n) + (if (t > 0) " · " + L.t("{0} GPX tracks", t) else "")
-            } catch (e: Throwable) { L.t("That file is not a valid backup") }
-            mainH.post { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() }
-        }.start()
-    }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreFrom(uri) }
-    // (the older kind of file picker, for a phone or unit where nothing answers the newer one: franciscoserranoadt's Xiaomi
-    // crashed on Restore)
-    val importer2 = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> restoreFrom(res.data?.data) }
-    // automatic backup: a folder picked once (its permission kept), then a backup there once a day when the app opens
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            try { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
-            prefs.put(PreferenceKeys.AUTO_BACKUP_DIR, uri.toString())
-            com.headunit.launcher.Backup.maybeRun(ctx, prefs, force = true)
-        }
-    }
-    SGroup(L.t("Backup"), footer = L.t("Includes settings, saved places and GPX tracks, not the offline pack. Your API keys are only included with the switch on. A backup from Horizon Launcher can be restored here too.")) {
-        SToggle(prefs, L.t("Include API keys"), PreferenceKeys.BACKUP_KEYS, false, L.t("Puts your TomTom, Mapbox and Met Office keys in the backup file, so Restore brings them back. The file is plain text: keep it somewhere safe"))
-        SItem(L.t("Settings, places and tracks")) {
-            SButton(L.t("Back up")) {
-                try { exporter.launch("horizon-nav-backup.json") }
-                catch (e: Exception) { android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show() }
-            }
-            SButton(L.t("Restore")) {
-                try { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                catch (e: Exception) {
-                    try { importer2.launch(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(android.content.Intent.CATEGORY_OPENABLE)) }
-                    catch (e2: Exception) { android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show() }
-                }
-            }
-        }
-        val autoDir = prefs.s(PreferenceKeys.AUTO_BACKUP_DIR, "")
-        val lastAt = prefs.s(PreferenceKeys.AUTO_BACKUP_AT, "0").toLongOrNull() ?: 0L
-        val failAt = prefs.s(PreferenceKeys.AUTO_BACKUP_AT + "fail", "0").toLongOrNull() ?: 0L
-        SItem(L.t("Automatic backup"),
-            if (autoDir.isBlank()) L.t("Once a day, to a folder you choose")
-            else L.t("Once a day, to {0}", com.headunit.launcher.Backup.folderName(autoDir)) +
-                (if (failAt > lastAt) " · " + L.t("the last one couldn't be saved: choose the folder again") else if (lastAt > 0) " · " + L.t("last {0}", com.headunit.launcher.Clock.format("EEE d MMM, ").format(java.util.Date(lastAt))) else "")) {
-            if (autoDir.isBlank()) SButton(L.t("Choose folder")) {
-                try { folderPicker.launch(null) } catch (e: Exception) { android.widget.Toast.makeText(ctx, L.t("This unit can't pick a folder"), android.widget.Toast.LENGTH_LONG).show() }
-            } else {
-                SButton(L.t("Change")) { try { folderPicker.launch(null) } catch (e: Exception) { } }
-                SButton(L.t("Turn off"), danger = true) {
-                    try { ctx.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(autoDir), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
-                    prefs.put(PreferenceKeys.AUTO_BACKUP_DIR, "")
-                }
-            }
-        }
-        if (autoDir.isNotBlank()) SChoice(L.t("Backup files"), listOf("one" to L.t("Replace the last one"), "week" to L.t("Keep the last 7")), prefs.s(PreferenceKeys.AUTO_BACKUP_KEEP, "one"),
-            L.t("Replace the last one keeps a single file, overwritten each day. Keep the last 7 adds one a day and removes the oldest")) { prefs.put(PreferenceKeys.AUTO_BACKUP_KEEP, it) }
     }
     val cf = java.io.File(ctx.filesDir, "lastcrash.txt")
     var rep by remember { mutableStateOf(if (cf.exists()) cf.readText() else "") }

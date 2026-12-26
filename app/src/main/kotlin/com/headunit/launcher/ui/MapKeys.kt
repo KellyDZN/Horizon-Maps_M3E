@@ -154,7 +154,7 @@ private fun zoomText(v: Double) = (if (v >= 0) "+" else "") + String.format(java
  */
 @Composable
 internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (Boolean) -> Unit, topPx: Float, bottomPx: Float, hudPx: Float,
-                     away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onReport: () -> Unit,
+                     away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onSettings: () -> Unit, onReport: () -> Unit,
                      modifier: Modifier, home: Boolean = false) {
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
@@ -232,6 +232,8 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                     keys.add(MapKey(L.t("Demo"), Icons.Rounded.PlayArrow) { engine.cycleSim() })
                 if (away) keys.add(MapKey(L.t("Re-centre"), Icons.Rounded.MyLocation, tint = c.accent) { engine.recenter(byUser = true) })
                 if ("report" !in hidden) keys.add(MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Warn, act = shut(onReport)))
+                // (on the home screen the weather bar has them)
+                if (!home) keys.add(MapKey(L.t("Settings"), BoldGlyphs.gear, act = shut(onSettings)))
                 // the zoom you set with + and -, kept for every route; with nothing changed the same button takes it back out
                 val changed = kotlin.math.abs(engine.zoomOffset) > 0.01
                 val saved = engine.navZoom

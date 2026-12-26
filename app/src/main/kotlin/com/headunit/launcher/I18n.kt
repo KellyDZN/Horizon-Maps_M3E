@@ -100,16 +100,18 @@ object L {
     private val playName = BuildConfig.STORE == "play"
 
     /** The app's name in this edition. */
-    val appName: String get() = if (playName) "Horizon Maps" else "Horizon Nav"
+    private val ORIGINAL = setOf("Support Horizon Nav", "Support Horizon Nav: donate with PayPal", "Enjoying Horizon Nav?", "Report from Horizon Nav {0}")
+    val appName: String get() = if (playName) "Horizon Maps" else "M3E Maps"
 
     /** [text] with the app's name as this edition's (for the few messages that don't go through [t]). */
-    fun branded(text: String): String = if (playName && text.contains("Horizon Nav")) text.replace("Horizon Nav", "Horizon Maps") else text
+    fun branded(text: String): String = if (text.contains("Horizon Nav")) text.replace("Horizon Nav", if (playName) "Horizon Maps" else "M3E Maps") else text
 
     fun t(text: String, vararg args: Any?): String {
         val l = lang
         val s0 = if (l == "en") text else (loaded(l)[text] ?: text)
         // (every message that names the app, in every language, says Horizon Maps in the Play edition)
-        val s = if (playName && s0.contains("Horizon Nav")) s0.replace("Horizon Nav", "Horizon Maps") else s0
+        // (this version has a name of its own, except where the original and its author are meant)
+        val s = if (s0.contains("Horizon Nav") && text !in ORIGINAL) s0.replace("Horizon Nav", if (playName) "Horizon Maps" else "M3E Maps") else s0
         if (args.isEmpty()) return s
         var out = s
         for (i in args.indices) out = out.replace("{$i}", args[i]?.toString() ?: "")
@@ -854,6 +856,7 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nPresets.rows(code))
         for (code in m.keys) addOwn(m, code, I18nCards.rows(code))
         for (code in m.keys) addOwn(m, code, I18nFun.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nPieces.rows(code))
         for (code in m.keys) addOwn(m, code, I18nMapMenu.rows(code))
         for (code in m.keys) addOwn(m, code, I18nExtras.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSharedReports.rows(code))

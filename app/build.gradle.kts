@@ -71,7 +71,7 @@ android {
             dimension = "key"
             // (this fork: its own ID, so it installs beside the original)
             applicationIdSuffix = ".m3e"
-            resValue("string", "app_name", "Horizon M3E")
+            resValue("string", "app_name", "M3E Maps")
             // No TomTom key is ever built into the app: anyone can pull it out of a shared APK and run up the bill on it.
             // People paste their own in Settings > Data (or the app uses Mapbox).
             buildConfigField("String", "TOMTOM_API_KEY", "\"\"")

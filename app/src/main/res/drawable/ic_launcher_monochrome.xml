@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Icon in one colour, for themed icons -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
-    <path android:pathData="M216,104 A112,112 0 1,1 215.9,104 Z" android:fillColor="#00000000" android:strokeWidth="22" android:strokeColor="#FF000000" />
-    <group android:rotation="45" android:pivotX="216" android:pivotY="216">
-        <group android:translateX="216" android:translateY="220" android:scaleX="1.15" android:scaleY="1.15">
-            <path android:pathData="M-14,-50 Q0,-74 14,-50 L47,30 Q56,52 34,43 L6,31 Q0,28 -6,31 L-34,43 Q-56,52 -47,30 Z" android:fillColor="#FF000000" />
-        </group>
+    <path android:pathData="M216,108 A108,108 0 1,1 215.9,108 Z" android:fillColor="#00000000" android:strokeWidth="20" android:strokeColor="#FF000000" />
+    <path android:pathData="M166,208 A50,50 0 0,1 266,208 Z" android:fillColor="#FF000000" />
+    <group>
+        <clip-path android:pathData="M216,132 A84,84 0 1,1 215.9,132 Z" />
+        <path android:pathData="M120,220 H312 V310 H120 Z" android:fillColor="#66000000" />
+        <path android:pathData="M205,220 H227 L286,310 H146 Z" android:fillColor="#FF000000" />
     </group>
 </vector>

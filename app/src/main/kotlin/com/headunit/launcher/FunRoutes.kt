@@ -151,7 +151,7 @@ object FunRoutes {
     }
 
     /** Point on [r] at [m] metres. */
-    private fun point(r: Route, m: Double): LL {
+    internal fun point(r: Route, m: Double): LL {
         var i = java.util.Arrays.binarySearch(r.cum, m)
         if (i < 0) i = -i - 1
         return r.pts[i.coerceIn(0, r.pts.size - 1)]

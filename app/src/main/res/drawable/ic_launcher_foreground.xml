@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icon: a navigation arrow breaking out of a pink to lilac ring -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
-    <path android:pathData="M216,112 A104,104 0 1,1 215.9,112 Z" android:fillColor="#00000000" android:strokeWidth="34">
-        <aapt:attr name="android:strokeColor">
-            <gradient android:type="linear" android:startX="95" android:startY="95" android:endX="337" android:endY="337" android:startColor="#FFFF7AC3" android:endColor="#FF9D6BFF" />
-        </aapt:attr>
-    </path>
-    <group android:rotation="45" android:pivotX="216" android:pivotY="216">
-        <group android:translateX="226" android:translateY="210" android:scaleX="1.5" android:scaleY="1.5">
-            <path android:pathData="M-14,-50 Q0,-74 14,-50 L47,30 Q56,52 34,43 L6,31 Q0,28 -6,31 L-34,43 Q-56,52 -47,30 Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FF22104A" android:strokeWidth="11" android:strokeLineJoin="round" />
-        </group>
+<!-- Icon: a road to the horizon in a ring -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
+    <path android:pathData="M216,108 A108,108 0 1,1 215.9,108 Z" android:fillColor="#00000000" android:strokeWidth="20" android:strokeColor="#FF72A5F7" />
+    <path android:pathData="M166,208 A50,50 0 0,1 266,208 Z" android:fillColor="#FF72A5F7" />
+    <group>
+        <clip-path android:pathData="M216,132 A84,84 0 1,1 215.9,132 Z" />
+        <path android:pathData="M120,220 H312 V310 H120 Z" android:fillColor="#FF293B59" />
+        <path android:pathData="M205,220 H227 L286,310 H146 Z" android:fillColor="#FFFFFFFF" />
     </group>
 </vector>
