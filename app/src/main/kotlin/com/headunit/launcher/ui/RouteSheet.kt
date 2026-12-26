@@ -10,10 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,10 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -34,11 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -123,6 +117,8 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
         // (looking through the weather holds the countdown, like opening any of the other choices)
         val swiping by remember { derivedStateOf { pager.isScrollInProgress } }
         LaunchedEffect(swiping) { if (swiping && part.isEmpty()) setPart("weather") }
+        // back: closes what's open here first (the screen itself is closed by the map's own back, in ImmersiveNav)
+        androidx.activity.compose.BackHandler(enabled = part == "more" || part == "leave" || part == "stops") { setPart("") }
         val better = if (kind == null) -1 else RouteWeather.better(wx, fastest, kind)
         val ev = engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
         val mpg = engine.prefs.s(if (ev) "evmpk" else "fuelmpg", "").toDoubleOrNull()?.takeIf { it > 0 }
@@ -172,8 +168,12 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
         val solid = Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.background(fill)
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = come.value }.onGloballyPositioned { box = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }) {
             val buttons: @Composable RowScope.(Color) -> Unit = { back ->
-                MorphBox(if (part == "more") c.accent else back, 23.dp, Modifier.size(46.dp), { setPart(if (part == "more") "" else "more") }) { Icon(Icons.Rounded.MoreHoriz, L.t("More"), tint = if (part == "more") accentInk(c) else c.text, modifier = Modifier.size(26.dp).turning(it, 60f)) }
-                MorphBox(back, 23.dp, Modifier.size(46.dp), { engine.endRoute() }) { Icon(Icons.Rounded.Close, L.t("Close"), tint = c.text, modifier = Modifier.size(25.dp).turning(it, 60f)) }
+                // (one pill in two halves)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val on = part == "more"
+                    MorphBox(if (on) c.accent else back, 24.dp, Modifier.size(54.dp, 48.dp), { setPart(if (on) "" else "more") }, endCorner = 8.dp) { Icon(BoldGlyphs.dots, L.t("More"), tint = if (on) accentInk(c) else c.text, modifier = Modifier.padding(start = 3.dp).size(25.dp).turning(it, 90f)) }
+                    MorphBox(back, 8.dp, Modifier.size(54.dp, 48.dp), { engine.endRoute() }, endCorner = 24.dp) { Icon(BoldGlyphs.cross, L.t("Close"), tint = c.text, modifier = Modifier.padding(end = 3.dp).size(23.dp).turning(it, 90f)) }
+                }
             }
             val title = engine.dest?.name.orEmpty()
             if (!edge) Row(solid.padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -273,24 +273,20 @@ private fun skySign(p: RouteWeather.Point) = when {
     else -> "cloud"
 }
 
-/** The pills, one kind of weather each; the next one peeks in at the side. */
+/** The pills, one kind of weather each, a swipe apart. */
 @Composable
 private fun Pills(engine: NavEngine, state: PagerState, kinds: List<String>, w: RouteWeather) {
     val c = LocalVw.current
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = maxWidth
-            HorizontalPager(state, contentPadding = PaddingValues(end = if (kinds.size > 1) 26.dp else 0.dp), pageSpacing = 6.dp) { i ->
+            HorizontalPager(state, pageSpacing = 14.dp) { i ->
                 val k = kinds.getOrNull(i) ?: return@HorizontalPager
                 val p = w.worst(k)
                 val n = w.chance(k)
                 val town = p?.let { engine.wxTowns[it.cell] }.orEmpty()
                 val time = p?.let { Clock.hm(it.atMs) }.orEmpty()
                 val where = if (n < 10 || p == null) L.t("The whole way") else if (town.isEmpty()) L.t("Around {0}", time) else L.t("Near {0}, around {1}", town, time)
-                // (the last one fills the row: there's nothing after it to peek in)
-                HintPill(k, n, RouteWeather.guess(k), where, if (i == kinds.size - 1 && kinds.size > 1) Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(wide) else Modifier.fillMaxWidth())
+                HintPill(k, n, RouteWeather.guess(k), where, Modifier.fillMaxWidth())
             }
-        }
         if (kinds.size > 1) Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             for (i in kinds.indices) {
                 val on = i == state.currentPage
@@ -393,10 +389,12 @@ private fun Line(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, 
     val on = x.i == engine.active
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
     val top = if (n == 0) 26.dp else 9.dp; val low = if (n == all - 1) 26.dp else 9.dp
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, low, low)).background(back).clickable { engine.selectRoute(x.i) }.padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
-        NameLine(x, on)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, low, low)).background(back).clickable { engine.selectRoute(x.i) }.padding(start = 18.dp, end = 12.dp, top = 5.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(122.dp)) { Words(Geo.fmtDur(x.r.time), (if (on) 25 else 21).sp, c.text) }
+            Column(Modifier.width(128.dp).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                NameLine(x, on)
+                Words(Geo.fmtDur(x.r.time), (if (on) 24 else 21).sp, c.text)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                 Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 15)
                 Figure(BoldGlyphs.route, Geo.fmtDist(x.r.len, engine.imperial), c.sub, 15)

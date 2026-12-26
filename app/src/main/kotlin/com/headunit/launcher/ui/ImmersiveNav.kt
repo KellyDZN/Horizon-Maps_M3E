@@ -343,6 +343,14 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
     }
     // text shared from another app goes into the search box
     LaunchedEffect(engine.externalQuery) { engine.externalQuery?.let { q = it; engine.externalQuery = null } }
+    // Android's back goes one step back within the map, and leaves the app only from the plain search screen (App.kt): the last one
+    // here that's enabled wins
+    val backFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    BackHandler(enabled = searchFocused || q.isNotEmpty() || engine.results.isNotEmpty()) { q = ""; engine.results = emptyList(); backFocus.clearFocus() }
+    BackHandler(enabled = engine.here != null) { engine.here = null }
+    BackHandler(enabled = engine.previewing) { if (engine.flyingOver) engine.stopFlyOver() else engine.endRoute() }
+    BackHandler(enabled = engine.nearbyKind != null) { engine.clearNearby(back = true) }
+    BackHandler(enabled = engine.chain != null || engine.chainBusy) { engine.closeChain(back = !engine.previewing) }
     BackHandler(enabled = sheet) { sheet = false }
     BackHandler(enabled = quickReportOpen) { quickReportOpen = false }
     val routing = engine.route != null && !engine.previewing
@@ -777,7 +785,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // Mapbox's logo in a pill at the top right (unless another corner is picked in Settings): under the weather bar, or under the turn
         // card on a route; the map buttons keep below it
         val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || altFocus || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
-            else if (sheetMode && !walking && !searchFocused && q.isEmpty() && engine.results.isEmpty()) with(dens) { (if (wxOpen) 294.dp else 80.dp).toPx() }
+            // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
+            else if (sheetMode && !walking && !searchFocused && q.isEmpty() && engine.results.isEmpty()) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() }
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
         if (brandAt > 0f) {
             val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
@@ -901,7 +910,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 }
                 // (out of the way while the list of turns is open: they'd be drawn across it)
                 // (with no route: under the weather bar, and above the home sheet or whatever is in its place)
-                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 292.dp else 78.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
+                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
                 val under = if (homeKeys) maxOf(tripPx, sheetPx) else sheetPx
                 val lift = if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else if (!homeKeys) hudReservePx.toFloat()
                     // (the speed at the bottom of the same side, driving with no route: above it)

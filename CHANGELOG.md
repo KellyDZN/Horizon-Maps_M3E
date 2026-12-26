@@ -49,6 +49,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - The Settings sign on the home screen is bolder and rounder
 - The weather bar always shows how likely slippery roads are, even at 0%
 - Swiping the stops page down closes it and goes back to the drive
+- The strips behind the clock and the gesture bar take the colour of the page you're on instead of black
 - The upright home screen no longer suggests where you might be going
 - Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed
 - Average speed display: counting starts once you have gone over 20 km/h, so a wandering GPS position no longer sets it off. Opened, it has a Pause button for a break; it ends when you tap it again or drive on. It opens and folds smoothly, without bouncing
@@ -83,6 +84,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Android's back gesture goes back to the search screen from the route choice, a held spot, search results and lists of places, instead of closing the app
 - The speedometer was half hidden behind the search on the upright home screen: it now sits above it, and fades away as you swipe the search open
 - Stops page: arrival times and the time each stop adds were missing while standing still or with a weak signal
 - Turn list: it now spans the full width on an upright phone, and the trip values stay on screen while it is open

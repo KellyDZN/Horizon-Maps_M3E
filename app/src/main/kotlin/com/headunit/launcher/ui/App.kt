@@ -30,6 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -398,6 +402,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 // first run: a short setup before the map (existing installs that are already set up skip it)
                 LaunchedEffect(Unit) { if (prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank()) prefs.put(PreferenceKeys.SETUP_DONE, true) }
                 val setupDone = !prefs.b(PreferenceKeys.FORCESETUP, false) && (prefs.b(PreferenceKeys.SETUP_DONE, false) || prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank())
+                BarColour(if (settings) navVw(c).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else deepVw(navVw(c)).surface)
                 if (!setupDone) {
                     // (setup asks for the key itself)
                     LaunchedEffect(Unit) { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false) }
@@ -612,8 +617,30 @@ internal fun SafeArea(prefs: Prefs, content: @Composable () -> Unit) {
     val full = prefs.b(PreferenceKeys.FULLSCREEN, true)
     val ins = if (full) notchInsets() else notchInsets().union(WindowInsets.systemBars)
     androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).windowInsetsPadding(ins),
+        // (drawn in the colour of whatever page is showing, so the strips behind the clock and the gesture bar belong to it)
+        Modifier.fillMaxSize().drawBehind { drawRect(BarUi.color.value) }.windowInsetsPadding(ins),
     ) { content() }
+}
+
+/** The colour behind the status and navigation bars: the page's own, set by [BarColour]. Black until there is one. */
+internal object BarUi { val color = mutableStateOf(Color.Black) }
+
+/** Colours the strips behind the clock and the gesture bar like the page showing, and their signs dark on a light one. */
+@Composable
+private fun BarColour(color: Color) {
+    val act = findActivity(LocalContext.current)
+    val now by androidx.compose.animation.animateColorAsState(color.copy(alpha = 1f), androidx.compose.animation.core.tween(if (com.headunit.launcher.AppLook.anim) 260 else 0), label = "bars")
+    androidx.compose.runtime.SideEffect { BarUi.color.value = now }
+    LaunchedEffect(color, act) {
+        val w = act?.window ?: return@LaunchedEffect
+        try {
+            // (before Android 15 the bars are Android's own to colour)
+            if (android.os.Build.VERSION.SDK_INT < 35) { @Suppress("DEPRECATION") w.statusBarColor = color.copy(alpha = 1f).toArgb(); @Suppress("DEPRECATION") w.navigationBarColor = color.copy(alpha = 1f).toArgb() }
+            if (android.os.Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
+            val light = color.luminance() > 0.5f
+            androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+        } catch (e: Throwable) { }
+    }
 }
 
 
