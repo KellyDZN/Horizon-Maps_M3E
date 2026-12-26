@@ -90,6 +90,14 @@ class Route(
     @Volatile var noToll: Boolean = false
     /** Picked first for keeping to main roads (Prefer main roads): labelled "Main roads" on the route choice. */
     @Volatile var mainRoads: Boolean = false
+    /** The kinds of road along it (open road, town, motorway), from Mapbox's junction data and limits; empty when not known. */
+    @Volatile var parts: List<RoadPart> = emptyList()
+    /** Its points for driving fun, 0 to 10 ([FunRoutes.score]); -1 when not known. */
+    @Volatile var joy: Double = -1.0
+    /** The nicest to drive of the routes offered: labelled "Driving fun". */
+    @Volatile var nice: Boolean = false
+    /** Towns this route was picked to keep out of: a new route on the way keeps off these points too. */
+    @Volatile var skip: List<LL> = emptyList()
     /** An offline route's own time before the usual-traffic estimate ([JourneyTimes]) was added; 0 for other routes. */
     @Volatile var baseTime: Double = 0.0
 
@@ -98,6 +106,7 @@ class Route(
         val n = Route(pts, cum, steps, len, secs, 0.0, lanes, sev)
         n.delays = delays; n.segmentTimes = segmentTimes.copyOf(); n.tunnels = tunnels; n.limits = limits; n.incidents = incidents; n.lorry = lorry; n.from = from; n.simpler = simpler
         n.minorM = minorM; n.mainRoads = mainRoads; n.toll = toll; n.noToll = noToll
+        n.parts = parts; n.joy = joy; n.nice = nice; n.skip = skip
         n.baseTime = if (baseTime > 0) baseTime else time
         return n
     }

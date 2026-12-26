@@ -123,23 +123,25 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
         val swiping by remember { derivedStateOf { pager.isScrollInProgress } }
         LaunchedEffect(swiping) { if (swiping && part.isEmpty()) setPart("weather") }
         // back: closes what's open here first (the screen itself is closed by the map's own back, in ImmersiveNav)
-        androidx.activity.compose.BackHandler(enabled = part == "more" || part == "leave" || part == "stops") { setPart("") }
+        androidx.activity.compose.BackHandler(enabled = part == "more" || part == "leave" || part == "stops" || part == "fun") { setPart("") }
         val better = if (kind == null) -1 else RouteWeather.better(wx, fastest, kind)
         val ev = engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
         val mpg = engine.prefs.s(if (ev) "evmpk" else "fuelmpg", "").toDoubleOrNull()?.takeIf { it > 0 }
         val ppl = pricePence(engine.prefs.s(if (ev) "evppk" else "fuelppl", ""), ev, engine.prefs)
-        val list = remember(rs, allWx, kind, better, mpg, ppl) {
+        val scenic = engine.funOn
+        val list = remember(rs, allWx, kind, better, mpg, ppl, scenic) {
             // two routes the same (the same minutes, the same distance give or take 1%, the same way): shown once
             val shown = rs.indices.filter { j -> (0 until j).none { i -> Math.round(rs[i].time / 60.0) == Math.round(rs[j].time / 60.0) &&
                 Math.abs(rs[i].len - rs[j].len) <= rs[i].len * 0.01 && viaOf(rs[i]) == viaOf(rs[j]) } }
             val shorter = shortest != fastest && rs[fastest].len - rs[shortest].len > maxOf(200.0, rs[fastest].len * 0.02)
-            shown.sortedBy { if (it == fastest) 0 else if (it == better) 1 else 2 + it }.map { i ->
+            // (scenic country roads on: the nicest to drive is the first)
+            shown.sortedBy { if (scenic && rs[it].nice) -1 else if (it == fastest) 0 else if (it == better) 1 else 2 + it }.map { i ->
                 val r = rs[i]
-                val name = if (r.mine.isNotBlank()) L.t("Your route") else if (i == fastest) L.t("Fastest")
+                val name = if (r.mine.isNotBlank()) L.t("Your route") else if (r.nice) L.t("Driving fun") else if (i == fastest) L.t("Fastest")
                     else if (i == better) L.t(when (kind) { "ice" -> "Less slippery"; "snow" -> "Less snow"; "wind" -> "Less wind"; "thunder" -> "Less thunder"; else -> "Less rain" })
                     else if (r.noToll) L.t("No tolls") else if (r.mainRoads) L.t("Main roads") else if (r.simpler) L.t("Simplest")
                     else if (i == shortest && shorter) L.t("Shortest") else L.t("Alternative")
-                Choice(i, r, name, i == better, if (mpg == null || ppl == null) "" else formatMoney(engine.prefs, if (ev) r.len / 1609.344 / mpg * ppl / 100.0 else r.len / 1609.344 / mpg * 4.54609 * ppl / 100.0), wx[i])
+                Choice(i, r, name, i == better || r.nice, if (mpg == null || ppl == null) "" else formatMoney(engine.prefs, if (ev) r.len / 1609.344 / mpg * ppl / 100.0 else r.len / 1609.344 / mpg * 4.54609 * ppl / 100.0), wx[i])
             }
         }
         val leaveAt = if (engine.departAtMs > 0) engine.departAtMs else System.currentTimeMillis()
@@ -186,7 +188,7 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                 if (engine.previewing) engine.endRoute()
             }
         }
-        pulled = rememberBackProgress(part != "more" && part != "leave" && part != "stops" && !engine.flyingOver && engine.nearbyKind == null && engine.here == null && !engine.stopsEditor && engine.chain == null && !engine.chainBusy) { close() }
+        pulled = rememberBackProgress(part != "more" && part != "leave" && part != "stops" && part != "fun" && !engine.flyingOver && engine.nearbyKind == null && engine.here == null && !engine.stopsEditor && engine.chain == null && !engine.chainBusy) { close() }
         fun off() = maxOf(away.value, (pulled?.value ?: 0f) * 0.3f)
         // (taps and drags on the panel stay there; in the frame they go to the map, which nothing in it may catch)
         val solid = Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.background(fill)
@@ -232,15 +234,19 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                 Column(Modifier.weight(1f, fill = false).calmScroll(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (part == "more") RouteMore(engine) { setPart("") }
                     if (driving) {
-                        if (points.isNotEmpty() && kind != null) {
-                            if (look == "1") Places(engine, points, kind)
-                            if (look == "3") Band(engine, points, kind)
-                        }
-                        if (kinds.isNotEmpty() && curWx != null) key(kinds) { Pills(engine, pager, kinds, curWx) }
+                        // (the weather makes room for the scenic roads' options while they're open)
+                        Reveal(part != "fun") { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            if (points.isNotEmpty() && kind != null) {
+                                if (look == "1") Places(engine, points, kind)
+                                if (look == "3") Band(engine, points, kind)
+                            }
+                            if (kinds.isNotEmpty() && curWx != null) key(kinds) { Pills(engine, pager, kinds, curWx) }
+                        } }
+                        if (engine.funOffered) FunRow(engine, part == "fun") { setPart(if (it) "fun" else "") }
                         when (look) {
-                            "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> SmallColumn(engine, x, n, list.size, leaveAt) } }
-                            "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> TallColumn(engine, x, n, list.size, leaveAt, kind) } }
-                            else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> Line(engine, x, n, list.size, leaveAt, kind) } }
+                            "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { SmallColumn(engine, x, n, list.size, leaveAt) } } }
+                            "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { TallColumn(engine, x, n, list.size, leaveAt, kind) } } }
+                            else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { Line(engine, x, n, list.size, leaveAt, kind) } } }
                         }
                         // the rest there may be to say about the route picked: its stops, a lorry's limits, zones, the battery, cheap fuel
                         if (cur != null) {
@@ -335,9 +341,9 @@ internal fun LiveRoutes(engine: NavEngine, look: String) {
                 if (kinds.isNotEmpty() && cur.wx != null) key(kinds) { Pills(engine, pager, kinds, cur.wx) }
                 val now = System.currentTimeMillis()
                 when (look) {
-                    "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> SmallColumn(engine, x, n, list.size, now) } }
-                    "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> TallColumn(engine, x, n, list.size, now, kind) } }
-                    else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> Line(engine, x, n, list.size, now, kind) } }
+                    "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { SmallColumn(engine, x, n, list.size, now) } } }
+                    "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { TallColumn(engine, x, n, list.size, now, kind) } } }
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { Line(engine, x, n, list.size, now, kind) } } }
                 }
                 if (alts.isEmpty()) Box(Modifier.fillMaxWidth().height(54.dp).background(c.tile, RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
                     Words(if (engine.altSearching) L.t("Looking for other routes…") else L.t("No other routes right now"), 14.5.sp, c.sub)
@@ -509,9 +515,12 @@ private fun Line(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, 
     val on = x.on ?: (x.i == engine.active)
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
     val top = if (n == 0) 26.dp else 9.dp; val low = if (n == all - 1) 26.dp else 9.dp
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, low, low)).background(back).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 18.dp, end = 12.dp, top = 5.dp, bottom = 6.dp)) {
+    val joy = engine.prefs.b(PreferenceKeys.FUN_POINTS, true) && x.r.joy >= 0.0
+    // (a narrow phone: the sign of the weather goes, so the ring has room beside it)
+    val tight = joy && LocalConfiguration.current.screenWidthDp < 400
+    Column(Modifier.glides().fillMaxWidth().clip(RoundedCornerShape(top, top, low, low)).background(back).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 18.dp, end = if (joy) 9.dp else 12.dp, top = 5.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(128.dp).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+            Column(Modifier.width(if (joy) 116.dp else 128.dp).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy((-4).dp)) {
                 NameLine(x, on)
                 Words(Geo.fmtDur(x.time), (if (on) 24 else 21).sp, c.text)
             }
@@ -523,11 +532,13 @@ private fun Line(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, 
                 val h = hintLook(kind)
                 Row(Modifier.height(36.dp).background(if (on) h.tint else h.tint.copy(alpha = 0.16f), CircleShape).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ink = if (on) Color(0xFF14162A) else h.tint.read()
-                    Icon(h.icon, h.name, tint = ink, modifier = Modifier.size(20.dp))
-                    Words((if (RouteWeather.guess(kind)) "~" else "") + "${x.wx.chance(kind)} %", 15.sp, ink, Modifier.padding(start = 4.dp))
+                    if (!tight) Icon(h.icon, h.name, tint = ink, modifier = Modifier.size(20.dp))
+                    Words((if (RouteWeather.guess(kind)) "~" else "") + "${x.wx.chance(kind)} %", (if (joy) 14 else 15).sp, ink, Modifier.padding(start = 4.dp))
                 }
             }
+            if (joy) JoyRing(x.r, 44.dp, Modifier.padding(start = 7.dp))
         }
+        if (joy) JoyStrip(x.r, Modifier.padding(top = 5.dp, bottom = 4.dp, end = 5.dp))
     }
 }
 
@@ -537,12 +548,22 @@ private fun RowScope.SmallColumn(engine: NavEngine, x: Choice, n: Int, all: Int,
     val c = LocalVw.current
     val on = x.on ?: (x.i == engine.active)
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
-    Column(Modifier.weight(if (on) 1.15f else 1f).fillMaxHeight().clip(if (on) RoundedCornerShape(28.dp) else ends(n, all, 28.dp, 11.dp)).background(back).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(horizontal = 7.dp, vertical = 9.dp),
+    val joy = engine.prefs.b(PreferenceKeys.FUN_POINTS, true) && x.r.joy >= 0.0
+    Column(Modifier.weight(if (on) 1.15f else 1f).glides().fillMaxHeight().clip(if (on) RoundedCornerShape(28.dp) else ends(n, all, 28.dp, 11.dp)).background(back).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(horizontal = 7.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        NameLine(x, on)
-        Words(Geo.fmtDur(x.time), (if (on) 21 else 18).sp, c.text)
-        Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 14)
-        Words(Geo.fmtDist(x.len, engine.imperial), 12.5.sp, c.sub)
+        // (two routes: the ring stands beside the time; three: there's only room for it under it)
+        val beside = joy && all < 3
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                NameLine(x, on)
+                Words(Geo.fmtDur(x.time), (if (on) 21 else 18).sp, c.text)
+                Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 14)
+                Words(Geo.fmtDist(x.len, engine.imperial), 12.5.sp, c.sub)
+            }
+            if (beside) JoyRing(x.r, 44.dp)
+        }
+        if (joy && !beside) JoyRing(x.r, 38.dp, Modifier.padding(top = 5.dp))
+        if (joy) JoyStrip(x.r, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp))
     }
 }
 
@@ -554,13 +575,22 @@ private fun RowScope.TallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, 
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
     val shape = if (on) RoundedCornerShape(30.dp) else ends(n, all, 30.dp, 11.dp)
     val tile = if (on) c.surface.copy(alpha = 0.45f) else c.surface.copy(alpha = 1f)
-    Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border3(c.accent, 30.dp) else Modifier).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 9.dp, end = 9.dp, top = 12.dp, bottom = 9.dp),
+    val joy = engine.prefs.b(PreferenceKeys.FUN_POINTS, true) && x.r.joy >= 0.0
+    Column(Modifier.weight(1f).glides().fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border3(c.accent, 30.dp) else Modifier).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 9.dp, end = 9.dp, top = 12.dp, bottom = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        NameLine(x, on)
-        Words(Geo.fmtDur(x.time), 21.sp, c.text, Modifier.padding(bottom = 3.dp))
+        val beside = joy && all < 3
+        Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                NameLine(x, on)
+                Words(Geo.fmtDur(x.time), 21.sp, c.text)
+            }
+            if (beside) JoyRing(x.r, 46.dp)
+        }
+        if (joy && !beside) JoyRing(x.r, 40.dp, Modifier.padding(bottom = 4.dp))
         @Composable fun cell(h: Dp, top: Dp, low: Dp, body: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().height(h).background(tile, RoundedCornerShape(top, top, low, low)), contentAlignment = Alignment.Center) { body() }
         val wet = kind != null && x.wx != null
-        cell(40.dp, 17.dp, 7.dp) { Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 16, c.accent) }
+        if (joy) cell(24.dp, 17.dp, 7.dp) { JoyStrip(x.r, Modifier.padding(horizontal = 11.dp)) }
+        cell(40.dp, if (joy) 7.dp else 17.dp, 7.dp) { Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 16, c.accent) }
         cell(34.dp, 7.dp, if (!wet && x.cost.isEmpty()) 18.dp else 7.dp) { Figure(BoldGlyphs.route, Geo.fmtDist(x.len, engine.imperial), c.text, 13, c.sub) }
         if (x.cost.isNotEmpty()) cell(34.dp, 7.dp, if (wet) 7.dp else 18.dp) { Figure(BoldGlyphs.fuel, x.cost, c.text, 13, Color(0xFFFFB020)) }
         if (kind != null && x.wx != null) {
@@ -674,7 +704,11 @@ internal fun BoxScope.RouteSample(engine: NavEngine, look: String) {
         RouteWeather.Point(i / 3.0, at, now + i * 3_600_000L, t, code, true, mapOf("ice" to p)) })
     val list = remember(L.locale) {
         fun route(km: Double, min: Int, late: Int) = Route(listOf(at, at), doubleArrayOf(0.0, km * 1000), emptyList(), km * 1000, min * 60.0, late * 60.0)
-        listOf(Choice(0, route(212.0, 134, 0), L.t("Fastest"), false, "", wx(70)), Choice(1, route(228.0, 146, 0), L.t("Less slippery"), true, "", wx(15)), Choice(2, route(198.0, 151, 12), L.t("Shortest"), false, "", wx(55)))
+        // (each with its points and the kinds of road along it, as shares of the way)
+        fun Route.rated(points: Double, vararg way: Pair<Int, Double>): Route { var a = 0.0; joy = points; parts = way.map { (k, s) -> com.headunit.launcher.RoadPart(a * len, (a + s) * len, k).also { a += s } }; return this }
+        listOf(Choice(0, route(212.0, 134, 0).rated(3.1, 0 to 0.15, 1 to 0.25, 0 to 0.1, 2 to 0.35, 1 to 0.15), L.t("Fastest"), false, "", wx(70)),
+            Choice(1, route(228.0, 146, 0).rated(8.6, 0 to 0.2, 1 to 0.03, 0 to 0.4, 1 to 0.03, 0 to 0.34), L.t("Driving fun"), true, "", wx(15)),
+            Choice(2, route(198.0, 151, 12).rated(5.4, 0 to 0.3, 1 to 0.15, 0 to 0.4, 1 to 0.15), L.t("Shortest"), false, "", wx(55)))
     }
     CompositionLocalProvider(LocalVw provides deepVw(LocalVw.current), LocalSampleDesign provides look) {
         val c = LocalVw.current
@@ -718,7 +752,7 @@ internal fun BoxScope.RouteSample(engine: NavEngine, look: String) {
                 if (look == "3") Band(engine, points, "ice")
                 HintPill("ice", 70, true, L.t("Near {0}, around {1}", "Kassel", Clock.hm(now + 3_600_000L)), Modifier.fillMaxWidth())
                 when (look) {
-                    "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> SmallColumn(engine, x, n, list.size, now) } }
+                    "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> key(x.r) { SmallColumn(engine, x, n, list.size, now) } } }
                     "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> TallColumn(engine, x, n, list.size, now, "ice") } }
                     else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> Line(engine, x, n, list.size, now, "ice") } }
                 }

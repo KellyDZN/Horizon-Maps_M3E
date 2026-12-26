@@ -348,7 +348,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     val shorter = shortest != fastest && rs[fastest].len - rs[shortest].len > maxOf(200.0, rs[fastest].len * 0.02)
     fun routeLabel(i: Int): String {
         val r = rs[i]
-        return if (r.mine.isNotBlank()) L.t("Your route") else if (i == fastest) (if (shortest == fastest && rs.size > 1) L.t("Fastest") + " · " + L.t("Shortest") else L.t("Fastest"))
+        return if (r.mine.isNotBlank()) L.t("Your route") else if (r.nice) L.t("Driving fun") else if (i == fastest) (if (shortest == fastest && rs.size > 1) L.t("Fastest") + " · " + L.t("Shortest") else L.t("Fastest"))
             else if (r.noToll) L.t("No tolls") else if (r.mainRoads) L.t("Main roads") else if (r.simpler) L.t("Simplest") else if (i == shortest && shorter) L.t("Shortest") else L.t("Alternative")
     }
     // one route's figures: the time, distance and arrival, the stops, the way or the traffic, tolls, fuel and lorry limits.

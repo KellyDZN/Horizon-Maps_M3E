@@ -601,15 +601,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     /** Routes from one service ("mapbox" or "tomtom"). */
-    private fun routesFrom(p: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean): List<Route> =
-        routesFromInner(p, from, to, alternatives, departAtMs, via, headingDeg, quick).also { rs ->
+    private fun routesFrom(p: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean, skip: List<LL> = emptyList()): List<Route> =
+        routesFromInner(p, from, to, alternatives, departAtMs, via, headingDeg, quick, skip).also { rs ->
             for (r in rs) r.from = p
             if (Vehicle.lorry) for (r in rs) r.lorry = if (p == "mapbox") "partial" else "full"
         }
 
-    private fun routesFromInner(p: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean): List<Route> =
+    private fun routesFromInner(p: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean, skip: List<LL>): List<Route> =
         if (p == "mapbox") try {
-            val rs = MapboxRest.routes(mbToken, from, to, alternatives, departAtMs, via, headingDeg, quick, !mirrored)
+            val rs = MapboxRest.routes(mbToken, from, to, alternatives, departAtMs, via, headingDeg, quick, !mirrored, skip)
             // Mapbox couldn't keep off a car train: TomTom's route instead when there's a key (it can), else Mapbox's with the train
             if (MapboxRest.trainKept && hasKey && prefs.b(PreferenceKeys.AVOID_TRAIN, false)) {
                 try { TomTomRest.routes(apiKey, from, to, alternatives, departAtMs, via, headingDeg, quick).ifEmpty { rs } } catch (x: Exception) { rs }
@@ -634,6 +634,90 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         out = mainRoadsFirst(out)
         if (out.first() !== rs.first() && out.first().from.isNotBlank()) lastRouteProvider = out.first().from
         return out
+    }
+
+    // ---- scenic country roads ----
+
+    /** Scenic country roads can be looked for: Mapbox says what kind of road each stretch is (not for lorries, nor on Plus's shared keys). */
+    val funOffered: Boolean get() = hasMapbox && !Vehicle.lorry && !frugal
+    val funOn: Boolean get() = funOffered && prefs.b(PreferenceKeys.FUN_ROUTES, true)
+    /** How much longer the nicer route may take (seconds). */
+    private val funExtra: Double get() = prefs.i(PreferenceKeys.FUN_EXTRA, 15).coerceIn(2, 40) * 30.0
+    private fun funTaste() = FunTaste(prefs.s(PreferenceKeys.FUN_TOWNS, "strong"), prefs.b(PreferenceKeys.FUN_SMALL, true), prefs.b(PreferenceKeys.FUN_LONG, true))
+    /** The routes on the choice came from a search for scenic ones (so switching it on again needs no new request). */
+    private var funSearched = false
+
+    /** Gives each route its points and marks the nicest one. */
+    private fun rateRoutes(rs: List<Route>) {
+        val t = funTaste()
+        for (r in rs) { r.joy = try { FunRoutes.score(r, t) } catch (e: Exception) { -1.0 }; r.nice = false }
+        if (funOffered) try { FunRoutes.pick(rs, funExtra)?.nice = true } catch (e: Exception) { }
+    }
+
+    /**
+     * The nicest route to drive goes first, up to the extra minutes allowed: the quickest one's long towns are left out and the trip is
+     * asked for again (three more requests at most, and none started after 5 seconds). Whatever fails, the normal routes stay.
+     */
+    private fun funFirst(rs: List<Route>, from: LL, to: LL, departAtMs: Long, stops: List<LL>): List<Route> {
+        funSearched = false
+        rateRoutes(rs)
+        if (!funOn || trackVia.isNotEmpty() || rs.isEmpty()) return rs
+        val departed = MapboxRest.departApplied
+        try {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            fun ask(alts: Boolean, skip: List<LL>): List<Route> {
+                val f = java.util.concurrent.FutureTask<List<Route>>(java.util.concurrent.Callable {
+                    try { routesFrom("mapbox", from, to, alts, departAtMs, stops, -1.0, departAtMs <= 0L, skip) } catch (e: Exception) { emptyList<Route>() }
+                })
+                Thread(f, "routes-fun").apply { isDaemon = true }.start()
+                return try { f.get(6, java.util.concurrent.TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { f.cancel(true); emptyList() }
+            }
+            val taste = funTaste(); val extra = funExtra
+            // (TomTom's routes come without the kinds of road: Mapbox's own are the ones compared)
+            val own = rs.filter { it.joy >= 0.0 }.ifEmpty { ask(true, emptyList()).also { l -> for (r in l) r.joy = FunRoutes.score(r, taste) } }
+            val quick = own.filter { it.joy >= 0.0 }.minByOrNull { it.time } ?: return rs
+            val all = FunRoutes.search(own, taste, extra, stops, { android.os.SystemClock.elapsedRealtime() - t0 < 5_000L }) { ask(true, it) }
+            funSearched = true
+            val best = FunRoutes.pick(all, extra) ?: return rs
+            val towns = FunRoutes.keepOff(quick, taste, stops).flatten()
+            fun keep(r: Route) { r.skip = towns.filter { !FunRoutes.near(r, it, 120.0) }.take(20) }
+            // the nicest, another nice one that goes a different way, and the quickest to compare with
+            val out = arrayListOf(best)
+            all.filter { it !== best && it !== quick && it.time <= quick.time + extra && it.joy > quick.joy + 0.6 && FunRoutes.pick(listOf(quick, it), extra) != null && !sameRoad(it, best) && !sameRoad(it, quick) }
+                .maxByOrNull { it.joy }?.let { out += it }
+            for (r in out) keep(r)
+            val first = rs.first()
+            out += if (first.joy < 0.0 && first.time < quick.time - 120.0) first else quick
+            for (r in rs) if (out.size < 3 && (r.noToll || r.joy >= 0.0) && out.none { it === r || sameRoad(it, r) }) out += r
+            for (r in out) { r.simpler = false; r.mainRoads = false; r.nice = r === best }
+            lastRouteProvider = "mapbox"
+            return out
+        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; return rs }
+        finally { MapboxRest.departApplied = departed }
+    }
+
+    /** The switch on the route choice. Routes already found are only put in the other order; otherwise the trip is planned again. */
+    fun setFunRoutes(on: Boolean) {
+        prefs.put(PreferenceKeys.FUN_ROUTES, on)
+        if (busy) {
+            // (still planning: once that's done)
+            scope.launch { while (busy) delay(200); if (previewing && prefs.b(PreferenceKeys.FUN_ROUTES, true) == on) setFunRoutes(on) }
+            return
+        }
+        if (!previewing) return
+        val rs = routes
+        if (on && !funSearched) { replanFun(); return }
+        if (rs.size < 2) return
+        val top = (if (on) rs.firstOrNull { it.nice } else null) ?: rs.minByOrNull { it.time } ?: return
+        if (top === rs.first() && active == 0) return
+        routes = listOf(top) + rs.filter { it !== top }
+        selectRoute(0)
+    }
+
+    /** The trip on the route choice planned again, after its scenic-road settings have changed. */
+    fun replanFun() {
+        val d = dest ?: return
+        if (previewing && !busy && tripMode == "drive") startRoute(d, departMin, true)
     }
 
     /** Settings > Routes > Prefer main roads: of Mapbox's routes, one that keeps off small roads goes first (#402). */
@@ -4098,7 +4182,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     // the free version on Play plans routes from the downloaded country pack (no route service): say what's needed
                     if (Plus.free && !haveOffline) throw IllegalStateException(L.t("download your country in Settings › Offline maps first (the free version plans routes from it), or get Horizon Maps Plus"))
                     if (haveOffline && (!hasOnline || !online())) { usedOffline = true; offlineRoutes(from, target, routeVia()) }
-                    else try { netRoutes(from, target, true, departMs, routeVia(), askBoth = true, simple = true) }
+                    else try { funFirst(netRoutes(from, target, true, departMs, routeVia(), askBoth = true, simple = true), from, target, departMs, routeVia()) }
                     catch (e: Exception) {
                         if (haveOffline && NavigationFallbackPolicy.shouldUseOffline(e)) { usedOffline = true; offlineRoutes(from, target, routeVia()) } else throw e
                     }
@@ -4385,6 +4469,21 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val haveOffline = OfflineRouter.installed(ctx)
         if (haveOffline && (!hasOnline || !online())) return@withContext offlineRoutes(from, to, viaPts, hd) to true
         val now = System.currentTimeMillis()
+        // (a route picked to keep out of towns: the new one keeps out of them too, or a missed turn would send you back through them.
+        // Unless that has become a long way round from here: then the quickest)
+        val skip = if (funOn) route?.skip.orEmpty().filter { Geo.dist(it, from) > 700.0 } else emptyList()
+        if (skip.isNotEmpty() && now >= mbDownUntil) {
+            val nice = async { try { routesFrom("mapbox", from, to, false, 0L, viaPts, hd, true, skip).firstOrNull() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } }
+            val plain = async { try { routesFrom("mapbox", from, to, false, 0L, viaPts, hd, true).firstOrNull() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } }
+            val a = nice.await(); val b = plain.await()
+            if (a != null && (b == null || a.time <= b.time + funExtra + 60.0)) {
+                a.skip = skip.filter { !FunRoutes.near(a, it, 120.0) }
+                a.joy = try { FunRoutes.score(a, funTaste()) } catch (e: Exception) { -1.0 }
+                lastRouteProvider = "mapbox"
+                return@withContext listOf(a) to false
+            }
+            if (b != null) { lastRouteProvider = "mapbox"; return@withContext listOf(b) to false }
+        }
         val race = hasKey && hasMapbox && refusedKey != apiKey && prefs.s(PreferenceKeys.DATAPROV, "auto") == "auto" && !Vehicle.lorry &&
             !prefs.b(PreferenceKeys.ROUTE_ECO, false) && !prefs.b(PreferenceKeys.AVOID_TRAIN, false) && now >= ttDownUntil && now >= mbDownUntil
         if (race) {
@@ -7982,7 +8081,16 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             try {
                 syncRoutePrefs(f.pos, d.pos)
                 // (both route services when there are keys for both, so there are more ways to choose from)
-                val rs = withContext(Dispatchers.IO) { netRoutes(f.pos, d.pos, true, 0L, viaPts, -1.0, false, askBoth = true) }
+                val skip = if (funOn) cur.skip else emptyList()
+                val rs = withContext(Dispatchers.IO) {
+                    // (your route keeps out of towns: it's asked for again that way too, so it's timed afresh like the others)
+                    val own = if (skip.isEmpty()) emptyList() else try { routesFrom("mapbox", f.pos, d.pos, true, 0L, viaPts, -1.0, true, skip) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; emptyList() }
+                    for (r in own) r.skip = skip.filter { !FunRoutes.near(r, it, 120.0) }
+                    val all = own + netRoutes(f.pos, d.pos, true, 0L, viaPts, -1.0, false, askBoth = true).filter { r -> own.none { sameRoad(it, r) } }
+                    rateRoutes(all)
+                    if (cur.joy < 0.0) cur.joy = try { FunRoutes.score(cur, funTaste()) } catch (e: Exception) { -1.0 }
+                    all
+                }
                 if (route !== cur) return@launch
                 if (rs.size < 2) return@launch
                 // how much of each candidate runs along the road we are already following
@@ -7994,7 +8102,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val same = rs.maxByOrNull { overlap(it) } ?: return@launch
                 // (Prefer main roads: a quicker way through small roads isn't offered, or it would undo the choice, #402)
                 val mainOnly = prefs.b(PreferenceKeys.PREFER_MAIN_ROADS, false)
-                fun allowed(r: Route) = !mainOnly || !MainRoadPolicy.clearlyMoreMinor(r.minorM, same.minorM)
+                // (scenic roads: the quicker way back through the towns you chose to avoid is offered only when it now saves far more than you allowed)
+                val towny = if (skip.isEmpty() || force) emptySet() else withContext(Dispatchers.Default) { rs.filter { FunRoutes.passes(it, skip) }.toSet() }
+                fun allowed(r: Route) = (!mainOnly || !MainRoadPolicy.clearlyMoreMinor(r.minorM, same.minorM)) && (r !in towny || r.time < same.time - funExtra - 240.0)
                 try { refreshTraffic(cur, same) } catch (e: Exception) { }
                 if (live) {
                     // live comparison: every other way stays on the map in grey with how it compares, to tap any time
@@ -8124,7 +8234,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         scope.launch {
             try {
                 syncRoutePrefs(f.pos, d.pos)
-                val rs = try { withContext(Dispatchers.IO) { netRoutes(f.pos, d.pos, false, 0L, viaPts, -1.0, true) } }
+                val skip = if (funOn && System.currentTimeMillis() >= mbDownUntil) cur.skip else emptyList()
+                val rs = try { withContext(Dispatchers.IO) { if (skip.isEmpty()) netRoutes(f.pos, d.pos, false, 0L, viaPts, -1.0, true) else routesFrom("mapbox", f.pos, d.pos, false, 0L, viaPts, -1.0, true, skip) } }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
                 if (route !== cur) return@launch
                 rs.firstOrNull()?.let { fresh -> refreshTraffic(cur, fresh, at) }

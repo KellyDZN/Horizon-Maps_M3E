@@ -5,6 +5,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Scenic country roads: a switch above the routes picks the nicest route to drive instead of the quickest, keeping out of long towns and on open, winding country roads, up to 7.5 minutes longer (1 to 20, your choice). Tap the row for its options, or find them under Settings, Routes. On long trips only the parts near the start and the end change; the motorway stays. Rerouting keeps to your choice. Needs a Mapbox token and a connection
+- Driving fun: every route from Mapbox shows points from 0 to 10 in a ring, and a coloured strip of the way: green country road, orange town, blue motorway
 - Map options on an upright screen: half a screen high along the bottom, so the map above shows each change as you make it. A rail down the side goes between this trip, the map's look, what's on it, reporting and finding
 - Card outlines: the fine line round the cards with the dark app colours can be switched off (Settings, Screen & sizes)
 - Bottom card: its lower corners can be rounded like its upper ones, left square, or only its outline taken away

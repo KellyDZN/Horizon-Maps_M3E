@@ -310,6 +310,13 @@ internal object PreferenceKeys {
     const val MAP_FOLLOWS = "mapfollows"
     /** At a corner on the route the map and arrow stay with the road you're on until you turn (CornerView). */
     const val CORNER_WAIT = "cornerwait"
+    /** Scenic country roads: the nicest route to drive goes first, up to so many half minutes longer than the quickest. */
+    const val FUN_ROUTES = "fun_routes"
+    const val FUN_EXTRA = "fun_extra"
+    const val FUN_TOWNS = "fun_towns"
+    const val FUN_SMALL = "fun_small"
+    const val FUN_LONG = "fun_long"
+    const val FUN_POINTS = "fun_points"
     /** The fine light line round the cards with the dark app presets. */
     const val CARD_EDGES = "cardedges"
     /** The card along the bottom of the upright screen: "square" (default), "round" (its lower corners like its upper ones) or "off" (no line round it). */

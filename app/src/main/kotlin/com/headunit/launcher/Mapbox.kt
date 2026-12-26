@@ -365,8 +365,10 @@ object MapboxRest {
     @Volatile var junctionPics = false
 
     fun routes(token: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long = 0L, via: List<LL> = emptyList(),
-               headingDeg: Double = -1.0, quick: Boolean = false, leftHand: Boolean = false): List<Route> {
-        val pts = avoidPoints.take(25)
+               headingDeg: Double = -1.0, quick: Boolean = false, leftHand: Boolean = false,
+               /** Towns to keep out of (scenic country roads), as points on the roads through them. */
+               skip: List<LL> = emptyList()): List<Route> {
+        val pts = (avoidPoints.take(25) + skip).take(45)
         if (pts.isEmpty()) return routesWith(token, from, to, alternatives, departAtMs, via, headingDeg, quick, leftHand, "")
         val pex = pts.joinToString(",") { String.format(java.util.Locale.US, "point(%.6f %.6f)", it.lon, it.lat) }
         // with the closed roads left out; if there's then no way at all (or Mapbox won't take them), as before
@@ -640,6 +642,8 @@ object MapboxRest {
         val tunnelSpots = ArrayList<Pair<LL, LL?>>()
         // metres on small roads, from the class of road at each junction (each junction's share of its step), for Prefer main roads
         var minorM = 0.0; var classSeen = false
+        // the kind of road from each junction on, for the driving-fun points
+        val roadNodes = ArrayList<FunRoutes.Node>()
         for (li in 0 until legs.length()) {
             val leg = legs.getJSONObject(li)
             var off = legStart
@@ -697,7 +701,13 @@ object MapboxRest {
                     if (ints != null && ints.length() > 0 && sd > 0.0) {
                         val share = sd / ints.length()
                         for (ii in 0 until ints.length()) {
-                            val cls = ints.optJSONObject(ii)?.optJSONObject("mapbox_streets_v8")?.optString("class") ?: continue
+                            val jx = ints.optJSONObject(ii) ?: continue
+                            val cls = jx.optJSONObject("mapbox_streets_v8")?.optString("class") ?: ""
+                            val cl = jx.optJSONArray("classes")
+                            val gi = jx.optInt("geometry_index", -1)
+                            roadNodes += FunRoutes.Node(if (gi >= 0 && legPtStart + gi < cum.size) cum[legPtStart + gi] else (off + share * ii) * k, cls,
+                                cls.startsWith("motorway") || (cl != null && (0 until cl.length()).any { cl.optString(it) == "motorway" }),
+                                if (jx.has("is_urban")) jx.optBoolean("is_urban") else null)
                             if (cls.isEmpty()) continue
                             classSeen = true
                             if (MainRoadPolicy.isMinor(cls)) minorM += share
@@ -882,6 +892,7 @@ object MapboxRest {
             if (segEtaComplete && segEta.size == max(0, cum.size - 1)) it.segmentTimes = segEta.toDoubleArray()
             it.limits = limits; it.incidents = incidents; it.tunnels = tun
             if (classSeen) it.minorM = minorM
+            it.parts = try { FunRoutes.parts(total, roadNodes, limits) } catch (e: Exception) { emptyList() }
         }
     }
 
