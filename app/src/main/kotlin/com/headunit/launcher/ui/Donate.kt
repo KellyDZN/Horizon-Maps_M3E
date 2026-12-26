@@ -75,7 +75,7 @@ private fun qrBitmap(text: String, px: Int): ImageBitmap? = try {
  */
 @Composable
 internal fun DonateDialog(dark: Boolean, onClose: () -> Unit) {
-    val v = if (dark) DarkVw else LightVw
+    val v = baseVw(dark)
     val ctx = LocalContext.current
     val conf = LocalConfiguration.current
     val wide = conf.screenWidthDp > conf.screenHeightDp && conf.screenWidthDp >= 640

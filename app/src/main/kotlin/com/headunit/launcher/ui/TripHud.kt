@@ -132,7 +132,8 @@ internal fun TripHud(engine: NavEngine, style: String, open: Boolean, onLeft: Bo
     val openR = with(large) { 32.dp.toPx() }
     fun mix(a: Float, b: Float) = a + (b - a) * grow.value
     val solid = c.surface.alpha >= 0.99f
-    val edge = AppLook.amoled && c.surface == Color.Black
+    val edge = (AppLook.amoled && c.surface == Color.Black) || presetEdge(c.surface) != null
+    val edgeColour = presetEdge(c.surface) ?: AmoledEdge
     val corner = if (onLeft) Alignment.BottomStart else Alignment.BottomEnd
     Box(modifier
         // (the growing is read while laying out and drawing only: nothing is rebuilt for it)
@@ -202,7 +203,7 @@ internal fun TripHud(engine: NavEngine, style: String, open: Boolean, onLeft: Bo
             shape = RoundedCornerShape(mix(foldR, openR)); clip = true
             shadowElevation = if (solid) 10.dp.toPx() else 0f
         }.background(c.surface).drawBehind {
-            if (edge) drawRoundRect(AmoledEdge, cornerRadius = CornerRadius(mix(foldR, openR)), style = Stroke(2.dp.toPx()))
+            if (edge) drawRoundRect(edgeColour, cornerRadius = CornerRadius(mix(foldR, openR)), style = Stroke(2.dp.toPx()))
         })
         if (showFold) Box(Modifier.align(corner).graphicsLayer {
             compositingStrategy = CompositingStrategy.ModulateAlpha

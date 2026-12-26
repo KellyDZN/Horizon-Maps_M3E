@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  * The settings added in the version being made, by their English titles: they carry a "NEW" badge, and so does their page in the list.
  * Only ever the newest version's: empty this and start again with each new version.
  */
-internal val NEW_SETTINGS = setOf("What's ahead on the trip card")
+internal val NEW_SETTINGS = setOf("App colours", "Map colours by night", "Map matches the app")
 
 private val newShown: Set<String> get() = NEW_SETTINGS + NEW_SETTINGS.map { L.t(it) }
 internal fun isNewSetting(title: String) = NEW_SETTINGS.isNotEmpty() && title in newShown
@@ -101,6 +101,7 @@ internal fun newSections(): Set<Int> = if (NEW_SETTINGS.isEmpty()) emptySet() el
 internal fun settingsVw(c: Vw): Vw {
     val s = c.surface.copy(alpha = 1f)
     if (!c.dark) return c.copy(surface2 = Color.White, panel = Color.White)
+    if (c.low) return c.copy(bg = s, panel = c.tile, surface2 = c.tile, tile = c.sub.copy(alpha = 0.15f).compositeOver(c.tile))
     if (s.luminance() < 0.004f) return c.copy(bg = s, panel = c.surface2.copy(alpha = 1f))
     val card = lerp(s, Color.Black, 0.34f)
     return c.copy(bg = s, panel = card, surface2 = card, tile = c.sub.copy(alpha = 0.17f).compositeOver(card))

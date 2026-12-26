@@ -292,7 +292,7 @@ internal fun HudStops(engine: NavEngine, height: androidx.compose.ui.unit.Dp, on
 }
 
 /** The colours inside the upright screen's sheets: what lies in them is as dark as the turn card's own fields, instead of the lighter grey of tiles. */
-internal fun deepVw(c: Vw): Vw = if (!c.dark || c.surface.luminance() < 0.004f) c else c.copy(tile = lerp(c.surface.copy(alpha = 1f), Color.Black, 0.32f))
+internal fun deepVw(c: Vw): Vw = if (!c.dark || c.low || c.surface.luminance() < 0.004f) c else c.copy(tile = lerp(c.surface.copy(alpha = 1f), Color.Black, 0.32f))
 
 /** Scrolls only once there's more than fits, so that until then a swipe reaches the sheet. */
 @Composable

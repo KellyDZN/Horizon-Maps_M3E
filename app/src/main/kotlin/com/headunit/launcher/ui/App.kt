@@ -258,7 +258,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     LaunchedEffect(trafficGreen) { map.setTrafficGreen(trafficGreen) }
     val blendTraffic = prefs.b(PreferenceKeys.BLEND_TRAFFIC, true)
     LaunchedEffect(blendTraffic) { map.setBlendTraffic(blendTraffic) }
-    val richLook = prefs.s(PreferenceKeys.APP_STYLE, "classic") == "horizon"
+    val richLook = com.headunit.launcher.AppLook.rich
     LaunchedEffect(richLook) { map.setRichRoute(richLook) }
     val roadNamePct = prefs.i(PreferenceKeys.ROAD_NAME_SIZE, 100).coerceIn(70, 200)
     LaunchedEffect(roadNamePct) { map.setRoadNameScale(roadNamePct / 100f) }
@@ -402,7 +402,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 // first run: a short setup before the map (existing installs that are already set up skip it)
                 LaunchedEffect(Unit) { if (prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank()) prefs.put(PreferenceKeys.SETUP_DONE, true) }
                 val setupDone = !prefs.b(PreferenceKeys.FORCESETUP, false) && (prefs.b(PreferenceKeys.SETUP_DONE, false) || prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank())
-                BarColour(if (settings) settingsVw(navVw(c)).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else deepVw(navVw(c)).surface)
+                BarColour(if (settings) PresetEditor.page ?: settingsVw(navVw(c)).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else deepVw(navVw(c)).surface)
                 if (!setupDone) {
                     // (setup asks for the key itself)
                     LaunchedEffect(Unit) { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false) }
@@ -417,7 +417,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     LaunchedEffect(Unit) { inA.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 380f)) }
                     Box(Modifier.fillMaxSize().backShrink(settingsBack).graphicsLayer { alpha = inA.value.coerceIn(0f, 1f); val s = 0.9f + 0.1f * inA.value; scaleX = s; scaleY = s }) {
                         // (full screen: the settings' background runs on up behind the camera notch, their contents stay clear of it, GitHub #519)
-                        Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(settingsVw(navVw(c)).bg))
+                        Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(PresetEditor.page ?: settingsVw(navVw(c)).bg))
                         SettingsScreen(prefs, engine, onClose = { settings = false })
                     }
                 } else {
@@ -537,7 +537,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     }
     if (whatsNewVisible) {
         // Follow the app's active day/night palette so the update card stays readable in both modes.
-        val updatePalette = if (dark) DarkVw else LightVw
+        val updatePalette = baseVw(dark)
         val updateHeader = if (updatePalette.dark) Color(0xFF203B62) else Color(0xFFDCEBFF)
         val updateHeaderTitle = if (updatePalette.dark) Color.White else Color(0xFF172B46)
         val updateHeaderSub = if (updatePalette.dark) Color(0xFFD8E7FA) else Color(0xFF405875)

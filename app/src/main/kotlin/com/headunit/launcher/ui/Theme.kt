@@ -31,7 +31,30 @@ data class Vw(
     val onAccent: Color = Color.White,
     /** App theme › AMOLED: pure black, with a fine outline round each card (see [panel]). */
     val amoled: Boolean = false,
-)
+    /** The preset the whole app is in (Settings › Screen › App colours), or null for the app's usual blue. */
+    val look: com.headunit.launcher.ThemePreset? = null,
+) {
+    /** One of the nearly black presets: cards a shade above black, what lies on them a little lighter instead of darker. */
+    val low: Boolean get() = dark && look?.dark == true
+}
+
+/** The app's colours as they are for a dialog or page that stands outside [VwTheme]. */
+internal fun baseVw(dark: Boolean): Vw {
+    val p = com.headunit.launcher.AppLook.preset
+    return if (p.plain) (if (dark) DarkVw else LightVw) else presetVw(if (dark || p.dark) DarkVw else LightVw, p)
+}
+
+/** [c] in the colours of preset [p]. The colours that mean something (jams, cameras, End, on time) aren't among these and stay as they are. */
+internal fun presetVw(c: Vw, p: com.headunit.launcher.ThemePreset): Vw =
+    if (c.dark) c.copy(
+        bg = Color(p.back), panel = Color(p.panel), surface = Color(p.surface), surface2 = Color(p.raised), tile = Color(p.tile),
+        text = Color(0xFFF1F3FA), sub = Color(p.sub), accent = Color(p.accent), onAccent = Color(p.ink), line = Color(0x1FFFFFFF),
+        onBg = Color(0xFFF1F3FA), onBgSub = Color(p.sub), look = p,
+    ) else c.copy(
+        bg = Color(p.dayBack), panel = Color.White, surface = Color.White, surface2 = Color(p.dayTile), tile = Color(p.dayTile),
+        text = Color(0xFF1C2130), sub = Color(p.daySub), accent = Color(p.dayAccent), onAccent = Color.White, line = Color(0x14000000),
+        onBg = Color(0xFF1C2130), onBgSub = Color(p.daySub), look = p,
+    )
 
 /** The fine outline that keeps a black card apart from the map (AMOLED). */
 val AmoledEdge = Color(0xFF2C2F3A)
@@ -174,7 +197,8 @@ internal var m3eTurnColours by androidx.compose.runtime.mutableStateOf(Color(0xF
 @Composable
 fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
     val amoled = com.headunit.launcher.AppLook.amoled
-    @Suppress("NAME_SHADOWING") val dark = dark || amoled
+    val preset = com.headunit.launcher.AppLook.preset
+    @Suppress("NAME_SHADOWING") val dark = dark || amoled || preset.dark
     // (read here, so every screen under this one is redrawn when the App theme setting changes)
     var v = (if (dark) DarkVw else LightVw).copy(rich = com.headunit.launcher.AppLook.rich)
     // text that sits directly on the background always takes whichever of white or near-black reads best
@@ -189,7 +213,11 @@ fun VwTheme(dark: Boolean, content: @Composable () -> Unit) {
         if (cr(sub, v.bg) < 4.5f) sub = on
         v = v.copy(onBg = on, onBgSub = sub)
     }
-    val scheme = if (dark) darkColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
+    if (!preset.plain) v = presetVw(v, preset)
+    val scheme = if (!preset.plain) (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = v.accent, onPrimary = v.onAccent, primaryContainer = v.tile, onPrimaryContainer = v.text,
+        secondary = v.accent, onSecondary = v.onAccent, secondaryContainer = v.tile, onSecondaryContainer = v.text, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text,
+        surfaceVariant = v.tile, onSurfaceVariant = v.sub, surfaceContainerLow = v.surface, surfaceContainer = v.surface, surfaceContainerHigh = v.surface2, surfaceContainerHighest = v.tile, surfaceTint = v.accent)
+    else if (dark) darkColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
     else lightColorScheme(primary = v.accent, background = v.bg, surface = v.surface, onSurface = v.text, onBackground = v.text)
     // M3E Extended: the whole palette comes from the wallpaper (Material You, Android 12 and up; a blue set before that)
     var colours = scheme

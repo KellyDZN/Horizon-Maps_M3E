@@ -188,6 +188,8 @@ internal fun turnCardPair(engine: NavEngine): Pair<Color, Color> {
     if (com.headunit.launcher.AppLook.amoled) return Color.Black to Color.Black
     // (M3E Extended follows the wallpaper, unless a colour was picked by hand)
     if (com.headunit.launcher.AppLook.m3e && engine.prefs.turnCardColour() == "signs") return m3eTurnColours
+    // (the app in a colour of its own: the turn card in a deeper one of the same, unless a colour was picked by hand)
+    com.headunit.launcher.AppLook.preset.let { if (!it.plain && engine.prefs.turnCardColour() == "signs") return Color(it.turnTop) to Color(it.turnDeep) }
     return when (engine.prefs.turnCardColour()) {
         "black" -> Color(0xFF0A0A0A) to Color(0xFF000000)
         "blue" -> Color(0xFF2F6BF6) to Color(0xFF2558D6)
@@ -233,6 +235,7 @@ private fun ImmCircle(onClick: () -> Unit, size: Dp = 52.dp, active: Boolean = f
         Box((if (inRail) Modifier.size(size).padding(3.dp) else Modifier.size(size).shadow(6.dp, shape)).clip(shape)
             .background(if (active) c.accent else if (inRail) c.tile else c.surface)
             .then(if (c.amoled && !inRail && !active) Modifier.border(1.dp, AmoledEdge, shape) else Modifier)
+            .then(c.look?.let { p -> if (c.low && !inRail && !active) Modifier.border(1.dp, Color(p.edge), shape) else null } ?: Modifier)
             .clickable(interactionSource = src, indication = androidx.compose.material3.ripple(), onClick = onClick), contentAlignment = Alignment.Center, content = content)
         return
     }

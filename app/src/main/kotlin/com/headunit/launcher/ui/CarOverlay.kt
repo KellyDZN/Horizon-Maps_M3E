@@ -189,7 +189,7 @@ private fun CarLiveSettings(engine: NavEngine, dark: State<Boolean>) {
     val customNight = prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")
     val customW = prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
     OnChange(customOn, customDay, customNight, customW) { map.setCustom(customOn, customDay, customNight, customW) }
-    val richLook = prefs.s(PreferenceKeys.APP_STYLE, "classic") == "horizon"
+    val richLook = com.headunit.launcher.AppLook.rich
     OnChange(richLook) { map.setRichRoute(richLook) }
     val camSize = prefs.i(PreferenceKeys.CAM_SIZE, 100)
     OnChange(camSize) { map.setCameraSize(camSize) }

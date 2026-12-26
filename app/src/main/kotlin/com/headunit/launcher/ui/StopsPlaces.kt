@@ -108,8 +108,8 @@ import kotlinx.coroutines.withContext
 internal val PlaceTint = Color(0xFFB58CFF)
 internal val ContactTint = Color(0xFFFF8FB8)
 
-internal fun inkOn(fill: Color) = if (fill.luminance() > 0.35f) Color(0xFF0C1C38) else Color.White
-internal fun accentInk(c: Vw) = if (c.m3e) c.onAccent else inkOn(c.accent)
+internal fun inkOn(fill: Color) = AppLook.preset.let { if (!it.plain && fill == Color(it.accent)) Color(it.ink) else null } ?: if (fill.luminance() > 0.35f) Color(0xFF0C1C38) else Color.White
+internal fun accentInk(c: Vw) = if (c.m3e || c.look != null) c.onAccent else inkOn(c.accent)
 
 /**
  * A button that changes shape: pressed, its corners go fully round and it gives a little, and springs back when let go. [content]

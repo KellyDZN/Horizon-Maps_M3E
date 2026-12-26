@@ -90,7 +90,7 @@ internal enum class InviteClose { LATER, NEVER, DONE }
  */
 @Composable
 internal fun PlayInviteDialog(dark: Boolean, onClose: (InviteClose) -> Unit) {
-    val v = if (dark) DarkVw else LightVw
+    val v = baseVw(dark)
     val ctx = LocalContext.current
     val conf = LocalConfiguration.current
     val wide = conf.screenWidthDp > conf.screenHeightDp && conf.screenWidthDp >= 640

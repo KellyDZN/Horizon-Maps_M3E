@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -68,6 +70,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,9 +96,10 @@ internal class SampleSize(val cardW: Int, val cardH: Int, val w: Int, val h: Int
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SDesigns(title: String, sub: String?, options: List<Pair<String, String>>, value: String, room: SampleSize, onPick: (String) -> Unit, sample: @Composable BoxScope.(String) -> Unit) {
+internal fun SDesigns(title: String, sub: String?, options: List<Pair<String, String>>, value: String, room: SampleSize, onPick: (String) -> Unit, first: (@Composable (LazyItemScope) -> Unit)? = null, onLong: ((String) -> Unit)? = null, under: (@Composable () -> Unit)? = null, sample: @Composable BoxScope.(String) -> Unit) {
     Segment {
-        val at = options.indexOfFirst { it.first == value }.coerceAtLeast(0)
+        // (with a card in front of them all, that one is in sight as long as the first design is the one in use)
+        val at = options.indexOfFirst { it.first == value }.let { if (first != null && it > 0) it + 1 else it.coerceAtLeast(0) }
         val state = rememberLazyListState(at)
         // (put together only once the page has opened and the row is about to be seen: a page of them at once would hold it up)
         var near by remember { mutableStateOf(false) }
@@ -104,14 +109,17 @@ internal fun SDesigns(title: String, sub: String?, options: List<Pair<String, St
         Column(Modifier.fillMaxWidth().onGloballyPositioned { if (!near && it.positionInRoot().y < below) near = true }.padding(bottom = 12.dp)) {
             SItem(title, sub)
             LazyRow(Modifier.bleed(14).fillMaxWidth(), state, contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start)) {
-                itemsIndexed(options, key = { _, o -> o.first }) { i, (id, label) -> DesignCard(label, id == value, room, near && ready, i, { onPick(id) }) { sample(id) } }
+                if (first != null) item(key = "+") { first(this) }
+                itemsIndexed(options, key = { _, o -> o.first }) { i, (id, label) -> DesignCard(label, id == value, room, near && ready, i, { onPick(id) }, onLong?.let { { it(id) } }) { sample(id) } }
             }
+            under?.invoke()
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DesignCard(label: String, on: Boolean, room: SampleSize, show: Boolean, i: Int, pick: () -> Unit, body: @Composable BoxScope.() -> Unit) {
+private fun DesignCard(label: String, on: Boolean, room: SampleSize, show: Boolean, i: Int, pick: () -> Unit, long: (() -> Unit)? = null, body: @Composable BoxScope.() -> Unit) {
     val c = LocalVw.current
     val map = LocalMapVw.current ?: c
     val src = remember { MutableInteractionSource() }
@@ -133,7 +141,9 @@ private fun DesignCard(label: String, on: Boolean, room: SampleSize, show: Boole
                 }
             }
             // (on top of it all: the example takes no touches of its own)
-            Box(Modifier.fillMaxSize().selectable(on, src, null, role = Role.RadioButton) { try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) { }; pick() })
+            val tap = { try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) { }; pick() }
+            Box(Modifier.fillMaxSize().then(if (long == null) Modifier.selectable(on, src, null, role = Role.RadioButton, onClick = tap)
+                else Modifier.semantics { selected = on }.combinedClickable(src, null, role = Role.RadioButton, onLongClick = long, onClick = tap)))
         }
         Row(Modifier.padding(top = 6.dp).height(28.dp).background(if (on) c.accent else Color.Transparent, CircleShape).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on) Icon(Icons.Rounded.Check, null, tint = accentInk(c), modifier = Modifier.padding(end = 4.dp).size(17.dp))
@@ -168,42 +178,6 @@ internal fun BoxScope.MapGround(route: Boolean = true) {
 internal fun OffSample() {
     val c = LocalVw.current
     Icon(Icons.Rounded.Block, null, tint = c.sub.copy(alpha = 0.6f), modifier = Modifier.size(46.dp))
-}
-
-/** An app theme, as a small home screen in its own colours and shapes. */
-@Composable
-internal fun BoxScope.ThemeSample(id: String) {
-    val ctx = LocalContext.current
-    val dark = LocalVw.current.dark || id == "amoled"
-    val v = remember(id, dark) {
-        val base = if (dark) DarkVw else LightVw
-        when (id) {
-            "horizon" -> richVw(base)
-            "m3e" -> if (android.os.Build.VERSION.SDK_INT >= 31) (if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx)).let {
-                base.copy(surface = it.surfaceContainer, tile = it.surfaceContainerHighest, text = it.onSurface, sub = it.onSurfaceVariant, accent = it.primary, onAccent = it.onPrimary, m3e = true) }
-                else navVw(base).copy(accent = Color(0xFFB0C6FF), onAccent = Color(0xFF0F2153), m3e = true)
-            "amoled" -> navVw(base).copy(surface = Color.Black, tile = Color(0xFF121318))
-            else -> navVw(base)
-        }
-    }
-    val round = when (id) { "horizon" -> 12.dp; "m3e", "amoled" -> 34.dp; else -> 24.dp }
-    val key = when (id) { "horizon" -> 12.dp; else -> 26.dp }
-    val line = if (id == "amoled") Modifier.background(AmoledEdge, RoundedCornerShape(round)).padding(1.5.dp) else Modifier
-    if (id == "amoled") Box(Modifier.matchParentSize().background(Color.Black))
-    MapGround()
-    Row(Modifier.align(Alignment.TopCenter).padding(12.dp).fillMaxWidth().then(line).background(v.surface.copy(alpha = 1f), RoundedCornerShape(round)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).background(v.accent, RoundedCornerShape(if (id == "horizon") 10.dp else 23.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.TurnRight, null, tint = accentInk(v), modifier = Modifier.size(30.dp)) }
-        Column(Modifier.padding(start = 12.dp)) { Words("300 m", 22.sp, v.text); Box(Modifier.padding(top = 3.dp).size(96.dp, 9.dp).background(v.sub.copy(alpha = 0.5f), CircleShape)) }
-    }
-    Column(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 46.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (n in 0..1) Box(Modifier.size(46.dp).background(if (n == 0) v.surface.copy(alpha = 1f) else v.accent, RoundedCornerShape(key)), contentAlignment = Alignment.Center) {
-            Icon(if (n == 0) BoldGlyphs.star else Icons.Rounded.Layers, null, tint = if (n == 0) v.text else accentInk(v), modifier = Modifier.size(23.dp))
-        }
-    }
-    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(v.surface.copy(alpha = 1f), RoundedCornerShape(round, round, 0.dp, 0.dp)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f).height(34.dp).background(v.tile, RoundedCornerShape(if (id == "horizon") 8.dp else 17.dp)))
-        Box(Modifier.size(56.dp, 34.dp).background(v.accent, RoundedCornerShape(if (id == "horizon") 8.dp else 17.dp)))
-    }
 }
 
 /** Out over the padding of the card it's in, [by] dp on each side. */

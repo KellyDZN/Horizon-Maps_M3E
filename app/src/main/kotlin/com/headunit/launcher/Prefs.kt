@@ -303,6 +303,11 @@ internal object PreferenceKeys {
     const val GLASS = "glass"
     /** Settings › Screen › App theme: "classic" (flat cards) or "horizon" (after Mapbox's navigation demo: flat panels, rounded-square buttons). */
     const val APP_STYLE = "appstyle"
+    /** The colours of the whole app (ThemePreset.kt): "blue" (default), "purple"..., "dark_blue"..., or "own:..." for one made with the sliders. */
+    const val APP_PRESET = "apppreset"
+    const val PRESETS_OWN = "presetsown"
+    /** Picking the app's colours puts the map's night in the same ones. */
+    const val MAP_FOLLOWS = "mapfollows"
     const val HABITS = "habits"
     const val HAZARDRADAR = "hazardradar"
     const val INCIDENTS = "incidents"
@@ -625,12 +630,15 @@ internal object PreferenceKeys {
  */
 internal object AppLook {
     @Volatile var prefs: Prefs? = null
-    val rich: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "horizon"
+    // (the App themes Horizon, M3E Extended and AMOLED are gone from the settings: the colours are picked as presets now, ThemePreset.kt)
+    val rich: Boolean get() = false
     /** "M3E Extended": Material 3 Expressive shapes and motion, in the phone's own Material You colours. */
     // (AMOLED is M3E Extended on pure black, so everything M3E does applies to it too)
-    val m3e: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic").let { it == "m3e" || it == "amoled" }
+    val m3e: Boolean get() = false
     /** "AMOLED": always dark, with pure black cards and backgrounds. */
-    val amoled: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "classic") == "amoled"
+    val amoled: Boolean get() = false
+    /** The colours the app is in. */
+    val preset: ThemePreset get() = prefs?.let { ThemePresets.current(it) } ?: ThemePresets.blue
     /** The springy Material 3 Expressive movement (Settings, My M3E extras). */
     val anim: Boolean get() = prefs?.b(PreferenceKeys.ANIMATIONS, true) != false
 }

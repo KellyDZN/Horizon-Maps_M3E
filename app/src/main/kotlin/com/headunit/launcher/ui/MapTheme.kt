@@ -28,7 +28,7 @@ val NavEngine.immersive: Boolean get() = prefs.s(PreferenceKeys.MAP_THEME, "imme
 
 /** Surface of floating pills and chips: near-black at night, white by day. */
 @Composable
-fun immSurface(): Color = LocalVw.current.let { if (it.amoled) Color.Black else if (it.dark) (if (it.rich) Color(0xFF1D1E23) else Color(0xFF1C2030)) else Color(0xFFFFFFFF) }
+fun immSurface(): Color = LocalVw.current.let { if (it.amoled) Color.Black else if (it.dark && it.look != null) Color(it.look.surface) else if (it.dark) (if (it.rich) Color(0xFF1D1E23) else Color(0xFF1C2030)) else Color(0xFFFFFFFF) }
 
 /**
  * The palette shared by the map screen and the settings: soft charcoal-blue at night, clean white by day,
@@ -36,6 +36,7 @@ fun immSurface(): Color = LocalVw.current.let { if (it.amoled) Color.Black else 
  */
 fun navVw(c: Vw): Vw =
     if (c.m3e) c
+    else if (c.look != null) presetVw(c, c.look)
     else if (c.rich) richVw(c)
     else if (c.dark) c.copy(
         bg = Color(0xFF10131C), panel = Color(0xFF181C29),
@@ -60,6 +61,7 @@ fun glassVw(c: Vw): Vw =
         if (c.dark) c.copy(surface = Color(0xC71D1E23), tile = Color(0x992A2C33), line = Color(0x33FFFFFF))
         else c.copy(surface = Color(0xD9FFFFFF), tile = Color(0xB3F0F1F4), line = Color(0x1F141A26))
     }
+    else if (c.dark && c.look != null) c.copy(surface = c.surface.copy(alpha = 0.74f), tile = c.tile.copy(alpha = 0.6f), line = Color(0x33FFFFFF))
     else if (c.dark) c.copy(surface = Color(0xB8161B2B), tile = Color(0x99262C44), line = Color(0x33FFFFFF))
     else c.copy(surface = Color(0xC7FFFFFF), tile = Color(0xB3EEF1F8), line = Color(0x26000000))
 
@@ -69,7 +71,11 @@ fun glassVw(c: Vw): Vw =
  */
 fun Modifier.panel(elev: Dp, shape: Shape, fill: Color): Modifier =
     (if (fill.alpha >= 0.99f) this.shadow(elev, shape) else this).clip(shape).background(fill)
-        .then(if (fill == Color.Black && com.headunit.launcher.AppLook.amoled) Modifier.border(1.dp, AmoledEdge, shape) else Modifier)
+        .then(if (fill == Color.Black && com.headunit.launcher.AppLook.amoled) Modifier.border(1.dp, AmoledEdge, shape) else presetEdge(fill)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)
+
+/** The tinted line round a card in the nearly black presets, which would melt into a dark map without it; null for any other fill. */
+internal fun presetEdge(fill: Color): Color? =
+    com.headunit.launcher.AppLook.preset.let { if (it.dark && fill.copy(alpha = 1f) == Color(it.surface)) Color(it.edge) else null }
 
 /**
  * The Horizon theme's palette, after Mapbox's navigation demo: flat near-black cards by night and white ones by day, with a bright

@@ -344,7 +344,7 @@ internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRang
 internal fun SButton(text: String, primary: Boolean = false, danger: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val c = LocalVw.current
     val bg = if (danger) Bad.copy(alpha = 0.16f) else if (primary) c.accent else c.tile
-    val fg = if (danger) Bad else if (primary) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text
+    val fg = if (danger) Bad else if (primary) (if (c.m3e || c.look != null) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text
     Box(Modifier.clip(pillShape(c.rich, 38.dp)).background(bg)
         .pressClick(onClick).padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
         if (icon == null) Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

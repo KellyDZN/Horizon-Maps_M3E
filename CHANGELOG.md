@@ -5,6 +5,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- App colours: the whole app in blue, purple, pink, orange, red, white or green, each also as a nearly black dark version. Pick one from the pictures under Settings, Screen & sizes. These replace the old app themes
+- Map colours by night: the same fourteen colours for the night map, shown as small maps to swipe through under Settings, Map style. Each part of the map can still be changed afterwards
+- Make your own colours: three sliders for hue, saturation and brightness (or the dice), and the app and the map are coloured to match while you watch. Save it with a name, and hold it later to change or delete it
+- Map matches the app: with this on, picking the app's colours gives the night map the same ones
 - Trip card, swiped up: three new pages. A music player on the song's own artwork, with a wave to slide along, shuffle and repeat; tap the artwork for the songs that come next and tap one to play it
 - Trip card, stops page: drag your stops and the destination into another order, swipe one to the right to take it out, or tap it to see it in the middle of the map. The map goes back to the drive after 15 seconds
 - Trip card, what's ahead: every roadworks, jam, camera and hazard on the route with its distance, time, length and delay. Three designs under Settings, HUD

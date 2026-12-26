@@ -112,10 +112,13 @@ import kotlinx.coroutines.withContext
 /** A settings section; [heading] puts a small group heading (Map, Driving, You, Device) above it in the list. */
 private class Section(val title: String, val sub: String, val icon: ImageVector, val tint: Color, val heading: String? = null)
 
-private val MapTint = Color(0xFF6AA5FF)
-private val DriveTint = Color(0xFF3FD0C9)
-private val YouTint = Color(0xFFFFB347)
-private val DeviceTint = Color(0xFFA9B2D0)
+/** A page's own colour, or the one the whole app is in. */
+private fun presetTint(own: Color): Color = com.headunit.launcher.AppLook.preset.let { if (it.plain) own else Color(it.accent) }
+
+private val MapTint get() = presetTint(Color(0xFF6AA5FF))
+private val DriveTint get() = presetTint(Color(0xFF3FD0C9))
+private val YouTint get() = presetTint(Color(0xFFFFB347))
+private val DeviceTint get() = presetTint(Color(0xFFA9B2D0))
 
 // (the order here is the order in the list; SettingsIndex refers to them by number)
 // (made each time it's read, so the names follow a change of language straight away)
@@ -139,9 +142,9 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Keys & accounts"), L.t("Map keys and search"), Icons.Rounded.VpnKey, DeviceTint),
     Section(L.t("About & backup"), L.t("Feedback, updates, permissions, backup"), Icons.Rounded.Info, DeviceTint),
     // (last in the list so every number above stays the same, but shown first: see sectionOrder)
-    Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF6FDFA2)),
+    Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, presetTint(Color(0xFF6FDFA2))),
     // (number 19: opened from the card at the top of the list)
-    Section(L.t("My M3E extras"), L.t("Everything only this version has"), Icons.Rounded.AutoAwesome, Color(0xFFC9B6FF)),
+    Section(L.t("My M3E extras"), L.t("Everything only this version has"), Icons.Rounded.AutoAwesome, presetTint(Color(0xFFC9B6FF))),
 )
 
 /** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
@@ -155,7 +158,9 @@ internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int,
 fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
     val v = remember(base) { settingsVw(navVw(base)) }
-    CompositionLocalProvider(LocalVw provides v, LocalMapVw provides remember(base) { navVw(base) }) { SettingsBody(prefs, engine, onClose) }
+    CompositionLocalProvider(LocalVw provides v, LocalMapVw provides remember(base) { navVw(base) }) {
+        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } } }
+    }
 }
 
 @Composable
@@ -360,7 +365,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         15 -> PerformanceSection(prefs)
                         16 -> KeysSection(prefs, engine)
                         17 -> AboutSection(prefs, engine)
-                        19 -> { SGroup(L.t("App theme")) { ForkTheme(prefs) }; ForkHud(prefs, engine) }
+                        19 -> { SGroup(L.t("App colours")) { ForkTheme(prefs) }; ForkHud(prefs, engine) }
                         else -> BasicsSection(prefs, engine)
                     }
                 }
@@ -393,7 +398,7 @@ private fun sectionName(heading: String): String = L.t(heading).let { t -> if (t
 private fun sectionValue(i: Int, prefs: Prefs, engine: NavEngine): String = when (i) {
     0 -> when (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")) {
         "mapbox" -> L.t("Mapbox"); "twilight" -> L.t("Twilight"); "faded" -> L.t("Faded"); "grey" -> L.t("Grey"); "ember" -> L.t("Ember"); "mono" -> L.t("Mono Night"); "forest" -> L.t("Forest"); "arctic" -> L.t("Arctic")
-        "contrast" -> L.t("High Contrast"); "sepia" -> L.t("Sepia"); "neon" -> L.t("Neon"); "pastel" -> L.t("Pastel"); "car" -> L.t("Match my car"); "custom" -> L.t("Custom"); else -> L.t("Horizon")
+        "contrast" -> L.t("High Contrast"); "sepia" -> L.t("Sepia"); "neon" -> L.t("Neon"); "pastel" -> L.t("Pastel"); "car" -> L.t("Match my car"); "custom" -> com.headunit.launcher.ThemePresets.currentMap(prefs)?.label() ?: L.t("Custom"); else -> L.t("Horizon")
     }
     1 -> if (engine.tilt3d) "3D" else "2D"
     5 -> if (prefs.s(PreferenceKeys.VEHICLE, "car") == "lorry") L.t("Lorry") else L.t("Car")
@@ -436,6 +441,7 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
             SFieldItem(L.t("Day starts at"), prefs.s(PreferenceKeys.DAY_FROM, "07:00"), L.t("24-hour clock, for example 06:45"), placeholder = "07:00") { prefs.put(PreferenceKeys.DAY_FROM, it.trim()) }
         }
     }
+    SGroup(L.t("Map colours by night")) { CompositionLocalProvider(LocalFork provides true) { MapPresets(prefs) } }
     val mapboxMap = prefs.mapSource() == "mapbox"
     SGroup(L.t("Colours and lettering")) {
         // TomTom and OpenStreetMap: every set but Mapbox's own colours (which are Mapbox's map as it comes)
@@ -1598,9 +1604,8 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
 @Composable
 private fun ForkTheme(prefs: Prefs) {
     CompositionLocalProvider(LocalFork provides true) {
-        SDesigns(L.t("App theme"), L.t("Horizon: square buttons and flat panels, by day and by night"),
-                listOf("classic" to L.t("Classic"), "horizon" to L.t("Horizon"), "m3e" to "M3E Extended", "amoled" to "AMOLED"),
-                prefs.s(PreferenceKeys.APP_STYLE, "classic"), SampleSize(185, 225, 300, 365), { prefs.put(PreferenceKeys.APP_STYLE, it) }) { ThemeSample(it) }
+        AppPresets(prefs)
+        SToggle(prefs, L.t("Map matches the app"), PreferenceKeys.MAP_FOLLOWS, false, L.t("Picking the app's colours gives the map the same ones at night"))
         SToggle(prefs, L.t("Animations"), PreferenceKeys.ANIMATIONS, true, L.t("Springy Material 3 Expressive movement"))
     }
 }
@@ -2326,7 +2331,7 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
 private fun ExtrasCard(fresh: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().pressClick(onClick).clip(CircleShape)
-            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFE255A8))))
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(com.headunit.launcher.AppLook.preset.let { if (it.plain) listOf(Color(0xFF7C4DFF), Color(0xFFE255A8)) else listOf(Color(it.roadTop), Color(it.roadDeep)) }))
             .padding(start = 12.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2336,7 +2341,7 @@ private fun ExtrasCard(fresh: Boolean, onClick: () -> Unit) {
                 Text(L.t("My M3E extras"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
                 if (fresh) NewBadge(Modifier.padding(start = 8.dp))
             }
-            Text(L.t("Everything only this version has"), color = Color(0xFFFFE3F3), fontSize = 13.sp, maxLines = 2)
+            Text(L.t("Everything only this version has"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 2)
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = Color.White, modifier = Modifier.size(22.dp))
     }

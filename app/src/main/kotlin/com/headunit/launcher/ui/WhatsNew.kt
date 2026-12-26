@@ -137,7 +137,7 @@ private fun iconFor(low: String): ImageVector = when {
 @Composable
 internal fun WhatsNewList(notes: String, dark: Boolean, columns: Int = 1, maxHeight: androidx.compose.ui.unit.Dp? = null) {
     val items = remember(notes) { parseNotes(notes) }
-    val v = if (dark) DarkVw else LightVw
+    val v = baseVw(dark)
     // new: green, improved: blue, fixed: amber (darker tints on the light card)
     val tints = if (dark) listOf(Color(0xFF7FE0A5), Color(0xFF7FB0FF), Color(0xFFFFC46B)) else listOf(Color(0xFF15803D), Color(0xFF1D5FD1), Color(0xFFB45309))
     val tintBg = if (dark) listOf(Color(0xFF1D4A30), Color(0xFF1D3359), Color(0xFF4A3613)) else listOf(Color(0xFFDDF5E7), Color(0xFFDDE8FC), Color(0xFFFBEBD5))
