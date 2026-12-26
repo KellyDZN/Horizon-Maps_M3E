@@ -562,8 +562,7 @@ fun rememberPulse(active: Boolean, ms: Int, from: Float = 0f, to: Float = 1f): a
 fun Switch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalVw.current
     // (M3E Extended: the Material You switch, with a tick in the thumb while on)
-    if (c.m3e) androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange,
-        thumbContent = if (checked) ({ androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize)) }) else null)
+    if (c.m3e || LocalPageLook.current != null) SpringSwitch(checked, onChange)
     else androidx.compose.material3.Switch(
         checked = checked, onCheckedChange = onChange,
         colors = androidx.compose.material3.SwitchDefaults.colors(

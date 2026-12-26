@@ -5,6 +5,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- New settings: a cleaner list with what each page is set to, and pages of joined cards with a sign for every setting. Long explanations wait behind a small i, sizes have thick sliders, and plain on/off settings are tiles
+- Settings that are new in this version carry a NEW badge
 - New route choice on an upright phone: the map in a rounded frame with each route's time on it, and the weather along the way. Swipe through slippery roads, rain and whatever else is likely, and the routes are compared by it, with the better one marked. Four designs, or the original, under Settings › HUD › Choosing a route
 - Weather bar on the upright home screen: always there, with Settings in it. It shows the weather where you are, or where you move the map to; tap it for the next hours and what they mean for driving (rain, snow, slippery roads, strong wind, thunderstorms), each with how likely it is. Swipe between them
 - Holding a spot on the map opens a new sheet: pick car, on foot or by bike, then Go, or save it as a place or contact (upright screen)
@@ -49,6 +51,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - The Settings sign on the home screen is bolder and rounder
 - The weather bar always shows how likely slippery roads are, even at 0%
 - Swiping the stops page down closes it and goes back to the drive
+- Settings pages open out of the row you tapped and close back into it, instead of sliding in; switches, sliders, buttons and lists of choices move as you use them
+- This version's own settings are no longer tinted purple; the M3E badge stays
 - The strips behind the clock and the gesture bar take the colour of the page you're on instead of black
 - The upright home screen no longer suggests where you might be going
 - Route bar: roadworks, closures, accidents and jams from TomTom and Mapbox now show together, along with cameras, level crossings and fords from OpenStreetMap; roadworks on long straight roads or after picking another route are no longer missed

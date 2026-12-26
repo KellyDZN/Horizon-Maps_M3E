@@ -402,7 +402,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 // first run: a short setup before the map (existing installs that are already set up skip it)
                 LaunchedEffect(Unit) { if (prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank()) prefs.put(PreferenceKeys.SETUP_DONE, true) }
                 val setupDone = !prefs.b(PreferenceKeys.FORCESETUP, false) && (prefs.b(PreferenceKeys.SETUP_DONE, false) || prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank())
-                BarColour(if (settings) navVw(c).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else deepVw(navVw(c)).surface)
+                BarColour(if (settings) settingsVw(navVw(c)).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else deepVw(navVw(c)).surface)
                 if (!setupDone) {
                     // (setup asks for the key itself)
                     LaunchedEffect(Unit) { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false) }
@@ -417,7 +417,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     LaunchedEffect(Unit) { inA.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 380f)) }
                     Box(Modifier.fillMaxSize().backShrink(settingsBack).graphicsLayer { alpha = inA.value.coerceIn(0f, 1f); val s = 0.9f + 0.1f * inA.value; scaleX = s; scaleY = s }) {
                         // (full screen: the settings' background runs on up behind the camera notch, their contents stay clear of it, GitHub #519)
-                        Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(navVw(c).bg))
+                        Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(settingsVw(navVw(c)).bg))
                         SettingsScreen(prefs, engine, onClose = { settings = false })
                     }
                 } else {

@@ -21,8 +21,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -58,11 +61,10 @@ private val LocalSegmented = androidx.compose.runtime.compositionLocalOf { false
 internal val LocalFork = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
-private fun Segment(content: @Composable () -> Unit) {
+internal fun Segment(content: @Composable () -> Unit) {
     if (!LocalSegmented.current) { content(); return }
-    val base = LocalVw.current.surface2
-    val fill = if (LocalFork.current) androidx.compose.ui.graphics.lerp(base, Color(0xFF9B5CF6), 0.28f) else base
-    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(RoundedCornerShape(12.dp)).background(fill).padding(horizontal = 14.dp)) {
+    // (the group rounds the outer corners; between its settings they're nearly square, as in one connected card)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(LocalVw.current.surface2).padding(horizontal = 14.dp, vertical = 2.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides false) { content() }
     }
 }
@@ -81,13 +83,13 @@ private fun connectedShape(selected: Boolean, first: Boolean, last: Boolean): Ro
 @Composable
 internal fun SGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalVw.current
-    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-        if (title != null) Text(title.uppercase(), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
-        // the same card look as the map screen: soft surface with a hairline edge
-        // (the Horizon theme: a soft shadow, as the cards on the map have)
+    val look = LocalPageLook.current
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        if (title != null) Text(title, color = look?.tint?.read() ?: c.sub, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp, bottom = 7.dp))
         androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides true) {
-            Column(Modifier.fillMaxWidth().then(if (c.rich) Modifier.shadow(5.dp, Look.CardShape) else Modifier).clip(RoundedCornerShape(24.dp)).background(c.panel)
-                .padding(horizontal = 6.dp, vertical = 5.dp).animateContentSize(), content = content)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .animateContentSize(if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.9f, 420f) else androidx.compose.animation.core.snap()),
+                verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
         }
         if (footer != null) Text(footer, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
     }
@@ -99,7 +101,7 @@ internal val LocalSettingHighlight = androidx.compose.runtime.compositionLocalOf
 /** One setting: a title (and an optional line under it) on the left, its control on the right. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     Segment {
     val c = LocalVw.current
     // (the settings search names a setting in English: it matches here in whichever language the screen is in)
@@ -117,25 +119,34 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
         }
         hlMod = Modifier.bringIntoViewRequester(req).clip(RoundedCornerShape(14.dp)).drawBehind { drawRect(c.accent.copy(alpha = 0.18f * glow.value)) }
     }
+    // a long explanation waits behind a small i; a short line shows as it is
+    val look = LocalPageLook.current
+    val folded = !sub.isNullOrBlank() && sub.length > 46
+    var told by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // (fjanakovic: with long words, or buttons, the title was squeezed to one word or letter per line. The buttons now sit beside the
     // title only while it keeps at least half the width; otherwise they go on their own line under it, wrapping if they need to)
     androidx.compose.ui.layout.Layout(
         content = {
-            Column {
-                if (!LocalFork.current) Text(title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Medium)
-                else Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
-                    Text("M3E", color = Color(0xFF2A1A5E), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFC9B6FF)).padding(horizontal = 6.dp, vertical = 1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (lead != null) Box(Modifier.padding(end = 12.dp)) { lead() }
+                else if (look != null) Box(Modifier.padding(end = 12.dp)) { SettingSign(settingSign(title) ?: look.icon, look.tint) }
+                Column(Modifier.weight(1f, fill = false)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, color = c.text, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                        if (LocalFork.current) Badge("M3E", Color(0xFFC9B6FF), Color(0xFF2A1A5E), Modifier.padding(start = 6.dp))
+                        if (isNewSetting(title)) NewBadge(Modifier.padding(start = 5.dp))
+                        if (folded) InfoSign(told, c.sub) { told = !told }
+                    }
+                    if (!sub.isNullOrBlank() && (!folded || told)) Text(sub, color = c.sub, fontSize = 14.sp, lineHeight = 18.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
                 }
-                if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
             }
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) { trailing() }
         },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).then(hlMod).then(if (onClick != null) Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick) else Modifier).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).then(hlMod).then(if (onClick != null) Modifier.rowPress(src).clickable(src, null, onClick = onClick) else Modifier).padding(vertical = 8.dp),
     ) { ms, cons ->
         val w = cons.maxWidth
         val gap = 14.dp.roundToPx()
@@ -169,8 +180,7 @@ internal fun SItemStacked(title: String, sub: String? = null, controls: @Composa
     Segment {
     val c = LocalVw.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+        SItem(title, sub)
         androidx.compose.foundation.layout.FlowRow(
             Modifier.padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,14 +193,18 @@ internal fun SItemStacked(title: String, sub: String? = null, controls: @Composa
 @Composable
 internal fun SToggle(prefs: Prefs, title: String, key: String, def: Boolean, sub: String? = null, sign: String? = null) {
     val on = prefs.b(key, def)
-    if (sign == null) { SItem(title, sub, onClick = { prefs.put(key, !on) }) { Switch(on, { prefs.put(key, it) }) }; return }
-    // the road sign the warning shows on screen, beside its switch (#621)
-    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-        AlertSign(com.headunit.launcher.AlertInfo(sign, ""), 34.dp)
-        androidx.compose.foundation.layout.Box(Modifier.weight(1f).padding(start = 12.dp)) {
-            SItem(title, sub, onClick = { prefs.put(key, !on) }) { Switch(on, { prefs.put(key, it) }) }
-        }
-    }
+    // (the road sign the warning shows on screen, in place of the setting's own sign, #621)
+    val lead: (@Composable () -> Unit)? = sign?.let { k -> { AlertSign(com.headunit.launcher.AlertInfo(k, ""), 36.dp) } }
+    if (LocalTiles.current) STile(title, on, sub, lead) { prefs.put(key, it) }
+    else SItem(title, sub, onClick = { prefs.put(key, !on) }, lead = lead) { Switch(on, { prefs.put(key, it) }) }
+}
+
+/** A row gives a little while it's pressed. */
+@Composable
+private fun Modifier.rowPress(src: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
+    val held by src.collectIsPressedAsState()
+    val s = androidx.compose.animation.core.animateFloatAsState(if (held && com.headunit.launcher.AppLook.anim) 1f else 0f, androidx.compose.animation.core.spring(0.5f, 600f), label = "row")
+    return graphicsLayer { val k = 1f - 0.025f * s.value; scaleX = k; scaleY = k }
 }
 
 /** A row of choices in a rounded track, with the chosen one filled. */
@@ -219,11 +233,59 @@ internal fun Segmented(options: List<Pair<String, String>>, value: String, onPic
 internal fun SChoice(title: String, options: List<Pair<String, String>>, value: String, sub: String? = null, wrap: Boolean = false, onPick: (String) -> Unit) {
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     val long = options.size > 3 || options.sumOf { it.second.length } > (if (narrow) 12 else 26)
-    if (!long) SItem(title, sub) { Segmented(options, value, onPick) }
-    else Segment {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            SItem(title, sub)
-            if (wrap) WrappedChoices(options, value, onPick) else Segmented(options, value, onPick)
+    if (!long) { SItem(title, sub) { Segmented(options, value, onPick) }; return }
+    // (they fit side by side: joined buttons across the whole width; otherwise the one chosen shows, and a tap opens the rest)
+    val joined = options.size <= 5 && options.sumOf { it.second.length * 8 + 22 } <= (if (narrow) 330 else 700)
+    val found = LocalSettingHighlight.current?.let { it == title || L.t(it) == title } == true
+    var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(found) }
+    Segment {
+        Column(Modifier.fillMaxWidth()) {
+            if (joined) { SItem(title, sub); Joined(options, value, onPick) }
+            else {
+                val c = LocalVw.current
+                SItem(title, sub, onClick = { open = !open }) {
+                    val turn = androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.5f, 420f) else androidx.compose.animation.core.snap(), label = "chevron")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ValuePill(options.firstOrNull { it.first == value }?.second.orEmpty(), Modifier.widthIn(max = 150.dp))
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = turn.value })
+                    }
+                }
+                if (open) Box(Modifier.padding(top = 2.dp, bottom = 12.dp)) { WrappedChoices(options, value, onPick) }
+            }
+        }
+    }
+}
+
+/** What a setting is on now, in a soft pill. */
+@Composable
+internal fun ValuePill(text: String, modifier: Modifier = Modifier) {
+    if (text.isBlank()) return
+    val c = LocalVw.current
+    val tint = LocalPageLook.current?.tint ?: c.accent
+    Box(modifier.background(tint.copy(alpha = 0.14f), androidx.compose.foundation.shape.CircleShape).padding(horizontal = 12.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = tint.read(), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** Joined buttons across the width: the one chosen is round, filled and a little wider; it springs over to the next. */
+@Composable
+private fun Joined(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
+    val c = LocalVw.current
+    val anim = com.headunit.launcher.AppLook.anim
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        options.forEachIndexed { i, (k, label) ->
+            val sel = k == value
+            val spec: androidx.compose.animation.core.AnimationSpec<Float> = if (anim) androidx.compose.animation.core.spring(0.6f, 420f) else androidx.compose.animation.core.snap()
+            val dp: androidx.compose.animation.core.AnimationSpec<Dp> = if (anim) androidx.compose.animation.core.spring(0.6f, 420f) else androidx.compose.animation.core.snap()
+            // (by the length of its name, so a long one isn't cut short beside short ones)
+            val wide by androidx.compose.animation.core.animateFloatAsState((label.length + 4f) * (if (sel) 1.18f else 1f), spec, label = "wide")
+            val a by androidx.compose.animation.core.animateDpAsState(if (sel || i == 0) 23.dp else 8.dp, dp, label = "left")
+            val b by androidx.compose.animation.core.animateDpAsState(if (sel || i == options.size - 1) 23.dp else 8.dp, dp, label = "right")
+            val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, androidx.compose.animation.core.tween(if (anim) 200 else 0), label = "back")
+            val ink by androidx.compose.animation.animateColorAsState(if (sel) accentInk(c) else c.text, androidx.compose.animation.core.tween(if (anim) 200 else 0), label = "ink")
+            MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight(wide.coerceAtLeast(0.1f)).height(46.dp), { onPick(k) }, endCorner = b.coerceAtLeast(0.dp)) {
+                Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp))
+            }
         }
     }
 }
@@ -237,11 +299,16 @@ internal fun SChoice(title: String, options: List<Pair<String, String>>, value: 
 private fun WrappedChoices(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
     val c = LocalVw.current
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((k, label) in options) {
+        options.forEachIndexed { i, (k, label) ->
             val sel = k == value
-            Box(Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.accent else c.tile).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (sel) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, fontSize = 14.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+            val anim = com.headunit.launcher.AppLook.anim
+            // (they pop up one after another as the setting opens)
+            val come = remember { androidx.compose.animation.core.Animatable(if (anim) 0f else 1f) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { if (anim) { kotlinx.coroutines.delay(i * 28L); come.animateTo(1f, androidx.compose.animation.core.spring(0.6f, 420f)) } }
+            val corner by androidx.compose.animation.core.animateDpAsState(if (sel) 22.dp else 13.dp, if (anim) androidx.compose.animation.core.spring(0.55f, 420f) else androidx.compose.animation.core.snap(), label = "corner")
+            val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, androidx.compose.animation.core.tween(if (anim) 200 else 0), label = "back")
+            MorphBox(back, corner.coerceAtLeast(0.dp), Modifier.graphicsLayer { val v = come.value; alpha = v.coerceIn(0f, 1f); val s = 0.7f + 0.3f * v; scaleX = s; scaleY = s }, { onPick(k) }) {
+                Text(label, color = if (sel) accentInk(c) else c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp))
             }
         }
     }
@@ -253,16 +320,18 @@ internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRang
     Segment {
     val c = LocalVw.current
     var v by remember(title, value) { mutableStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val held = src.held()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         SItem(title, sub) {
-            Text("${v.roundToInt()}$unit", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            if (reset != null && v.roundToInt() != reset.roundToInt()) SButton(L.t("Reset")) { v = reset; onDone(reset.roundToInt()) }
+            if (reset != null && v.roundToInt() != reset.roundToInt()) SButton(L.t("Reset")) {
+                // (it glides back, then is saved)
+                scope.launch { if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.animate(v, reset, animationSpec = androidx.compose.animation.core.tween(260)) { x, _ -> v = x } else v = reset; onDone(reset.roundToInt()) }
+            }
+            SliderFigure("${v.roundToInt()}$unit", held)
         }
-        Slider(
-            value = v, onValueChange = { v = it; if (live) onDone(it.roundToInt()) }, onValueChangeFinished = { onDone(v.roundToInt()) },
-            valueRange = range, steps = steps,
-            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile),
-        )
+        ThickSlider(v, range, steps, src, { v = it; if (live) onDone(it.roundToInt()) }) { onDone(v.roundToInt()) }
     }
     }
 }

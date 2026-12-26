@@ -36,6 +36,8 @@ Android Auto. Licence: GPL-3.0. The owner is not a developer: explain changes in
     composable that needs it.
 11. **Messages shown to users are short and plain.** Never include coordinates, keys or other personal details in them; put
     technical detail in the problem report instead.
+12. **Settings added in a new version get the "NEW" badge:** put their English titles in `NEW_SETTINGS` (`ui/SettingsLook.kt`) and take the
+    previous version's out. Settings only this fork has sit inside `LocalFork` (the "M3E" badge).
 
 ## Releasing
 After a push, the owner publishes with Actions › Build › Run workflow, branch `main`, tick "publish", and leaves `send_to_play`

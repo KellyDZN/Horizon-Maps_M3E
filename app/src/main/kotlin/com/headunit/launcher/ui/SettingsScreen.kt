@@ -21,13 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.Switch
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.rounded.DriveEta
@@ -108,29 +112,34 @@ import kotlinx.coroutines.withContext
 /** A settings section; [heading] puts a small group heading (Map, Driving, You, Device) above it in the list. */
 private class Section(val title: String, val sub: String, val icon: ImageVector, val tint: Color, val heading: String? = null)
 
+private val MapTint = Color(0xFF6AA5FF)
+private val DriveTint = Color(0xFF3FD0C9)
+private val YouTint = Color(0xFFFFB347)
+private val DeviceTint = Color(0xFFA9B2D0)
+
 // (the order here is the order in the list; SettingsIndex refers to them by number)
 // (made each time it's read, so the names follow a change of language straight away)
 private val sections: List<Section> get() = listOf(
-    Section(L.t("Map style"), L.t("Colours, day and night, map detail"), Icons.Rounded.Map, Color(0xFF4C8DFF), "MAP"),
-    Section(L.t("Light & 3D"), L.t("Light, shadows, map view, 3D, sky"), Icons.Rounded.WbTwilight, Color(0xFF4C8DFF)),
-    Section(L.t("Weather"), L.t("Live weather, rain, snow, fog, radar, forecasts"), Icons.Rounded.Cloud, Color(0xFF4C8DFF)),
-    Section(L.t("On the map"), L.t("Traffic, lights, cameras, signs, lamps"), Icons.Rounded.Traffic, Color(0xFF4C8DFF)),
-    Section(L.t("Your arrow & route line"), L.t("Arrow or car, colours, route look"), Icons.Rounded.Navigation, Color(0xFF4C8DFF)),
-    Section(L.t("Routes"), L.t("Vehicle, avoid, choosing, starting"), Icons.Rounded.Route, Color(0xFF12A4B4), "DRIVING"),
-    Section(L.t("Turn card & lanes"), L.t("Signs, lanes, trip card, arriving"), Icons.Rounded.TurnRight, Color(0xFF12A4B4)),
-    Section(L.t("Alerts"), L.t("Speed, cameras, hazards, reports"), Icons.Rounded.NotificationsActive, Color(0xFF12A4B4)),
-    Section(L.t("Sound & voice"), L.t("Spoken directions and volume"), Icons.Rounded.VolumeUp, Color(0xFF12A4B4)),
-    Section(L.t("While driving"), L.t("Road name, tunnels, media, locking"), Icons.Rounded.DriveEta, Color(0xFF12A4B4)),
-    Section(L.t("Places & trips"), L.t("Home, work, favourites, sharing, trip log"), Icons.Rounded.Star, Color(0xFFF29900), "YOU"),
-    Section(L.t("Fuel & charging"), L.t("Your fuel, prices, electric car"), Icons.Rounded.LocalGasStation, Color(0xFFF29900)),
-    Section(L.t("Offline maps"), L.t("Maps, routes and town names with no signal"), Icons.Rounded.CloudDownload, Color(0xFFF29900)),
-    Section(L.t("Screen & sizes"), L.t("Brightness, sizes, speed, card positions, units"), Icons.Rounded.BrightnessMedium, Color(0xFF9CA4BF), "DEVICE"),
-    Section(L.t("Android Auto"), L.t("Car-screen sizes and setting it up"), Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
-    Section(L.t("Performance"), L.t("Smoothness on slower head units, demo"), Icons.Rounded.Speed, Color(0xFF9CA4BF)),
-    Section(L.t("Keys & accounts"), L.t("Map keys and search"), Icons.Rounded.VpnKey, Color(0xFF9CA4BF)),
-    Section(L.t("About & backup"), L.t("Feedback, updates, permissions, backup"), Icons.Rounded.Info, Color(0xFF9CA4BF)),
+    Section(L.t("Map style"), L.t("Colours, day and night, map detail"), Icons.Rounded.Map, MapTint, "MAP"),
+    Section(L.t("Light & 3D"), L.t("Light, shadows, map view, 3D, sky"), Icons.Rounded.WbTwilight, MapTint),
+    Section(L.t("Weather"), L.t("Live weather, rain, snow, fog, radar, forecasts"), Icons.Rounded.Cloud, MapTint),
+    Section(L.t("On the map"), L.t("Traffic, lights, cameras, signs, lamps"), Icons.Rounded.Traffic, MapTint),
+    Section(L.t("Your arrow & route line"), L.t("Arrow or car, colours, route look"), Icons.Rounded.Navigation, MapTint),
+    Section(L.t("Routes"), L.t("Vehicle, avoid, choosing, starting"), Icons.Rounded.Route, DriveTint, "DRIVING"),
+    Section(L.t("Turn card & lanes"), L.t("Signs, lanes, trip card, arriving"), Icons.Rounded.TurnRight, DriveTint),
+    Section(L.t("Alerts"), L.t("Speed, cameras, hazards, reports"), Icons.Rounded.NotificationsActive, DriveTint),
+    Section(L.t("Sound & voice"), L.t("Spoken directions and volume"), Icons.Rounded.VolumeUp, DriveTint),
+    Section(L.t("While driving"), L.t("Road name, tunnels, media, locking"), Icons.Rounded.DriveEta, DriveTint),
+    Section(L.t("Places & trips"), L.t("Home, work, favourites, sharing, trip log"), Icons.Rounded.Star, YouTint, "YOU"),
+    Section(L.t("Fuel & charging"), L.t("Your fuel, prices, electric car"), Icons.Rounded.LocalGasStation, YouTint),
+    Section(L.t("Offline maps"), L.t("Maps, routes and town names with no signal"), Icons.Rounded.CloudDownload, YouTint),
+    Section(L.t("Screen & sizes"), L.t("Brightness, sizes, speed, card positions, units"), Icons.Rounded.BrightnessMedium, DeviceTint, "DEVICE"),
+    Section(L.t("Android Auto"), L.t("Car-screen sizes and setting it up"), Icons.Rounded.DirectionsCar, DeviceTint),
+    Section(L.t("Performance"), L.t("Smoothness on slower head units, demo"), Icons.Rounded.Speed, DeviceTint),
+    Section(L.t("Keys & accounts"), L.t("Map keys and search"), Icons.Rounded.VpnKey, DeviceTint),
+    Section(L.t("About & backup"), L.t("Feedback, updates, permissions, backup"), Icons.Rounded.Info, DeviceTint),
     // (last in the list so every number above stays the same, but shown first: see sectionOrder)
-    Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF34A853)),
+    Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF6FDFA2)),
     // (number 19: opened from the card at the top of the list)
     Section(L.t("My M3E extras"), L.t("Everything only this version has"), Icons.Rounded.AutoAwesome, Color(0xFFC9B6FF)),
 )
@@ -145,7 +154,7 @@ internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int,
 @Composable
 fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
-    val v = remember(base) { navVw(base) }
+    val v = remember(base) { settingsVw(navVw(base)) }
     CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose) }
 }
 
@@ -176,43 +185,44 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
         }.sortedBy { val t = it.title.lowercase() + " " + L.t(it.title).lowercase(); if (t.startsWith(words[0]) || L.t(it.title).lowercase().startsWith(words[0])) 0 else if (t.contains(words[0])) 1 else 2 }.take(40)
     }
     CompositionLocalProvider(LocalSettingsGo provides { to: Int, find: String? -> cat = to; highlight = find; showList = false }) {
-    Row(Modifier.fillMaxSize().background(c.bg).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // where each row of the list is, for its page to open out of and close back into
+    val rows = remember { HashMap<Int, androidx.compose.ui.geometry.Rect>() }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    fun openPage(i: Int, find: String?) {
+        cat = i; highlight = find; showList = false
+    }
+    val fresh = remember { newSections() }
+    Row(Modifier.fillMaxSize().background(c.bg).onGloballyPositioned { origin = it.positionInRoot() }.padding(if (narrowS) 0.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // the list of sections
         val listPane: @Composable () -> Unit = { Column(
-            Modifier.then(if (narrowS) Modifier.fillMaxWidth() else Modifier.width(290.dp)).fillMaxHeight().clip(Look.PanelShape).background(c.panel).verticalScroll(listScroll).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.then(if (narrowS) Modifier.fillMaxWidth() else Modifier.width(330.dp)).fillMaxHeight().verticalScroll(listScroll).padding(horizontal = if (narrowS) 14.dp else 0.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(Look.HEAD_BTN).clip(CircleShape).background(c.tile).pressClick(onClose), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ArrowBack, L.t("Back to the map"), tint = c.text, modifier = Modifier.size(24.dp))
+            // back to the map, and the search for every setting by name, in one line
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                MorphBox(c.accent, 28.dp, Modifier.size(60.dp, 56.dp), onClose) { Icon(Icons.Rounded.ArrowBack, L.t("Back to the map"), tint = accentInk(c), modifier = Modifier.size(27.dp).turning(it, -20f)) }
+                Row(Modifier.weight(1f).height(56.dp).clip(CircleShape).background(c.panel).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BoldIcon(BoldSign.SEARCH, c.accent, 24.dp)
+                    Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) Text(L.t("Search settings"), color = c.sub, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = query, onValueChange = { query = it; highlight = null }, singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (query.isNotEmpty()) Icon(Icons.Rounded.Close, L.t("Clear"), tint = c.text, modifier = Modifier.size(24.dp).pressClick { query = ""; focus.clearFocus() })
                 }
-                Text(L.t("Settings"), color = c.text, fontSize = Look.T_BIG, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
-            }
-            // search every setting by name
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).height(52.dp).clip(RoundedCornerShape(50)).background(c.tile).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, null, tint = c.sub, modifier = Modifier.size(20.dp))
-                Box(Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text(L.t("Search settings"), color = c.sub, fontSize = 16.sp)
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = query, onValueChange = { query = it; highlight = null }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, color = c.text, fontSize = 16.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (query.isNotEmpty()) Icon(Icons.Rounded.Close, L.t("Clear"), tint = c.sub, modifier = Modifier.size(20.dp).clickable { query = ""; focus.clearFocus() })
             }
             if (words.isNotEmpty()) {
                 if (matches.isEmpty()) Text(L.t("Nothing matches \"{0}\"", query.trim()), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
                 matches.forEach { r ->
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
-                            cat = r.section; highlight = r.title; query = ""; focus.clearFocus(); showList = false
+                            query = ""; focus.clearFocus(); openPage(r.section, r.title)
                         }.padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
                         Text(L.t(r.title), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -221,33 +231,37 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                 }
             } else {
             if (com.headunit.launcher.Plus.offered) PlusBanner { plusOpen = true }
-            ExtrasCard { cat = 19; highlight = null; showList = false }
+            Text(L.t("Settings"), color = c.text, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 8.dp))
+            Box(Modifier.onGloballyPositioned { rows[19] = it.boundsInRoot() }) { ExtrasCard(NEW_SETTINGS.isNotEmpty()) { openPage(19, null) } }
             // (in their groups: a section with a heading starts one; Basics, shown first, has none of its own)
             val groups = ArrayList<MutableList<Int>>()
             for (i in sectionOrder) if (groups.isEmpty() || sections[i].heading != null) groups.add(mutableListOf(i)) else groups.last().add(i)
             for (group in groups) {
                 val heading = sections[group.first()].heading
-                if (heading != null) Text(L.t(heading), color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 1.dp))
+                if (heading != null) Text(sectionName(heading), color = sections[group.first()].tint.read(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(start = 10.dp, top = 13.dp, bottom = 4.dp))
+                else Box(Modifier.height(6.dp))
                 group.forEachIndexed { n, i ->
                     val s = sections[i]
                     val on = i == cat && !narrowS
-                    val first = if (n == 0) 24.dp else 6.dp
-                    val last = if (n == group.lastIndex) 24.dp else 6.dp
+                    val first = if (n == 0) 28.dp else 9.dp
+                    val last = if (n == group.lastIndex) 28.dp else 9.dp
+                    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    val held = src.held()
+                    val press = androidx.compose.animation.core.animateFloatAsState(if (held && com.headunit.launcher.AppLook.anim) 1f else 0f, androidx.compose.animation.core.spring(0.5f, 600f), label = "row")
                     Row(
-                        Modifier.fillMaxWidth().pressClick { cat = i; highlight = null; showList = false }
-                            .clip(RoundedCornerShape(first, first, last, last)).background(if (on) c.accent.copy(alpha = 0.22f) else c.tile)
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        Modifier.fillMaxWidth().onGloballyPositioned { rows[i] = it.boundsInRoot() }.graphicsLayer { val k = 1f - 0.025f * press.value; scaleX = k; scaleY = k }
+                            .clip(RoundedCornerShape(first, first, last, last)).background(if (on) s.tint.copy(alpha = 0.24f).compositeOver(c.panel) else c.panel)
+                            .clickable(src, null) { openPage(i, null) }.heightIn(min = 60.dp).padding(start = 9.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(38.dp).clip(CircleShape).background(s.tint), contentAlignment = Alignment.Center) {
-                            Icon(s.icon, null, tint = Color(0xFF14102A), modifier = Modifier.size(22.dp))
+                        SettingSign(s.icon, s.tint, 44)
+                        Row(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.title, color = c.text, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (i in fresh) NewBadge(Modifier.padding(start = 7.dp))
                         }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(s.title, color = c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.Bold, maxLines = 2)
-                            Text(s.sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(20.dp))
+                        CompositionLocalProvider(LocalPageLook provides PageLook(s.tint, s.icon)) { ValuePill(sectionValue(i, prefs, engine).ifBlank { s.sub.substringBefore(',').substringBefore('、').substringBefore('،') }, Modifier.widthIn(max = 128.dp)) }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = c.sub.copy(alpha = 0.7f), modifier = Modifier.padding(start = 4.dp).size(22.dp))
                     }
                 }
             }
@@ -259,13 +273,11 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             modifier = paneModifier.fillMaxHeight(),
             transitionSpec = {
                 if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
-                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.65f, 380f)) { it / 14 }) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100))
+                else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, 70)) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
             },
             label = "section",
         ) { cat ->
-          CompositionLocalProvider(LocalSettingHighlight provides highlight) {
+          CompositionLocalProvider(LocalSettingHighlight provides highlight, LocalPageLook provides sections[cat].let { PageLook(it.tint, it.icon) }) {
            // the map pages show the real map at the top, so every change can be seen as it's made
            val withPreview = cat in 0..3
            val cardsPreview = cat == 6 || cat == 13 || cat == 14
@@ -279,18 +291,14 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
            // can be seen as it's made, GitHub #124. Only a really short screen still scrolls it away, to leave room for the settings)
            val pinPreview = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
            val scroll = rememberScrollState()
-           Column(Modifier.fillMaxSize()) {
+           Column(Modifier.fillMaxSize().padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
             // portrait: the back arrow and the page name sit in a bar that stays put above everything, so going back never
             // means scrolling up first (the whole bar is the tap target)
-            if (narrowS) Row(
-                Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(50)).clickable { showList = true }.padding(end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ArrowBack, L.t("All settings"), tint = c.text, modifier = Modifier.size(22.dp))
-                }
-                Text(sections[cat].title, color = c.text, fontSize = Look.T_BIG, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 12.dp))
+            if (narrowS) Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                MorphBox(c.accent, 28.dp, Modifier.size(60.dp, 56.dp), { showList = true }) { Icon(Icons.Rounded.ArrowBack, L.t("All settings"), tint = accentInk(c), modifier = Modifier.size(27.dp).turning(it, -20f)) }
+                Text(sections[cat].title, color = c.text, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 13.dp))
+                SettingSign(sections[cat].icon, sections[cat].tint, 54)
             }
             if (withPreview && pinPreview) SettingsMapPreview(engine, if (narrowS) 170 else 210)
             // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
@@ -326,12 +334,12 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                      keepScope.launch { scroll.scrollTo(to) }
                  }
                  pageH[0] = sz.height
-             }.padding(horizontal = 4.dp, vertical = 4.dp)) {
+             }.padding(top = 4.dp, bottom = 18.dp)) {
                 if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
                 if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
                 // (in portrait the page name is already in the bar above, so only its short description starts the page)
                 if (!narrowS) Text(sections[cat].title, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
-                Text(sections[cat].sub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = if (narrowS) 2.dp else 0.dp, bottom = 16.dp))
+                if (!narrowS) Text(sections[cat].sub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, bottom = 16.dp))
                 Column(Modifier.widthIn(max = 820.dp)) {
                     when (cat) {
                         0 -> MapStyleSection(prefs, engine)
@@ -370,20 +378,30 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
           }
         } }
         if (!narrowS) { listPane(); pagePane(Modifier.weight(1f)) }
-        // one pane at a time: a category slides in over the list, and back out again
-        else androidx.compose.animation.AnimatedContent(targetState = showList, modifier = Modifier.weight(1f).fillMaxHeight(), label = "listPage",
-            transitionSpec = {
-                val slide = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.8f, 380f)
-                if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                else if (targetState) (androidx.compose.animation.slideInHorizontally(slide) { -it / 4 } + androidx.compose.animation.fadeIn()) togetherWith
-                    (androidx.compose.animation.slideOutHorizontally(slide) { it } + androidx.compose.animation.fadeOut())
-                else (androidx.compose.animation.slideInHorizontally(slide) { it } + androidx.compose.animation.fadeIn()) togetherWith
-                    (androidx.compose.animation.slideOutHorizontally(slide) { -it / 4 } + androidx.compose.animation.fadeOut())
-            },
-        ) { list -> if (list) listPane() else pagePane(Modifier.fillMaxWidth().backShrink(pageBack)) }
+        // one pane at a time: a page opens out of its row in the list, and closes back into it
+        else GrowPane(open = !showList, from = rows[cat]?.takeIf { it.height > 20f }?.translate(-origin.x, -origin.y), card = c.panel, list = listPane) { Box(Modifier.fillMaxSize().backShrink(pageBack).background(c.bg)) { pagePane(Modifier.fillMaxWidth()) } }
 
     }
     }
+}
+
+/** A group's name in the list ("MAP" as it's kept, "Map" as it's shown). */
+private fun sectionName(heading: String): String = L.t(heading).let { t -> if (t.length > 1 && t == t.uppercase() && t != t.lowercase()) t.take(1) + t.drop(1).lowercase(L.locale) else t }
+
+/** What a page is set to, in a word or two for its row in the list; "" when no one thing sums it up (its first subject shows then). */
+@Composable
+private fun sectionValue(i: Int, prefs: Prefs, engine: NavEngine): String = when (i) {
+    0 -> when (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")) {
+        "mapbox" -> L.t("Mapbox"); "twilight" -> L.t("Twilight"); "faded" -> L.t("Faded"); "grey" -> L.t("Grey"); "ember" -> L.t("Ember"); "mono" -> L.t("Mono Night"); "forest" -> L.t("Forest"); "arctic" -> L.t("Arctic")
+        "contrast" -> L.t("High Contrast"); "sepia" -> L.t("Sepia"); "neon" -> L.t("Neon"); "pastel" -> L.t("Pastel"); "car" -> L.t("Match my car"); "custom" -> L.t("Custom"); else -> L.t("Horizon")
+    }
+    1 -> if (engine.tilt3d) "3D" else "2D"
+    5 -> if (prefs.s(PreferenceKeys.VEHICLE, "car") == "lorry") L.t("Lorry") else L.t("Car")
+    6 -> when (turnDesign(engine)) { "a" -> "Design A"; "b" -> "Design B"; "d" -> "Design D"; else -> L.t("Original") }
+    11 -> prefs.s(PreferenceKeys.FUEL_TYPE, "E10")
+    15 -> when (prefs.mapDetail()) { "lite" -> L.t("Lite"); "lightest" -> L.t("Lightest"); else -> L.t("Full 3D") }
+    17 -> com.headunit.launcher.BuildConfig.VERSION_NAME
+    else -> ""
 }
 
 // ------------------------------------------------------------------ Map look
@@ -533,11 +551,13 @@ private fun WeatherSection(prefs: Prefs) {
         // (the key is still "rainfx": switching it on is what fetches the weather where you are, every 10 minutes)
         SToggle(prefs, L.t("Live weather"), PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong(), L.t("Checks the weather where you are every 10 minutes, for everything below"))
         if (live) {
+            STiles {
             SToggle(prefs, L.t("Rain on the map"), PreferenceKeys.WX_RAIN, true, L.t("Rain falling on the map, heavier in a downpour or storm"))
             SToggle(prefs, L.t("Snow on the map"), PreferenceKeys.WX_SNOW, true, L.t("Snow falling on the map"))
             SToggle(prefs, L.t("Fog and mist on the map"), PreferenceKeys.WX_FOG, true, L.t("A pale wash over the map and a thick haze in fog or mist. Off shows those as a plain overcast day"))
             SToggle(prefs, L.t("Haze towards the horizon"), PreferenceKeys.SKYWEATHER, true, L.t("The sky to match the weather: grey when overcast, thicker in rain"))
             SToggle(prefs, L.t("Weather advice"), PreferenceKeys.WXADVICE, true, L.t("A quiet note in heavy rain, snow, fog or ice when you're near the limit"))
+            }
             val st = com.headunit.launcher.MetOffice.status
             if (metKey && st.isNotBlank()) SNote(st)
         }
@@ -576,9 +596,11 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
     }
     // (the map's own shop labels rest while you drive; these three stay, as their own clear icons, desko1973 #577)
     SGroup(L.t("Places on the map"), footer = L.t("Clear icons that stay on while you drive, on every screen")) {
-        SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
+        STiles {
+SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
         SToggle(prefs, L.t("Chargers"), PreferenceKeys.POI_EV, true)
         SToggle(prefs, L.t("Car parks"), PreferenceKeys.POI_PARK, false)
+        }
     }
     SGroup(L.t("Traffic")) {
         SToggle(prefs, L.t("Live traffic"), "traffic", true)
@@ -605,12 +627,12 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
     }
     SGroup(L.t("Map buttons"), footer = L.t("Map options is always there. Overview shows the whole route for a few seconds, then goes back to following you")) {
         val hidden = prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",").filter { it.isNotBlank() }
-        listOf("compass" to L.t("Compass"), "report" to L.t("Report"), "sound" to L.t("Sound (while navigating)"), "routes" to L.t("Other routes (while navigating)"),
+        STiles { listOf("compass" to L.t("Compass"), "report" to L.t("Report"), "sound" to L.t("Sound (while navigating)"), "routes" to L.t("Other routes (while navigating)"),
             "clean" to L.t("Clean view (while navigating)"), "overview" to L.t("Overview (while navigating)")).forEach { (id, name) ->
             val on = id !in hidden
             val set = { v: Boolean -> prefs.put(PreferenceKeys.RAIL_HIDDEN, (if (v) hidden - id else (hidden + id).distinct()).joinToString(",").ifEmpty { "none" }) }
-            SItem(name, onClick = { set(!on) }) { Switch(on, { set(it) }) }
-        }
+            STile(name, on, null, null, set)
+        } }
     }
 }
 
@@ -849,18 +871,17 @@ internal fun SPercent(title: String, sub: String, prefs: Prefs, key: String, min
     val dMax = if (scale == 100) max else kotlin.math.floor(max * 100.0 / scale / 10.0).toInt() * 10
     val shown = if (scale == 100) saved.toFloat() else (saved * 100f / scale).coerceIn(dMin.toFloat(), dMax.toFloat())
     var v by remember(key, saved) { mutableStateOf(shown) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val held = src.held()
+    Segment { Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         SItem(title, sub) {
-            Text("${v.roundToInt()}%", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (saved != def) SButton(L.t("Reset")) { prefs.put(key, def) }
+            SliderFigure("${v.roundToInt()}%", held)
         }
-        androidx.compose.material3.Slider(
-            value = v, onValueChange = { v = (it / 10f).roundToInt() * 10f },
-            onValueChangeFinished = { prefs.put(key, (if (scale == 100) v.roundToInt() else (v * scale / 100f).roundToInt()).coerceIn(min, max)) },
-            valueRange = dMin.toFloat()..dMax.toFloat(), steps = (dMax - dMin) / 10 - 1,
-            colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile),
-        )
-    }
+        ThickSlider(v, dMin.toFloat()..dMax.toFloat(), ((dMax - dMin) / 10 - 1).coerceAtLeast(0), src, { v = (it / 10f).roundToInt() * 10f }) {
+            prefs.put(key, (if (scale == 100) v.roundToInt() else (v * scale / 100f).roundToInt()).coerceIn(min, max))
+        }
+    } }
 }
 
 /** A number set with − and + (a lorry's measurements): [show] turns the stored value into what's shown. */
@@ -1005,7 +1026,8 @@ private fun AlertsSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Average speed checks"), "avgzones", true, L.t("Shows your average against the limit"), sign = "avg")
     }
     SGroup(L.t("Hazards"), footer = L.t("Speed bumps, schools, level crossings and fords come from OpenStreetMap, so some may be missing.")) {
-        SToggle(prefs, L.t("Other warnings as pop-ups"), PreferenceKeys.ALL_POPUPS, false, L.t("Schools, speed bumps, average speed checks, weather and the rest. Off, only speed cameras, sharp bends and traffic jams pop up"))
+        STiles {
+SToggle(prefs, L.t("Other warnings as pop-ups"), PreferenceKeys.ALL_POPUPS, false, L.t("Schools, speed bumps, average speed checks, weather and the rest. Off, only speed cameras, sharp bends and traffic jams pop up"))
         SToggle(prefs, L.t("Roadworks and incidents"), "incidents", true)
         if (prefs.b("incidents", true)) SToggle(prefs, L.t("Roadworks warnings"), "roadworkswarn", true, L.t("Turn off to stop the warning line and voice for roadworks. Accidents and closures still warn"))
         if (prefs.b("incidents", true)) SToggle(prefs, L.t("Police warnings"), PreferenceKeys.POLICE_WARN, true, L.t("Turn off to stop the warning line and voice for police directing traffic. They stay on the map"))
@@ -1014,10 +1036,13 @@ private fun AlertsSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Sharp bends"), PreferenceKeys.BEND_WARN, true, L.t("Bends that need slowing for are striped yellow on the route, with a warning and a comfortable speed before each"), sign = "bend")
         SToggle(prefs, L.t("Schools at school-run times"), "schools", true, sign = "school")
         SToggle(prefs, L.t("Level crossings and fords"), "railford", true, L.t("A warning sign and a spoken warning for level crossings and fords on your route"), sign = "rail")
+        }
     }
     SGroup(L.t("Zones and reminders")) {
-        SToggle(prefs, L.t("Clean Air Zones and ULEZ"), "zonewarn", true)
+        STiles {
+SToggle(prefs, L.t("Clean Air Zones and ULEZ"), "zonewarn", true)
         SToggle(prefs, L.t("Break reminder after 2 hours"), "breakremind", true)
+        }
     }
     SharedReportsSettings(prefs, engine)
     SGroup(L.t("Your reports"), footer = L.t(if (com.headunit.launcher.SharedReportSync.available) "Make a report with the orange Report button on the map. Reports fade after a few hours." else "Make a report with the orange Report button on the map. Reports stay on this unit and fade after a few hours.")) {
@@ -1508,7 +1533,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
             L.t("Automatically scale UI"),
             if (autoScale) L.t("Uses screen size and shape (currently {0}%)", autoPercent) else L.t("Manual text and button size is enabled")
         ) {
-            Switch(checked = autoScale, onCheckedChange = { enabled ->
+            Switch(checked = autoScale, onChange = { enabled ->
                 if (!enabled) prefs.put(PreferenceKeys.UI_SCALE, 100)
                 prefs.put(PreferenceKeys.UI_AUTO_SCALE, enabled)
             })
@@ -1607,10 +1632,12 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 SItem(if (engine.waze.connected) L.t("Waze is connected") else L.t("Nothing from Waze yet"),
                     if (engine.waze.connected) L.t("Warnings nearby: {0}", engine.waze.received) else null)
                 SItem(L.t("Show a test warning"), L.t("A camera 300 m ahead, for 20 seconds. Go back to the map to see it"), onClick = { engine.waze.test() })
+                STiles {
                 SToggle(prefs, L.t("Speed camera") + " / " + L.t("Police"), PreferenceKeys.WAZE_CAM, true)
                 SToggle(prefs, L.t("Roadworks"), PreferenceKeys.WAZE_WORKS, true)
                 SToggle(prefs, L.t("Hazard"), PreferenceKeys.WAZE_HAZARD, true)
                 SToggle(prefs, L.t("Traffic jam"), PreferenceKeys.WAZE_JAM, false)
+                }
             }
         }
     }
@@ -2139,7 +2166,7 @@ private fun MapColoursPicker(value: String, only: Set<String>? = null, onPick: (
         Triple("car", L.t("Match my car"), listOf(0xFF1A1424, 0xFF14182C, 0xFF232C30, 0xFF5A4A6E, 0xFF2A2240)),
         Triple("custom", L.t("Custom"), listOf(0xFF26304C, 0xFF2F6FB0, 0xFF3F7A5A, 0xFF8A93AE, 0xFFE0A84A)),
     )
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Segment { Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         SItem(L.t("Colours"), L.t("Horizon: Mapbox's map in the app's own soft colours, slate blue at night. Twilight: the same with a deeper purple night. Mono Night: greys, with only the route and warnings in colour. Match my car: a hint of your car's interior lighting colour. Custom: your own colours. Day colours shown (Match my car at night); each has a night version"))
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((id, name, cols) in sets.filter { only == null || it.first in only }) {
@@ -2164,7 +2191,7 @@ private fun MapColoursPicker(value: String, only: Set<String>? = null, onPick: (
                 }
             }
         }
-    }
+    } }
 }
 
 
@@ -2255,24 +2282,21 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
         onDispose { }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { engine.previewInSettings(true); onDispose { engine.map.forceLight(null); PreviewLight.mode = "now"; engine.previewInSettings(false) } }
-    Box(Modifier.fillMaxWidth().widthIn(max = 820.dp).height(heightDp.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, c.line, RoundedCornerShape(20.dp))) {
-        MapHost(engine.map, Modifier.fillMaxSize(), cornerDp = 20)
+    Box(Modifier.fillMaxWidth().widthIn(max = 820.dp).height(heightDp.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(28.dp))) {
+        MapHost(engine.map, Modifier.fillMaxSize(), cornerDp = 28)
         // (touches stop here: the preview only shows)
         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
-        // (the label and the Day / Night / Now tabs share one row, so a long label gives way rather than running under the tabs:
-        // "Podgląd na żywo" did in Polish, ChrisSantosGarage)
-        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(L.t("Live preview"), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
-        Box(Modifier.weight(1f).width(8.dp))
-        Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x99000000))) {
-            for ((id, label) in listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now"))) {
+        // day, night or as it is now, along the bottom
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            val tabs = listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now"))
+            tabs.forEachIndexed { i, (id, label) ->
                 val sel = id == mode
-                Box(Modifier.background(if (sel) c.accent else Color.Transparent).pressClick { mode = id }.padding(horizontal = 14.dp, vertical = 7.dp)) {
-                    Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
-                }
+                val spec: androidx.compose.animation.core.AnimationSpec<androidx.compose.ui.unit.Dp> = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.6f, 420f) else androidx.compose.animation.core.snap()
+                val a by androidx.compose.animation.core.animateDpAsState(if (sel || i == 0) 20.dp else 8.dp, spec, label = "left")
+                val b by androidx.compose.animation.core.animateDpAsState(if (sel || i == 2) 20.dp else 8.dp, spec, label = "right")
+                val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.bg.copy(alpha = 1f), label = "tab")
+                MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight(1f).height(40.dp), { mode = id }, endCorner = b.coerceAtLeast(0.dp)) { Text(label, color = if (sel) accentInk(c) else c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
-        }
         }
     }
 }
@@ -2280,16 +2304,19 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
 
 /** The way into the settings only this version has. */
 @Composable
-private fun ExtrasCard(onClick: () -> Unit) {
+private fun ExtrasCard(fresh: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp).pressClick(onClick).clip(RoundedCornerShape(30.dp))
+        Modifier.fillMaxWidth().pressClick(onClick).clip(CircleShape)
             .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF7C4DFF), Color(0xFFE255A8))))
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 12.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        Box(Modifier.size(50.dp).background(Color.White.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(L.t("My M3E extras"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(L.t("My M3E extras"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+                if (fresh) NewBadge(Modifier.padding(start = 8.dp))
+            }
             Text(L.t("Everything only this version has"), color = Color(0xFFFFE3F3), fontSize = 13.sp, maxLines = 2)
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = Color.White, modifier = Modifier.size(22.dp))
