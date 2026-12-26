@@ -37,10 +37,12 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
     private fun c(h: Double, s: Double, l: Double) = Hsl.of(h, s * k, l)
     private val h = hue.toDouble()
 
-    val accent: Int = accentOwn ?: Hsl.of(h, 0.88 * minOf(1.1, k), 0.76 + 0.09 * v - (if (dark) 0.05 else 0.0))
-    /** Writing on the accent colour. */
-    val ink: Int = c(h, 0.6, 0.075)
     val surface: Int = if (dark) c(h, 0.34, 0.052 + 0.018 * v) else c(h, 0.25, 0.150 + 0.030 * v)
+    // (deep blue is darker to the eye than any other hue at the same lightness: raised until it can be read on the cards)
+    val accent: Int = accentOwn ?: (0..30).map { Hsl.of(h, 0.88 * minOf(1.1, k), minOf(0.95, 0.76 + 0.09 * v - (if (dark) 0.05 else 0.0) + it / 100.0)) }
+        .let { l -> l.firstOrNull { (Hsl.luminance(it) + 0.05) / (Hsl.luminance(surface) + 0.05) >= 5.5 } ?: l.last() }
+    /** Writing on the accent colour. */
+    val ink: Int = c(h, 0.6, 0.085)
     val back: Int = if (dark) c(h, 0.34, 0.032 + 0.010 * v) else c(h, 0.27, 0.088 + 0.015 * v)
     val panel: Int = if (dark) surface else c(h, 0.26, 0.127 + 0.020 * v)
     val raised: Int = if (dark) c(h, 0.40, 0.085 + 0.015 * v) else c(h, 0.25, 0.198 + 0.025 * v)

@@ -26,7 +26,7 @@ class ThemePresetTest {
             assertTrue("text on tile $at", contrast(text, p.tile) > 7)
             assertTrue("sub on tile $at ${contrast(p.sub, p.tile)}", contrast(p.sub, p.tile) > 3.4)
             assertTrue("ink on accent $at ${contrast(p.ink, p.accent)}", contrast(p.ink, p.accent) > 4.0)
-            assertTrue("accent on card $at", contrast(p.accent, p.surface) > 4.0)
+            assertTrue("accent on card $at", contrast(p.accent, p.surface) > 4.5)
             assertTrue("day accent $at ${contrast(p.dayAccent, -1)}", contrast(p.dayAccent, -1) > 4.0)
         }
     }
