@@ -64,7 +64,7 @@ class ClusterSession : Session() {
 /** The driver's display only shows the map: the template is just there because Android Auto needs one. */
 class ClusterScreen(carContext: CarContext) : Screen(carContext) {
     override fun onGetTemplate(): Template = NavigationTemplate.Builder()
-        .setActionStrip(ActionStrip.Builder().addAction(Action.Builder().setTitle(L.appName).setOnClickListener { }.build()).build())
+        .setActionStrip(ActionStrip.Builder().addAction(Action.Builder().setTitle(com.headunit.launcher.L.appName).setOnClickListener { }.build()).build())
         .build()
 }
 

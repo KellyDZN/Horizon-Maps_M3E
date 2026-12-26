@@ -827,7 +827,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             routes = routes.map { if (it === was) to else it }
             pieceSet = pieceSets[to]
             updateRouteZones(); drawRoutes(); drawPieces()
-            loadRouteWeather(to); loadRoutesWeather(routes.take(3))
+            // (the weather of the route it was stays up until the new one's is here)
+            routesWx[was]?.let { if (to !in routesWx) routesWx = routesWx + (to to it) }
+            loadRouteWeather(to); loadRoutesWeather(routes.take(3), keep = true)
         }
         if (on.isEmpty()) { put(s.base); return }
         if (on.size == 1) { put(on.first().route); return }
@@ -2187,9 +2189,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     /** [ahead]: for each route, where along it to begin and the seconds from there; all of it when null. */
-    private fun loadRoutesWeather(rs: List<Route>, ahead: List<Pair<Double, Double>>? = null) {
+    private fun loadRoutesWeather(rs: List<Route>, ahead: List<Pair<Double, Double>>? = null, keep: Boolean = false) {
         routesWxJob?.cancel()
-        routesWx = emptyMap()
+        if (!keep) routesWx = emptyMap()
         if (isCar || !prefs.b(PreferenceKeys.ROUTEWX, true)) return
         val from = if (departAtMs > 0) departAtMs else System.currentTimeMillis()
         routesWxJob = scope.launch {
