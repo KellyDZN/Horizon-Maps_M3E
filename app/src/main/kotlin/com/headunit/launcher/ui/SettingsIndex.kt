@@ -31,6 +31,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Footpaths and trails", "Turn off for a cleaner driving map", "The map", 0),
     SettingRef("App colours", "The whole app in one colour: cards, menus, buttons and search. The dark ones are nearly black", "Screen", 13),
     SettingRef("Map matches the app", "Picking the app's colours gives the map the same ones at night", "Screen", 13),
+    SettingRef("Map waits at junctions", "The map and your arrow turn when you do. Off: they turn towards the next road just before the junction", "Screen", 13),
     SettingRef("Card outlines", "The fine light line round the cards with the dark app colours", "Screen", 13),
     SettingRef("Bottom card", "Rounded: its lower corners like its upper ones. No line: only this card goes without its outline", "Screen", 13),
     SettingRef("Map colours by night", "The night map in one colour. Each part can still be changed under Custom colours", "Map colours by night", 0),

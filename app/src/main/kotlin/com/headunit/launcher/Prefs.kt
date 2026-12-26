@@ -308,6 +308,8 @@ internal object PreferenceKeys {
     const val PRESETS_OWN = "presetsown"
     /** Picking the app's colours puts the map's night in the same ones. */
     const val MAP_FOLLOWS = "mapfollows"
+    /** At a corner on the route the map and arrow stay with the road you're on until you turn (CornerView). */
+    const val CORNER_WAIT = "cornerwait"
     /** The fine light line round the cards with the dark app presets. */
     const val CARD_EDGES = "cardedges"
     /** The card along the bottom of the upright screen: "square" (default), "round" (its lower corners like its upper ones) or "off" (no line round it). */

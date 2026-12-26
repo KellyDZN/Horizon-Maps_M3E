@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  * The settings added in the version being made, by their English titles: they carry a "NEW" badge, and so does their page in the list.
  * Only ever the newest version's: empty this and start again with each new version.
  */
-internal val NEW_SETTINGS = setOf("App colours", "Map colours by night", "Map matches the app", "Card outlines", "Bottom card")
+internal val NEW_SETTINGS = setOf("App colours", "Map colours by night", "Map matches the app", "Card outlines", "Bottom card", "Map waits at junctions")
 
 private val newShown: Set<String> get() = NEW_SETTINGS + NEW_SETTINGS.map { L.t(it) }
 internal fun isNewSetting(title: String) = NEW_SETTINGS.isNotEmpty() && title in newShown

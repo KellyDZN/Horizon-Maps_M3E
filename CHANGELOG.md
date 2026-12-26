@@ -107,6 +107,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Waiting at a junction, the map and your arrow no longer swing round into the road you're about to take: they stay as you're standing and turn when you do (Settings, Screen & sizes, Map waits at junctions)
 - Back gesture on a route: it closed the app while music was showing
 - Fog at night: the haze lay so thickly over the map that every set of map colours looked the same grey. Now it's only a thin haze at the top
 - Picking map colours on the Lightest map did nothing: the map now goes back to one that shows them

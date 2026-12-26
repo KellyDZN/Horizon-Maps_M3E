@@ -1609,6 +1609,7 @@ private fun ForkTheme(prefs: Prefs) {
         SToggle(prefs, L.t("Card outlines"), PreferenceKeys.CARD_EDGES, true, L.t("The fine light line round the cards with the dark app colours"))
         SChoice(L.t("Bottom card"), listOf("round" to L.t("Rounded"), "square" to L.t("Square"), "off" to L.t("No line")), prefs.s(PreferenceKeys.BOTTOM_CARD, "square"),
             L.t("Rounded: its lower corners like its upper ones. No line: only this card goes without its outline")) { prefs.put(PreferenceKeys.BOTTOM_CARD, it) }
+        SToggle(prefs, L.t("Map waits at junctions"), PreferenceKeys.CORNER_WAIT, true, L.t("The map and your arrow turn when you do. Off: they turn towards the next road just before the junction"))
         SToggle(prefs, L.t("Animations"), PreferenceKeys.ANIMATIONS, true, L.t("Springy Material 3 Expressive movement"))
     }
 }

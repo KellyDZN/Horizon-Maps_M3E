@@ -6013,12 +6013,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // route's line turned the arrow or car a few degrees and back, so it wobbled on straight roads (karthikeyansr-lgtm #424)
             val behind = pointAt(r, max(0.0, gProg - 6.0)).first
             val ahead = pointAt(r, gProg + 18.0).first
-            if (Geo.dist(behind, ahead) > 2.0) gHead = easeAngle(gHead, Geo.bearing(behind, ahead), dt, 0.3)
+            // (a corner just ahead: both stay with the road you're on until you really turn, see CornerView)
+            if (now - cornerAt >= 150L || cornerFor !== r) { cornerAt = now; cornerFor = r; cornerHold = atCorner(r, gProg) }
+            val hold = cornerHold
+            // (standing, nothing turns at all: the position still settles by a few metres then)
+            if (hold) { if (gSpeed > 0.3) gHead = easeAngle(gHead, cornerBase, dt, 0.3) }
+            else if (Geo.dist(behind, ahead) > 2.0) gHead = easeAngle(gHead, Geo.bearing(behind, ahead), dt, 0.3)
             gPos = cur
             // the camera looks further ahead (and further still through a roundabout) so it follows the road, not every wiggle of the wheel
             val round = turn?.let { it.maneuver.uppercase().contains("ROUNDABOUT") && it.dist < 90.0 } == true
             val la = pointAt(r, gProg + (if (round) 60.0 else 30.0)).first
-            lookB = if (Geo.dist(cur, la) > 3.0) Geo.bearing(cur, la) else gHead
+            lookB = if (hold) (if (gSpeed > 0.3) cornerBase else camB.takeIf { camReady } ?: cornerBase) else if (Geo.dist(cur, la) > 3.0) Geo.bearing(cur, la) else gHead
         } else {
             val gp = gPos ?: f.pos
             val mp = mPos ?: f.pos
@@ -6104,6 +6109,26 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.cameraSet(glCamPos, camB, camT, camZ, camPad, camLeft)
     }
     private var lastCamSet: DoubleArray? = null
+
+    // near a corner on the route, looked at a few times a second (CornerView): whether the view stays with the road you're on, and its direction
+    private var cornerAt = 0L
+    private var cornerFor: Route? = null
+    private var cornerHold = false
+    private var cornerBase = 0.0
+
+    private fun atCorner(r: Route, at: Double): Boolean {
+        if (!prefs.b(PreferenceKeys.CORNER_WAIT, true)) return false
+        // (through a roundabout the view looks right across it, as it did; only waiting to drive in does it stay put)
+        if (gSpeed > 3.0 && turn?.let { it.maneuver.uppercase().contains("ROUNDABOUT") && it.dist < 90.0 } == true) return false
+        val here = pointAt(r, at).first
+        val back = pointAt(r, max(0.0, at - 10.0)).first
+        // (the very start of the route: no road behind you to go by)
+        if (Geo.dist(back, here) < 4.0) return false
+        fun way(m: Double): Double { val a = pointAt(r, at + m - 4.0).first; val b = pointAt(r, at + m + 4.0).first; return if (Geo.dist(a, b) > 2.0) Geo.bearing(a, b) else Geo.bearing(back, here) }
+        // (standing, the road you're on is what it was as you came up: a position a few metres past the corner mustn't change it)
+        if (!(cornerHold && gSpeed < 0.3)) cornerBase = Geo.bearing(back, here)
+        return CornerView.hold(cornerBase, DoubleArray(CornerView.AHEAD.size) { way(CornerView.AHEAD[it]) }, if (mSpeed > 2.5) goodHead else null)
+    }
 
     private var movingNow = false
     /** In portrait: the share of the screen height covered by the trip card at the bottom (the locator is kept above it). */
