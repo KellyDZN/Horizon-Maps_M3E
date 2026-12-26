@@ -100,6 +100,9 @@ internal fun findSign(kind: String): Pair<ImageVector, Color> = when (kind) {
     "rain" -> BoldGlyphs.drop to Color(0xFF5BB8FF); "ice" -> BoldGlyphs.flake to Color(0xFFA9D6FF); "snow" -> BoldGlyphs.flake to Color(0xFFE8EEFF)
     "thunder" -> BoldGlyphs.bolt to Color(0xFFC9B8FF); "wind" -> BoldGlyphs.wind to Color(0xFFFFB74D); "cloud" -> BoldGlyphs.cloud to Color(0xFFCFD6EA)
     "sun" -> BoldGlyphs.sun to Color(0xFFFFC53D); "moon" -> BoldGlyphs.moon to Color(0xFF8AB4F8)
+    // (what's ahead on the route, on the pin that shows where it is)
+    "camera", "avg" -> BoldGlyphs.camera to Color(0xFFFF7A7C); "works" -> BoldGlyphs.works to Color(0xFFFFA45C); "closed" -> BoldGlyphs.closed to Color(0xFFFF7A7C)
+    "accident", "incident" -> BoldGlyphs.warn to Color(0xFFFFC05C); "jam" -> BoldGlyphs.jam to Color(0xFFFF7A7C); "services" -> BoldGlyphs.cafe to Color(0xFF8AB4F8)
     else -> BoldGlyphs.mark to Color(0xFF8AB4F8)
 }
 

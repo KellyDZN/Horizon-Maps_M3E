@@ -56,6 +56,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Other routes while driving (upright screen): the Routes button now opens the same design you picked for choosing a route, with the weather on the way and each route's time on the map. Tap a route to see it, then Switch
+- What's ahead on the trip card: tap a camera, roadworks, a jam or anything else in the list and the map shows where it is, with its name on a pin
 - Android's back gesture on a route goes back to the start page, the cards sliding away with your finger, instead of leaving the app. An Undo button brings the route back for a few seconds
 - The trip card at the bottom has the same darker fields as the turn card and the stops page
 - Going back from the route choice, with Android's back gesture or the X, slides it apart and brings the search back up; the route choice opens the same way

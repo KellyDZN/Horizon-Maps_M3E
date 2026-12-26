@@ -4789,6 +4789,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     // where each alternative's card is shown: moved along its line so it's always on screen (null when its line is off screen)
     private var cardSpots: List<LL?> = emptyList()
+    /** The routes sheet writes each route's time on the map itself: no cards beside the lines meanwhile. */
+    private var altCardsOff = false
+    fun hideAltCards(off: Boolean) { main0.post { if (altCardsOff != off) { altCardsOff = off; placeAltCards(true) } } }
     private var cardsAt = 0L
 
     /** Screen positions of many places at once (one call to the map rather than one each). */
@@ -4802,6 +4805,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      */
     private fun placeAltCards(now: Boolean) {
         if (liveLines.isEmpty()) return
+        if (altCardsOff) { if (cardSpots.any { it != null }) { cardSpots = emptyList(); pushCards() }; return }
         val t = android.os.SystemClock.uptimeMillis()
         if (!now && t - cardsAt < 350L) return
         cardsAt = t

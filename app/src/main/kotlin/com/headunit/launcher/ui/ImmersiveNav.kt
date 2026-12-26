@@ -848,7 +848,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         }
         // Mapbox's logo in a pill at the top right (unless another corner is picked in Settings): under the weather bar, or under the turn
         // card on a route; the map buttons keep below it
-        val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || altFocus || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
+        val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
             else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() }
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
@@ -1114,7 +1114,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         if (!previewing && engine.altListOpen && engine.route != null) {
             val besideRail = with(dens) { buttonsWPx.toDp() } + 26.dp
             // (on a narrow, portrait screen there's no room beside the buttons: it's a panel along the bottom instead)
-            if (altSheet) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().zIndex(7f).onSizeChanged { altSheetPx = it.height }) { RoutesBox(engine, sheet = true) }
+            if (altSheet) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().zIndex(7f).onSizeChanged { altSheetPx = it.height }) {
+                val rl = routeLook(engine)
+                if (rl != "stock" && !engine.isCar) LiveRoutes(engine, rl) else RoutesBox(engine, sheet = true)
+            }
             else Box(Modifier.align(side(Alignment.TopEnd)).sides(end = besideRail, top = if (altSide) 8.dp else 16.dp)
                 .then(if (altSide) Modifier.zIndex(7f).onGloballyPositioned { lc ->
                     val b = lc.boundsInParent()

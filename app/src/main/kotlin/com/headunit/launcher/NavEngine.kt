@@ -1947,19 +1947,30 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     val wxTowns = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private var routesWxJob: Job? = null
 
-    private fun loadRoutesWeather(rs: List<Route>) {
+    /** The same for the route being driven, from where you are, and the other ways ([alts]), whose lines begin where you are. */
+    fun loadLiveWeather(alts: List<LiveAlt>) {
+        val r = route ?: return
+        val left = eta?.secs ?: return
+        loadRoutesWeather(listOf(r) + alts.map { it.route }, listOf(curProgress to left) + alts.map { 0.0 to left + it.diffMin * 60.0 })
+    }
+
+    /** [ahead]: for each route, where along it to begin and the seconds from there; all of it when null. */
+    private fun loadRoutesWeather(rs: List<Route>, ahead: List<Pair<Double, Double>>? = null) {
         routesWxJob?.cancel()
         routesWx = emptyMap()
         if (isCar || !prefs.b(PreferenceKeys.ROUTEWX, true)) return
         val from = if (departAtMs > 0) departAtMs else System.currentTimeMillis()
         routesWxJob = scope.launch {
             val got = withContext(Dispatchers.IO) {
-                val at = rs.map { r -> if (r.cum.isEmpty()) emptyList() else RouteWeather.fracs(r.cum.last()).map { f -> Triple(f, pointAt(r, r.cum.last() * f).first, from + (r.time * 1000 * f).toLong()) } }
+                val at = rs.mapIndexed { i, r -> if (r.cum.size < 2) emptyList() else {
+                    val go = (ahead?.get(i)?.first ?: 0.0).coerceIn(0.0, r.cum.last()); val secs = ahead?.get(i)?.second ?: r.time
+                    RouteWeather.fracs(r.cum.last() - go).map { f -> Triple(f, pointAt(r, go + (r.cum.last() - go) * f).first, from + (secs * 1000 * f).toLong()) }
+                } }
                 val flat = at.flatten()
                 if (flat.isEmpty()) return@withContext null
                 // (all in one request)
-                val ahead = ((flat.maxOf { it.third } - System.currentTimeMillis()) / 3_600_000L + 2).toInt()
-                val hours = Weather.along(flat.map { it.second }, ahead) ?: return@withContext null
+                val hoursOn = ((flat.maxOf { it.third } - System.currentTimeMillis()) / 3_600_000L + 2).toInt()
+                val hours = Weather.along(flat.map { it.second }, hoursOn) ?: return@withContext null
                 var n = 0
                 rs.mapIndexed { i, r -> r to RouteWeather(at[i].mapNotNull { (f, p, ms) ->
                     val h = hours[n++]
@@ -1989,20 +2000,32 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var stopShownAt by mutableStateOf<LL?>(null)
         private set
 
-    fun showStop(p: Place, text: String) {
+    fun showStop(p: Place, text: String) = showOnMap(listOf(p.pos), text, "mark", null, null)
+
+    /** Something ahead tapped on the trip card, [off] metres along the route and [span] long: the map goes there, its name on a pin. */
+    fun showAhead(off: Double, span: Double, text: String, kind: String, ground: Int, ink: Int) {
+        val r = route ?: return
+        if (r.pts.size < 2 || r.cum.size != r.pts.size) return
+        val pts = (if (span > 150.0) (0..4).map { off + span * it / 4 } else listOf(off)).map { pointAt(r, it.coerceIn(0.0, r.cum.last())).first }
+        showOnMap(pts, text, kind, ground, ink)
+    }
+
+    /** The map on [at] (a place, or a stretch from its first point on), with a pin at its start. */
+    private fun showOnMap(at: List<LL>, text: String, kind: String, ground: Int?, sign: Int?) {
+        val p = at.firstOrNull() ?: return
         if (isCar || route == null || previewing || chain != null || chainBusy) return
         following = false
-        stopShownAt = p.pos
+        stopShownAt = p
         val ink = pinInks
-        val look = MapBinding.PinLook("pill", "mark", text, ink?.get(2) ?: 0xFF8AB4F8.toInt(), ink?.get(3) ?: 0xFF0C1C38.toInt(), 0, true)
-        showRouteTags(listOf(RouteTag(-1, p.pos, look, true)))
+        val look = MapBinding.PinLook("pill", kind, text, ground ?: ink?.get(2) ?: 0xFF8AB4F8.toInt(), sign ?: ink?.get(3) ?: 0xFF0C1C38.toInt(), 0, true)
+        showRouteTags(listOf(RouteTag(-1, p, look, true)))
         scope.launch {
             // (once the card has folded, so the stop lands in the middle of what's left of the map)
             delay(340)
-            if (stopShownAt != p.pos || following) return@launch
+            if (stopShownAt != p || following) return@launch
             val top = panels[0][3].toDouble().let { if (it in 0.02..0.5) it else 0.12 }
             val low = panels[1][1].toDouble().let { if (it in 0.5..0.98) it else 0.85 }
-            try { map.fitFrac(listOf(LL(p.pos.lat - 0.0013, p.pos.lon - 0.0013), LL(p.pos.lat + 0.0013, p.pos.lon + 0.0013)), 0.16, top + 0.04, 0.16, (1.0 - low) + 0.04) } catch (e: Exception) { }
+            try { map.fitFrac(at.flatMap { listOf(LL(it.lat - 0.0013, it.lon - 0.0013), LL(it.lat + 0.0013, it.lon + 0.0013)) }, 0.16, top + 0.04, 0.16, (1.0 - low) + 0.04) } catch (e: Exception) { }
         }
         scheduleRecentre(15_000)
     }
@@ -3558,7 +3581,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** A pin on the map tapped: that branch. */
     fun chainTapped(i: Int) {
-        if (routeTags.isNotEmpty() && chain == null && !nearbyPins) { routeTags.getOrNull(i)?.route?.takeIf { it >= 0 && previewing }?.let { selectRoute(it) }; return }
+        if (routeTags.isNotEmpty() && chain == null && !nearbyPins) { routeTags.getOrNull(i)?.route?.takeIf { it >= 0 }?.let { if (previewing) selectRoute(it) else if (altListOpen) chooseAlt(it - 1) }; return }
         // (the round buttons' places use the same pins: the pin's number is its place in the list)
         if (chain == null && nearbyPins) { map.chainLabel(i)?.toIntOrNull()?.let { nearbyTapped(it) }; return }
         chain?.spots?.getOrNull(i)?.let { selectChain(it) }
@@ -7870,6 +7893,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      */
     var altPicked by mutableStateOf<LiveAlt?>(null)
         private set
+
+    /** The other route [i] picked in the routes sheet (shown on the map; [switchToAlt] takes it), or your own again with -1. */
+    fun chooseAlt(i: Int) {
+        pickAlt(liveAlts.getOrNull(i))
+        // (all of them in view again, and the map stays with them a while longer)
+        if (altListOpen && liveAlts.isNotEmpty()) try { showAlternatives(liveAlts.map { it.line() }) } catch (e: Exception) { }
+    }
 
     private fun pickAlt(a: LiveAlt?) {
         altPicked = a

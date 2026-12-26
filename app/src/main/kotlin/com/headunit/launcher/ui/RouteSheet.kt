@@ -93,7 +93,11 @@ import kotlinx.coroutines.withContext
 internal fun routeLook(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.ROUTE_LOOK, "1")
 
 /** One route as shown: which it is, what it's called, its figures. */
-private class Choice(val i: Int, val r: Route, val name: String, val good: Boolean, val cost: String, val wx: RouteWeather?)
+private class Choice(val i: Int, val r: Route, val name: String, val good: Boolean, val cost: String, val wx: RouteWeather?,
+                     /** The time, distance and delay left: the whole route's, or while driving what's still to go. */
+                     val time: Double = r.time, val len: Double = r.len, val late: Double = r.delay,
+                     /** While driving: whether it's the one picked, and picking it (null: the engine's own choice of a route before setting off). */
+                     val on: Boolean? = null, val pick: (() -> Unit)? = null)
 
 /** The colour of a kind of weather, dark enough to read on a light card. */
 @Composable
@@ -260,12 +264,104 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
     }
 }
 
+/**
+ * The other routes while driving (the Routes button), on an upright phone: the same designs as for choosing a route before setting off,
+ * in a sheet over the map. Tapping a route shows it on the map; the button at the bottom takes it.
+ */
+@Composable
+internal fun LiveRoutes(engine: NavEngine, look: String) {
+    val deep = deepVw(LocalVw.current)
+    val alts = engine.liveAlts
+    val mine = engine.route ?: return
+    val picked = engine.altPicked
+    val at = alts.indexOfFirst { it === picked }
+    // (the arrival time moves on by the second: whole minutes are enough here)
+    val left by remember(engine) { derivedStateOf { Math.round((engine.eta?.secs ?: 0.0) / 60.0) * 60.0 } }
+    val dist by remember(engine) { derivedStateOf { Math.round((engine.eta?.dist ?: 0.0) / 100.0) * 100.0 } }
+    val late by remember(engine) { derivedStateOf { (engine.eta?.delayMin ?: 0) * 60.0 } }
+    LaunchedEffect(mine, alts, left > 0) { if (left > 0) engine.loadLiveWeather(alts) }
+    val allWx = engine.routesWx
+    val rs = remember(mine, alts) { listOf(mine) + alts.map { it.route } }
+    val wx = rs.map { allWx[it] }
+    val kinds = remember(allWx, rs) { val l = wx.filterNotNull(); if (l.isEmpty()) emptyList() else RouteWeather.kinds(l) }
+    val pager = rememberPagerState { kinds.size.coerceAtLeast(1) }
+    val kind = kinds.getOrNull(pager.currentPage.coerceIn(0, (kinds.size - 1).coerceAtLeast(0)))
+    val list = remember(rs, allWx, at, left, dist, late, L.locale) {
+        listOf(Choice(0, mine, L.t("Your route"), false, "", wx[0], left, dist, late, at < 0) { engine.chooseAlt(-1) }) + alts.mapIndexed { i, a ->
+            // (what's left of yours up to where it turns off, then the rest of its own)
+            val split = a.route.cum.getOrNull(a.divIdx) ?: 0.0
+            val far = ((dist - (mine.len - a.divergeOff)).coerceAtLeast(0.0) + (a.route.len - split)).coerceAtLeast(0.0)
+            val name = if (a.diffMin < 0) L.t("{0} min faster", -a.diffMin) else if (a.diffMin > 0) L.t("{0} min slower", a.diffMin) else L.t("Same time")
+            Choice(i + 1, a.route, name, a.diffMin < 0, "", wx[i + 1], left + a.diffMin * 60.0, far, a.route.delay, i == at) { engine.chooseAlt(i) }
+        }
+    }
+    val cur = list.getOrNull(at + 1) ?: list[0]
+    // (your own route's time goes on what's still ahead of you)
+    val ahead = remember(mine, alts) { mine.pts.drop(mine.cum.indexOfFirst { it >= mine.len - dist }.coerceIn(0, (mine.pts.size - 2).coerceAtLeast(0))) }
+    val points = remember(cur.wx, kinds) { cur.wx?.shown(kinds).orEmpty() }
+    LaunchedEffect(points) { if (points.isNotEmpty()) engine.nameRoutePoints((points.drop(1).dropLast(1) + kinds.filter { (cur.wx?.chance(it) ?: 0) > 0 }.mapNotNull { cur.wx?.worst(it) }).distinct()) }
+
+    // the sheet slides in, and out again before the map goes back to the drive; Android's back gesture pulls it along
+    val away = remember { Animatable(if (AppLook.anim) 1f else 0f) }
+    LaunchedEffect(Unit) { away.animateTo(0f, tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var going by remember { mutableStateOf(false) }
+    fun leave(then: () -> Unit) {
+        if (going) return
+        going = true
+        scope.launch { if (AppLook.anim) away.animateTo(1f, tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.7f, 0.6f))); then() }
+    }
+    val back = rememberBackProgress(!going) { leave { engine.closeAlternatives() } }
+    // each route's time stands on the map itself, instead of the cards beside the lines
+    DisposableEffect(Unit) { engine.map.hideAltCards(true); onDispose { engine.map.hideAltCards(false); if (engine.stopShownAt == null) engine.showRouteTags(emptyList()) } }
+
+    CompositionLocalProvider(LocalVw provides deep) {
+        val c = LocalVw.current
+        RouteTags(engine, look, rs, list, cur.wx, points, kind, !going, ahead)
+        SheetCard(Modifier.fillMaxWidth().graphicsLayer { translationY = size.height * maxOf(away.value, back.value * 0.3f) }, up = {}, down = { leave { engine.closeAlternatives() } }) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                    Words(L.t("Routes"), 24.sp, c.text)
+                    val via = viaOf(cur.r)
+                    if (via.isNotEmpty()) Words("via $via", 13.sp, c.sub, weight = FontWeight.Bold)
+                }
+                MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 24.dp, Modifier.size(54.dp, 48.dp), { leave { engine.closeAlternatives() } }) { Icon(BoldGlyphs.cross, L.t("Close"), tint = c.text, modifier = Modifier.size(23.dp).turning(it, 90f)) }
+            }
+            Column(Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.42f).calmScroll(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (points.isNotEmpty() && kind != null) {
+                    if (look == "1") Places(engine, points, kind)
+                    if (look == "3") Band(engine, points, kind)
+                }
+                if (kinds.isNotEmpty() && cur.wx != null) key(kinds) { Pills(engine, pager, kinds, cur.wx) }
+                val now = System.currentTimeMillis()
+                when (look) {
+                    "5" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> SmallColumn(engine, x, n, list.size, now) } }
+                    "6" -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> TallColumn(engine, x, n, list.size, now, kind) } }
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { list.forEachIndexed { n, x -> Line(engine, x, n, list.size, now, kind) } }
+                }
+                if (alts.isEmpty()) Box(Modifier.fillMaxWidth().height(54.dp).background(c.tile, RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
+                    Words(if (engine.altSearching) L.t("Looking for other routes…") else L.t("No other routes right now"), 14.5.sp, c.sub)
+                }
+            }
+            val ink = accentInk(c)
+            MorphBox(c.accent, 30.dp, Modifier.padding(top = 10.dp).fillMaxWidth().height(60.dp), { if (at < 0) leave { engine.closeAlternatives() } else leave { engine.liveAlts.indexOfFirst { it === engine.altPicked }.let { if (it >= 0) engine.switchToAlt(it) else engine.closeAlternatives() } } }) { p ->
+                Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (at < 0) Icons.Rounded.Navigation else BoldGlyphs.route, null, tint = ink, modifier = Modifier.size(27.dp).turning(p))
+                    Words(if (at < 0) L.t("Back to the drive") else L.t("Switch"), 20.sp, ink, Modifier.weight(1f).padding(horizontal = 10.dp))
+                    val on = if (ink.luminance() > 0.5f) Color(0xFF14162A) else Color.White
+                    Box(Modifier.height(42.dp).background(ink, RoundedCornerShape(21.dp, 21.dp, 21.dp, 21.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Figure(BoldGlyphs.flag, arrives(cur, System.currentTimeMillis()), on, 16, if (ink.luminance() > 0.5f) on else c.accent) }
+                }
+            }
+        }
+    }
+}
+
 /** What's written on the map: each route's time, or in design 5 the weather along the one picked. */
 @Composable
-private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: List<Choice>, curWx: RouteWeather?, points: List<RouteWeather.Point>, kind: String?, driving: Boolean) {
+private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: List<Choice>, curWx: RouteWeather?, points: List<RouteWeather.Point>, kind: String?, driving: Boolean, own: List<com.headunit.launcher.LL>? = null) {
     val c = LocalVw.current
     var spots by remember { mutableStateOf<Pair<List<Route>, List<com.headunit.launcher.LL?>>?>(null) }
-    LaunchedEffect(rs) { spots = rs to withContext(Dispatchers.Default) { RouteWeather.spots(rs.map { it.pts }) } }
+    LaunchedEffect(rs) { spots = rs to withContext(Dispatchers.Default) { RouteWeather.spots(rs.mapIndexed { i, r -> if (i == 0 && own != null) own else r.pts }) } }
     val fill = c.surface.copy(alpha = 1f)
     val f = isImperial(engine.prefs)
     LaunchedEffect(look, spots, list, points, kind, engine.active, driving, engine.nearbyKind, fill) {
@@ -281,8 +377,8 @@ private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: Li
             }
         } else if (sp != null) for (x in list) {
             val at = sp.getOrNull(x.i) ?: continue
-            val on = x.i == engine.active
-            tags += NavEngine.RouteTag(x.i, at, MapBinding.PinLook("tag", "", Geo.fmtDur(x.r.time), if (on) c.accent.toArgb() else if (x.good) Good.toArgb() else card,
+            val on = x.on ?: (x.i == engine.active)
+            tags += NavEngine.RouteTag(x.i, at, MapBinding.PinLook("tag", "", Geo.fmtDur(x.time), if (on) c.accent.toArgb() else if (x.good) Good.toArgb() else card,
                 if (on) accentInk(c).toArgb() else if (x.good) dark else ink, card, on), on)
         }
         engine.showRouteTags(tags)
@@ -393,12 +489,12 @@ private fun nameInk(x: Choice, on: Boolean): Color {
 @Composable
 private fun picked() = LocalVw.current.let { it.accent.copy(alpha = 0.26f).compositeOver(it.surface.copy(alpha = 1f)) }
 
-private fun arrives(x: Choice, leaveAt: Long) = Clock.hm(leaveAt + (x.r.time * 1000).toLong())
+private fun arrives(x: Choice, leaveAt: Long) = Clock.hm(leaveAt + (x.time * 1000).toLong())
 
 /** Name, and what there is to warn of: a queue or tolls. */
 @Composable
 private fun NameLine(x: Choice, on: Boolean) {
-    val late = Math.round(x.r.delay / 60.0).toInt()
+    val late = Math.round(x.late / 60.0).toInt()
     Row {
         Words(x.name, 12.5.sp, nameInk(x, on), Modifier.weight(1f, fill = false))
         val more = listOf(if (late >= 1) L.t("+{0} min traffic", late) else "", if (x.r.toll) L.t("Tolls") else "").filter { it.isNotEmpty() }.joinToString(" · ")
@@ -410,18 +506,18 @@ private fun NameLine(x: Choice, on: Boolean) {
 @Composable
 private fun Line(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, kind: String?) {
     val c = LocalVw.current
-    val on = x.i == engine.active
+    val on = x.on ?: (x.i == engine.active)
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
     val top = if (n == 0) 26.dp else 9.dp; val low = if (n == all - 1) 26.dp else 9.dp
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, low, low)).background(back).clickable { engine.selectRoute(x.i) }.padding(start = 18.dp, end = 12.dp, top = 5.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, low, low)).background(back).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 18.dp, end = 12.dp, top = 5.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(128.dp).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy((-4).dp)) {
                 NameLine(x, on)
-                Words(Geo.fmtDur(x.r.time), (if (on) 24 else 21).sp, c.text)
+                Words(Geo.fmtDur(x.time), (if (on) 24 else 21).sp, c.text)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                 Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 15)
-                Figure(BoldGlyphs.route, Geo.fmtDist(x.r.len, engine.imperial), c.sub, 15)
+                Figure(BoldGlyphs.route, Geo.fmtDist(x.len, engine.imperial), c.sub, 15)
             }
             if (kind != null && x.wx != null) {
                 val h = hintLook(kind)
@@ -439,14 +535,14 @@ private fun Line(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, 
 @Composable
 private fun RowScope.SmallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long) {
     val c = LocalVw.current
-    val on = x.i == engine.active
+    val on = x.on ?: (x.i == engine.active)
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
-    Column(Modifier.weight(if (on) 1.15f else 1f).fillMaxHeight().clip(if (on) RoundedCornerShape(28.dp) else ends(n, all, 28.dp, 11.dp)).background(back).clickable { engine.selectRoute(x.i) }.padding(horizontal = 7.dp, vertical = 9.dp),
+    Column(Modifier.weight(if (on) 1.15f else 1f).fillMaxHeight().clip(if (on) RoundedCornerShape(28.dp) else ends(n, all, 28.dp, 11.dp)).background(back).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(horizontal = 7.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         NameLine(x, on)
-        Words(Geo.fmtDur(x.r.time), (if (on) 21 else 18).sp, c.text)
+        Words(Geo.fmtDur(x.time), (if (on) 21 else 18).sp, c.text)
         Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 14)
-        Words(Geo.fmtDist(x.r.len, engine.imperial), 12.5.sp, c.sub)
+        Words(Geo.fmtDist(x.len, engine.imperial), 12.5.sp, c.sub)
     }
 }
 
@@ -454,18 +550,18 @@ private fun RowScope.SmallColumn(engine: NavEngine, x: Choice, n: Int, all: Int,
 @Composable
 private fun RowScope.TallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, kind: String?) {
     val c = LocalVw.current
-    val on = x.i == engine.active
+    val on = x.on ?: (x.i == engine.active)
     val back by androidx.compose.animation.animateColorAsState(if (on) picked() else c.tile, label = "route")
     val shape = if (on) RoundedCornerShape(30.dp) else ends(n, all, 30.dp, 11.dp)
     val tile = if (on) c.surface.copy(alpha = 0.45f) else c.surface.copy(alpha = 1f)
-    Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border3(c.accent, 30.dp) else Modifier).clickable { engine.selectRoute(x.i) }.padding(start = 9.dp, end = 9.dp, top = 12.dp, bottom = 9.dp),
+    Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border3(c.accent, 30.dp) else Modifier).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 9.dp, end = 9.dp, top = 12.dp, bottom = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         NameLine(x, on)
-        Words(Geo.fmtDur(x.r.time), 21.sp, c.text, Modifier.padding(bottom = 3.dp))
+        Words(Geo.fmtDur(x.time), 21.sp, c.text, Modifier.padding(bottom = 3.dp))
         @Composable fun cell(h: Dp, top: Dp, low: Dp, body: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().height(h).background(tile, RoundedCornerShape(top, top, low, low)), contentAlignment = Alignment.Center) { body() }
         val wet = kind != null && x.wx != null
         cell(40.dp, 17.dp, 7.dp) { Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 16, c.accent) }
-        cell(34.dp, 7.dp, if (!wet && x.cost.isEmpty()) 18.dp else 7.dp) { Figure(BoldGlyphs.route, Geo.fmtDist(x.r.len, engine.imperial), c.text, 13, c.sub) }
+        cell(34.dp, 7.dp, if (!wet && x.cost.isEmpty()) 18.dp else 7.dp) { Figure(BoldGlyphs.route, Geo.fmtDist(x.len, engine.imperial), c.text, 13, c.sub) }
         if (x.cost.isNotEmpty()) cell(34.dp, 7.dp, if (wet) 7.dp else 18.dp) { Figure(BoldGlyphs.fuel, x.cost, c.text, 13, Color(0xFFFFB020)) }
         if (kind != null && x.wx != null) {
             val h = hintLook(kind); val p = x.wx.chance(kind)

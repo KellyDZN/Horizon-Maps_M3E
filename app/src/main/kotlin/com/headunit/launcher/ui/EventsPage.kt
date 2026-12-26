@@ -4,7 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,13 +71,13 @@ import com.headunit.launcher.PreferenceKeys
 internal fun eventsLook(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.EVENTS_LOOK, "b")
 
 /** One thing ahead as shown: [dist] metres and [secs] seconds away, [note] what else is known, [delay] minutes lost. */
-internal class Coming(val id: String, val icon: ImageVector, val color: Color, val title: String, val note: String, val delay: Int, val dist: Double, val secs: Double, val kind: String, val waze: Boolean)
+internal class Coming(val id: String, val icon: ImageVector, val color: Color, val title: String, val note: String, val delay: Int, val dist: Double, val secs: Double, val kind: String, val waze: Boolean, val off: Double = 0.0, val span: Double = 0.0)
 
 /** The page's colours are for white signs on dark: brighter here, where the sign itself has the colour. */
 private fun Color.bright() = lerp(this, Color.White, 0.22f)
 
 @Composable
-internal fun EventsPage(engine: NavEngine, list: List<Coming>, look: String, height: Dp, onTouch: () -> Unit) {
+internal fun EventsPage(engine: NavEngine, list: List<Coming>, look: String, height: Dp, onTouch: () -> Unit, show: (Coming) -> Unit = {}) {
     val state = rememberLazyListState()
     val drag by state.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(drag) { if (drag) onTouch() }
@@ -85,16 +87,16 @@ internal fun EventsPage(engine: NavEngine, list: List<Coming>, look: String, hei
         when (look) {
             "a" -> {
                 item("sum") { Summary(list, sum, Modifier.rise(0).padding(bottom = 5.dp)) }
-                itemsIndexed(list, key = { _, e -> e.id }) { i, e -> EventRow(engine, e, i, list.size, Modifier.animateItem().then(if (i < 6) Modifier.rise(i + 1) else Modifier)) }
+                itemsIndexed(list, key = { _, e -> e.id }) { i, e -> EventRow(engine, e, i, list.size, { show(e) }, Modifier.animateItem().then(if (i < 6) Modifier.rise(i + 1) else Modifier)) }
             }
             "c" -> {
-                itemsIndexed(list, key = { _, e -> e.id }) { i, e -> RoadRow(engine, e, i, list.size, Modifier.animateItem()) }
+                itemsIndexed(list, key = { _, e -> e.id }) { i, e -> RoadRow(engine, e, i, list.size, { show(e) }, Modifier.animateItem()) }
                 if (sum > 0) item("sum") { Lost(sum, Modifier.rise(5).padding(top = 5.dp)) }
             }
             else -> {
-                item("next") { key(list[0].id) { Next(engine, list[0], Modifier.rise(0).padding(bottom = 5.dp)) } }
+                item("next") { key(list[0].id) { Next(engine, list[0], { show(list[0]) }, Modifier.rise(0).padding(bottom = 5.dp)) } }
                 val rest = list.drop(1)
-                itemsIndexed(rest, key = { _, e -> e.id }) { i, e -> EventRow(engine, e, i, rest.size, Modifier.animateItem().then(if (i < 6) Modifier.rise(i + 1) else Modifier)) }
+                itemsIndexed(rest, key = { _, e -> e.id }) { i, e -> EventRow(engine, e, i, rest.size, { show(e) }, Modifier.animateItem().then(if (i < 6) Modifier.rise(i + 1) else Modifier)) }
             }
         }
     }
@@ -142,11 +144,21 @@ private fun Lost(sum: Int, modifier: Modifier) {
     }
 }
 
+/** A row that shows its place on the map when tapped: it gives a little while it's held. */
 @Composable
-private fun EventRow(engine: NavEngine, e: Coming, i: Int, n: Int, modifier: Modifier) {
+private fun Modifier.tapped(tap: () -> Unit): Modifier {
+    if (LocalSampleDesign.current != null) return this
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val held by src.collectIsPressedAsState()
+    val press = animateFloatAsState(if (held && AppLook.anim) 1f else 0f, spring(0.5f, 600f), label = "row")
+    return graphicsLayer { val k = 1f - 0.035f * press.value; scaleX = k; scaleY = k }.clickable(src, null, onClickLabel = L.t("Map"), onClick = tap)
+}
+
+@Composable
+private fun EventRow(engine: NavEngine, e: Coming, i: Int, n: Int, tap: () -> Unit, modifier: Modifier) {
     val c = LocalVw.current
     val top = if (i == 0) 26.dp else 8.dp; val low = if (i == n - 1) 26.dp else 8.dp
-    Row(modifier.fillMaxWidth().height(62.dp).background(c.tile, RoundedCornerShape(top, top, low, low)).padding(start = 9.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().height(62.dp).tapped(tap).background(c.tile, RoundedCornerShape(top, top, low, low)).padding(start = 9.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(45.dp).background(e.color.copy(alpha = 0.24f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f))), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = e.color.bright().read(), modifier = Modifier.size(26.dp)) }
         What(e, 16.5f, Modifier.weight(1f).padding(horizontal = 12.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy((-3).dp)) {
@@ -167,7 +179,7 @@ private fun What(e: Coming, size: Float, modifier: Modifier) {
 
 /** Design B's first: big, in its own colour, with a bar that fills as you come up to it. */
 @Composable
-private fun Next(engine: NavEngine, e: Coming, modifier: Modifier) {
+private fun Next(engine: NavEngine, e: Coming, tap: () -> Unit, modifier: Modifier) {
     val c = LocalVw.current
     val solid = c.surface.copy(alpha = 1f)
     // (from where it became the next one)
@@ -177,7 +189,7 @@ private fun Next(engine: NavEngine, e: Coming, modifier: Modifier) {
     val bar = animateFloatAsState(done, if (AppLook.anim) spring(0.9f, 60f) else snap(), label = "near")
     val beat = rememberPulse(AppLook.anim && e.dist < 1000 && LocalSampleDesign.current == null, 700, 1f, 1.1f)
     val tint = e.color.bright()
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(e.color.copy(alpha = 0.46f).compositeOver(solid), e.color.copy(alpha = 0.18f).compositeOver(solid)))).padding(15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth().tapped(tap).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(e.color.copy(alpha = 0.46f).compositeOver(solid), e.color.copy(alpha = 0.18f).compositeOver(solid)))).padding(15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(58.dp).graphicsLayer { val s = beat.value.coerceAtLeast(1f); scaleX = s; scaleY = s }.background(tint, CircleShape), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = Color(0xFF14162A), modifier = Modifier.size(34.dp)) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
@@ -202,11 +214,11 @@ private fun Next(engine: NavEngine, e: Coming, modifier: Modifier) {
 
 /** Design C: hanging on a drawn road, in order; the stretch of a hold-up in its colour. */
 @Composable
-private fun RoadRow(engine: NavEngine, e: Coming, i: Int, n: Int, modifier: Modifier) {
+private fun RoadRow(engine: NavEngine, e: Coming, i: Int, n: Int, tap: () -> Unit, modifier: Modifier) {
     val c = LocalVw.current
     val top = if (i == 0) 28.dp else 0.dp; val low = if (i == n - 1) 28.dp else 0.dp
     val road = if (e.kind == "jam" || e.kind == "accident" || e.kind == "closed") Bad else if (e.kind == "works") Color(0xFFFF9A3D) else c.accent
-    Row(modifier.fillMaxWidth().height(63.dp).background(c.tile, RoundedCornerShape(top, top, low, low)).padding(end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().height(63.dp).tapped(tap).background(c.tile, RoundedCornerShape(top, top, low, low)).padding(end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
         Words(Geo.fmtDist(e.dist, engine.imperial), 14.sp, c.text, Modifier.width(66.dp).padding(start = 10.dp))
         Box(Modifier.width(44.dp).fillMaxHeight().drawBehind {
             val w = 8.dp.toPx(); val x = size.width / 2; val mid = size.height / 2
@@ -232,6 +244,6 @@ internal fun EventsSample(engine: NavEngine, look: String) {
             Coming("4", Icons.Rounded.LocalPolice, Color(0xFF4C8DFF), L.t("Police"), "", 0, 13_000.0, 1080.0, "incident", false))
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalVw provides deepVw(LocalVw.current), LocalSampleDesign provides look) {
-        Box(Modifier.fillMaxSize().background(LocalVw.current.surface.copy(alpha = 1f)).padding(12.dp)) { EventsPage(engine, list, look, 280.dp) { } }
+        Box(Modifier.fillMaxSize().background(LocalVw.current.surface.copy(alpha = 1f)).padding(12.dp)) { EventsPage(engine, list, look, 280.dp, { }) }
     }
 }

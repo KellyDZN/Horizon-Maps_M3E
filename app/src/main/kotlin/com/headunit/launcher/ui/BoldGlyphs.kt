@@ -64,5 +64,10 @@ internal object BoldGlyphs {
     val moon = bold("M19.4 14.6A8 8 0 1 1 9.6 4.8A6.6 6.6 0 0 0 19.4 14.6Z", 2f)
     val dots = bold(lines = "M5 12H5.01M12 12H12.01M19 12H19.01", width = 5f)
     val cross = bold(lines = "M6 6L18 18M18 6L6 18", width = 4f)
+    val camera = bold("M8.6 5.4H15.4L16.8 7.6H19.4A1.4 1.4 0 0 1 20.8 9V17.6A1.4 1.4 0 0 1 19.4 19H4.6A1.4 1.4 0 0 1 3.2 17.6V9A1.4 1.4 0 0 1 4.6 7.6H7.2ZM12 9.4A3.7 3.7 0 1 0 12 16.8A3.7 3.7 0 1 0 12 9.4Z", 1.4f)
+    val works = bold("M10.4 4.4H13.6L18 18.6H6Z", 1.8f, "M3.8 19.8H20.2", 3f)
+    val warn = bold(lines = "M12 4.4V13.4M12 19H12.01", width = 4.6f)
+    val closed = bold(lines = "M4.6 12H19.4", width = 6f)
+    val jam = bold("M4.6 8.4H11V15.6H4.6ZM13.6 8.4H19.4V15.6H13.6Z", 2.4f)
     val plus = bold(lines = "M12 4.6V19.4M4.6 12H19.4", width = 4f)
 }

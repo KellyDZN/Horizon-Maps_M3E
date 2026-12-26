@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
@@ -438,7 +439,11 @@ internal fun TripPages(engine: NavEngine, height: Dp, onTouch: () -> Unit, close
                     when (page) {
                         0 -> MusicPage(height, onTouch)
                         1 -> HudStops(engine, height, onTouch, close)
-                        else -> EventsPage(engine, rememberComing(engine), eventsLook(engine), height, onTouch)
+                        else -> EventsPage(engine, rememberComing(engine), eventsLook(engine), height, onTouch) { e ->
+                            close()
+                            val text = listOf(e.title.let { if (it.length > 24) it.take(23) + "…" else it }, e.note.substringBefore(" · Waze").takeIf { it != "Waze" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+                            engine.showAhead(e.off, e.span, text, e.kind, androidx.compose.ui.graphics.lerp(e.color, Color.White, 0.22f).toArgb(), 0xFF14162A.toInt())
+                        }
                     }
                 }
             }
@@ -478,7 +483,7 @@ private fun rememberComing(engine: NavEngine): List<Coming> {
             val share = if (sums != null && whole > 1.0) (reach(a.off) - reach(at)) / whole else (a.off - at) / rest
             val limit = a.limit?.let { "${(Math.round(it * (if (imperial) 2.23694 else 3.6) / 5.0) * 5)}" + (if (imperial) " mph" else " km/h") }
             val note = listOfNotNull(if (a.span >= 150.0) L.t("{0} long", Geo.fmtDist(a.span, imperial)) else null, limit, if (a.waze != null) "Waze" else null).joinToString(" · ")
-            Coming("${a.kind}${Math.round(a.off)}", a.icon, a.color, a.title(), note, a.delayMin, a.off - at, if (left < 0) -1.0 else left * share.coerceIn(0.0, 1.0), a.kind, a.waze != null)
+            Coming("${a.kind}${Math.round(a.off)}", a.icon, a.color, a.title(), note, a.delayMin, a.off - at, if (left < 0) -1.0 else left * share.coerceIn(0.0, 1.0), a.kind, a.waze != null, a.off, a.span)
         }.distinctBy { it.id }
     }
 }
