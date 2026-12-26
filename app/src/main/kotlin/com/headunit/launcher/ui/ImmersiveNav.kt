@@ -174,6 +174,7 @@ import com.headunit.launcher.Geo
 import com.headunit.launcher.LL
 import com.headunit.launcher.NavEngine
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.CloudDownload
 import com.headunit.launcher.PreferenceKeys
@@ -355,6 +356,29 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
     // Android's back goes one step back within the map, and leaves the app only from the plain search screen (App.kt): the last one
     // here that's enabled wins
     val backFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    // on a route: back to the start page, the cards going off the way they came with the finger (with Undo for a while, in case that
+    // wasn't meant). Anything open over the drive is closed by its own step first
+    val leaveGo = remember { androidx.compose.animation.core.Animatable(0f) }
+    val leaveScope = androidx.compose.runtime.rememberCoroutineScope()
+    var leaving by remember { mutableStateOf(false) }
+    val homeIn = remember { androidx.compose.animation.core.Animatable(1f) }
+    val leaveBack = rememberBackProgress(engine.route != null && !engine.previewing && !leaving) {
+        leaving = true
+        leaveScope.launch {
+            try {
+                if (com.headunit.launcher.AppLook.anim) {
+                    leaveGo.snapTo(0.25f)
+                    leaveGo.animateTo(1f, tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.7f, 0.6f)))
+                    homeIn.snapTo(0f)
+                }
+                if (engine.route != null && !engine.previewing) engine.leaveRoute()
+            } finally { leaving = false }
+            leaveGo.snapTo(0f)
+            homeIn.animateTo(1f, tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)))
+        }
+    }
+    // (read only while drawing)
+    val gone: () -> Float = { maxOf(leaveGo.value, leaveBack.value * 0.25f) }
     BackHandler(enabled = searchFocused || q.isNotEmpty() || engine.results.isNotEmpty()) { q = ""; engine.results = emptyList(); backFocus.clearFocus() }
     BackHandler(enabled = engine.here != null) { engine.here = null }
     BackHandler(enabled = engine.previewing) { if (engine.flyingOver) engine.stopFlyOver() else engine.endRoute() }
@@ -365,7 +389,6 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
     val routing = engine.route != null && !engine.previewing
     val previewing = engine.previewing
     // back from choosing a route: the search and its card come up again as the choice slides away
-    val homeIn = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(previewing) {
         if (previewing) homeIn.snapTo(0f)
         else if (homeIn.value < 1f) { if (com.headunit.launcher.AppLook.anim) homeIn.animateTo(1f, tween(380, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) else homeIn.snapTo(1f) }
@@ -390,6 +413,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val hClass = com.headunit.launcher.ScreenFit.heightClass(heightDp)
         // the trip sheet pulled up (also steps the turn card down to one line)
         var tripOpen by remember { mutableStateOf(false) }
+        BackHandler(enabled = engine.stopShownAt != null) { engine.leaveStop() }
+        BackHandler(enabled = engine.route != null && engine.itineraryOpen) { engine.itineraryOpen = false }
+        BackHandler(enabled = engine.route != null && tripOpen) { tripOpen = false }
         // (Fuel tapped on the notification)
         LaunchedEffect(engine.stopsAsked) {
             if (engine.stopsAsked > 0 && engine.route != null) {
@@ -620,6 +646,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         LaunchedEffect(engine.itineraryOpen) { if (engine.itineraryOpen) listUp = true else { delay(450); listUp = false } }
         if (engine.chain == null && !engine.chainBusy) Column(Modifier.align(if (routeSheet) Alignment.TopCenter else side(Alignment.TopStart)).padding(16.dp).then(if (compact) Modifier else if (narrow) Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth(if (routeSheet) 1f else turnWK.coerceAtMost(1f)).sides(end = if (railBelow || sheetMode) 0.dp else 52.dp * mainButtonScale + 10.dp) else Modifier.width(if (!routing && !previewing && !walking) landColW else 380.dp * landK * turnWK))
             .onGloballyPositioned { report(0, it.boundsInParent()) }
+            .graphicsLayer { translationY = -(size.height + 24.dp.toPx()) * gone() }
             // the turn list opens over the trip card below it
             // (also while choosing a route with a list of places open: the route panels along the bottom covered the list, Dixet #454)
             .zIndex(if (listUp || (previewing && engine.nearbyKind != null)) 2f else 0f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -897,6 +924,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             var railMore by remember { mutableStateOf(false) }
             // Settings > HUD > Map buttons while navigating: the dock or the tiles above the trip values, or the usual column
             var keysOpen by remember { mutableStateOf(false) }
+            BackHandler(enabled = keysOpen) { keysOpen = false }
             val keysStyle = engine.prefs.s(PreferenceKeys.MAP_KEYS, "column")
             val newKeys = (routeSheet && routing && keysStyle != "stock") || homeKeys
             LaunchedEffect(railMore) { if (railMore) { delay(8_000L); railMore = false } }
@@ -1117,7 +1145,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 else -> Modifier.align(side(Alignment.BottomEnd)).sides(end = if (landReach) besideButtons else 16.dp, bottom = if ((narrow || speedShareTrip) && tripPx > 0) tripH + if (narrow) 4.dp else 8.dp else 16.dp)
             }
                 .onGloballyPositioned { val t = it.boundsInParent().top.toInt(); if (it.size.height > 0 && t != speedTopPx) speedTopPx = t; if (it.size.width != speedWPx) speedWPx = it.size.width; val r = it.boundsInParent().right.toInt(); if (it.size.width > 0 && r != speedRightPx) speedRightPx = r; if (it.size.height != speedHPx) speedHPx = it.size.height }
-                .then(withSheet)
+                .then(withSheet).graphicsLayer { alpha = 1f - gone() }
         ) {
             val baseSpeedDensity = LocalDensity.current
             // (sized by Settings > Screen & sizes > Speed limit and speedometer size, inside ImmSpeed)
@@ -1164,7 +1192,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             if (size >= 0.6f) {
                 hudW = (tripHudWidth(opened).value * size).toInt()
                 TripHud(engine, hudStyle, opened, onLeft, sizeOf(false), sizeOf(true).coerceAtLeast(0.6f), Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp))
+                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp).graphicsLayer { alpha = 1f - gone() })
             }
         }
         // (for the road name pill along the bottom: how much room the speedometer takes in its corner, #421)
@@ -1195,7 +1223,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val tripAlign = when (tripAt) { "centre" -> Alignment.BottomCenter; "right" -> Alignment.BottomEnd; "left" -> Alignment.BottomStart; else -> side(Alignment.BottomStart) }
             // (the cards across the top and bottom stay a comfortable width on a wide upright screen, a tablet or an opened-out foldable)
             if (routeSheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().graphicsLayer { alpha = underStops.value }.onSizeChanged { tripPx = it.height; tripWPx = it.width }
-                .onGloballyPositioned { report(1, it.boundsInParent()) }) {
+                .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * gone() }) {
                 TripSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, hClass, tripOpen, { tripOpen = it },
                     onOptions = { quickReportOpen = false; sheet = true }, onReport = { sheet = false; quickReportOpen = true })
             } else if (searchAtBottom) {

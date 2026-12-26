@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
+import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -53,7 +54,9 @@ object MediaNow {
     /** The artwork large enough to fill the card (the small one is [art]). */
     var cover by mutableStateOf<ImageBitmap?>(null)
     /** A song waiting to be played. [icon]: its small picture when the app sent it along, [uri] where else to get it. */
-    class Song(val id: Long, val title: String, val artist: String, val icon: Bitmap?, val uri: android.net.Uri?)
+    class Song(val id: Long, val title: String, val artist: String, val icon: Bitmap?, val uri: android.net.Uri?,
+               /** From the app's own lists (see [browse]) rather than its session: how to ask for it. */
+               val mediaId: String = "")
     /** What the music app says it'll play, in order, with the song playing now at [queueAt] (-1: not known). Empty: it doesn't say. */
     var queue by mutableStateOf<List<Song>>(emptyList())
     var queueAt by mutableStateOf(-1)
@@ -169,11 +172,96 @@ object MediaNow {
         planLoop()
     }
 
-    fun play(s: Song) { try { ctrl?.transportControls?.skipToQueueItem(s.id) } catch (e: Throwable) { } }
+    fun play(s: Song) {
+        try { if (s.mediaId.isNotEmpty()) ctrl?.transportControls?.playFromMediaId(s.mediaId, null) else ctrl?.transportControls?.skipToQueueItem(s.id) } catch (e: Throwable) { }
+    }
+
+    // ---- the queue of an app whose session doesn't carry one (Namida): it's in the lists the app offers cars and watches ----
+    private var browser: MediaBrowserCompat? = null
+    private var browsedPkg = ""
+    private var queueFolder = ""
+    private var found: List<MediaBrowserCompat.MediaItem> = emptyList()
+    /** The player is on show: these lists are only asked for while it is. */
+    private var wanted = 0
+    fun wantQueue(on: Boolean) { wanted = (wanted + if (on) 1 else -1).coerceAtLeast(0); if (on) browse() else if (wanted == 0) { main.postDelayed({ if (wanted == 0) unbrowse() }, 20_000L) } }
+
+    private val QUEUE_WORDS = listOf("queue", "now playing", "up next", "warteschlange", "file d'attente", "cola", "coda", "wachtrij", "kolejka", "очередь")
+    private const val NAMIDA = "com.msob7y.namida"
+
+    private fun browse() {
+        val c = ctx ?: return
+        val pkg = ctrl?.packageName ?: return
+        if (wanted == 0 || sessionQueue > 1) return
+        if (browser != null && browsedPkg == pkg) { ask(); return }
+        unbrowse()
+        try {
+            val service = c.packageManager.queryIntentServices(android.content.Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0).firstOrNull()?.serviceInfo ?: return
+            browsedPkg = pkg
+            browser = MediaBrowserCompat(c, ComponentName(service.packageName, service.name), object : MediaBrowserCompat.ConnectionCallback() {
+                override fun onConnected() { ask() }
+                override fun onConnectionFailed() { browser = null }
+            }, null).also { it.connect() }
+        } catch (e: Throwable) { browser = null }
+    }
+
+    private fun unbrowse() {
+        try { browser?.disconnect() } catch (e: Throwable) { }
+        browser = null; browsedPkg = ""; queueFolder = ""
+        if (found.isNotEmpty()) { found = emptyList(); showFound() }
+    }
+
+    private val askSoon = Runnable { browse() }
+
+    private fun ask() {
+        val b = browser ?: return
+        if (!b.isConnected) return
+        val root = try { b.root } catch (e: Throwable) { return }
+        try {
+            if (queueFolder.isEmpty()) load(b, root) { items ->
+                // (Namida lists its own library beside the queue)
+                val f = items.firstOrNull { i ->
+                    val id = i.mediaId.orEmpty(); val words = (id + " " + i.description.title).lowercase()
+                    i.isBrowsable && if (b.serviceComponent.packageName == NAMIDA) !id.startsWith("library:") else QUEUE_WORDS.any { it in words }
+                }
+                if (f != null) { queueFolder = f.mediaId.orEmpty(); ask() }
+                else { val songs = items.filter { it.isPlayable }; if (songs.any { same(it) }) { found = songs; showFound() } }
+            } else load(b, queueFolder) { items -> found = items.filter { it.isPlayable }; showFound() }
+        } catch (e: Throwable) { }
+    }
+
+    /** One list of the app's, asked for afresh. */
+    private fun load(b: MediaBrowserCompat, id: String, got: (List<MediaBrowserCompat.MediaItem>) -> Unit) {
+        try { b.unsubscribe(id) } catch (e: Throwable) { }
+        b.subscribe(id, object : MediaBrowserCompat.SubscriptionCallback() {
+            override fun onChildrenLoaded(parentId: String, children: MutableList<MediaBrowserCompat.MediaItem>) { main.post { if (browser === b) got(children) } }
+        })
+    }
+
+    private fun same(i: MediaBrowserCompat.MediaItem): Boolean {
+        val id = try { ctrl?.metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) } catch (e: Throwable) { null }
+        if (!id.isNullOrEmpty() && id == i.mediaId) return true
+        return title.isNotEmpty() && i.description.title?.toString()?.trim() == title
+    }
+
+    private fun showFound() {
+        if (sessionQueue > 1) return
+        val at = found.indexOfFirst { same(it) }
+        val from = at.coerceAtLeast(0)
+        queue = found.subList(from, minOf(found.size, from + 100)).mapIndexedNotNull { n, i ->
+            val d = i.description
+            val t = d.title?.toString()?.trim().orEmpty()
+            if (t.isEmpty()) null else Song((from + n).toLong(), t, d.subtitle?.toString()?.trim().orEmpty(), d.iconBitmap, d.iconUri, i.mediaId.orEmpty())
+        }
+        queueSize = found.size; queueAt = at
+    }
+    /** How many songs the session itself lists. */
+    private var sessionQueue = 0
 
     private fun readQueue(list: List<android.media.session.MediaSession.QueueItem>?) {
         val now = try { ctrl?.playbackState?.activeQueueItemId ?: -1L } catch (e: Throwable) { -1L }
         val all = list.orEmpty()
+        sessionQueue = all.size
+        if (all.size <= 1) { main.removeCallbacks(askSoon); main.postDelayed(askSoon, 400L); if (found.isNotEmpty()) { showFound(); return } }
         val at = all.indexOfFirst { it.queueId == now }
         // (a list can be thousands long: the part from the song playing now on is what's shown)
         val from = at.coerceAtLeast(0)
@@ -396,7 +484,8 @@ object MediaNow {
     private fun follow(m: MediaController?) {
         try { ctrl?.unregisterCallback(cb) } catch (e: Throwable) { }
         try { compat?.unregisterCallback(compatCb) } catch (e: Throwable) { }
-        compat = null; ownLoop = false
+        compat = null; ownLoop = false; sessionQueue = 0
+        if (m == null || m.packageName != browsedPkg) unbrowse()
         main.removeCallbacks(loopTick)
         ctrl = m
         if (m == null) {
@@ -424,6 +513,8 @@ object MediaNow {
         title = f(MediaMetadata.METADATA_KEY_TITLE) ?: f(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: desc?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: ""
         artist = f(MediaMetadata.METADATA_KEY_ARTIST) ?: f(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: f(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: f(MediaMetadata.METADATA_KEY_ALBUM) ?: desc?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: ""
+        // (on to another song: where it stands in the app's list, which may have changed too)
+        if (sessionQueue <= 1) { showFound(); main.removeCallbacks(askSoon); main.postDelayed(askSoon, 700L) }
         album = f(MediaMetadata.METADATA_KEY_ALBUM).orEmpty().takeIf { it != artist && it != title }.orEmpty()
         durationMs = try { md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L } catch (e: Throwable) { 0L }
         val b = try {
@@ -452,7 +543,7 @@ object MediaNow {
         canSeek = ((st?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
         // (on to another song: the list starts at that one)
         val id = st?.activeQueueItemId ?: -1L
-        if (id >= 0L && queue.firstOrNull()?.id != id) try { readQueue(ctrl?.queue) } catch (e: Throwable) { }
+        if (id >= 0L && sessionQueue > 1 && queue.firstOrNull()?.id != id) try { readQueue(ctrl?.queue) } catch (e: Throwable) { }
         readModes(); planLoop()
     }
 

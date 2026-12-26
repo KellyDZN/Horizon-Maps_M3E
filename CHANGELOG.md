@@ -52,6 +52,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Android's back gesture on a route goes back to the start page, the cards sliding away with your finger, instead of leaving the app. An Undo button brings the route back for a few seconds
 - The trip card at the bottom has the same darker fields as the turn card and the stops page
 - Going back from the route choice, with Android's back gesture or the X, slides it apart and brings the search back up; the route choice opens the same way
 - Custom colours (your own map theme) matches the new settings: a swatch for every part, a palette that fills the width, and thick colour sliders
@@ -97,6 +98,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- The trip card's music player now also shows the queue of music apps that only offer it to cars and watches, such as Namida
 - The compass and menu buttons no longer sit on top of the search results on the upright home screen
 - Android's back gesture goes back to the search screen from the route choice, a held spot, search results and lists of places, instead of closing the app
 - The speedometer was half hidden behind the search on the upright home screen: it now sits above it, and fades away as you swipe the search open

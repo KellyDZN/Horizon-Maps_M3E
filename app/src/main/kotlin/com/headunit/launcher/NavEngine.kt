@@ -4478,6 +4478,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         return Geo.dist(f.pos, d) < 400.0 && r.len - curProgress < 800.0
     }
 
+    /** Ends the trip from Android's back gesture: with Undo, as it can happen by accident. */
+    fun leaveRoute() {
+        val to = dest; val stops = via
+        endRoute()
+        if (to != null) toastAction(L.t("Route ended"), L.t("Undo"), 8000) { via = stops; startRoute(to, 0, true, startNow = true) }
+    }
+
     fun endRoute() {
         voiceHold = false
         dropStopPin()

@@ -115,7 +115,7 @@ private fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); retu
 @Composable
 internal fun MusicPage(height: Dp, onTouch: () -> Unit) {
     val ctx = LocalContext.current
-    DisposableEffect(Unit) { MediaNow.start(ctx); onDispose { MediaNow.stop() } }
+    DisposableEffect(Unit) { MediaNow.start(ctx); MediaNow.wantQueue(true); onDispose { MediaNow.wantQueue(false); MediaNow.stop() } }
     var list by remember { mutableStateOf(false) }
     val anim = AppLook.anim
     AnimatedContent(list, Modifier.fillMaxWidth().height(height), transitionSpec = {
