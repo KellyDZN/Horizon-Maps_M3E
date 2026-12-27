@@ -24,6 +24,19 @@ internal object RoadSigns {
         }
     }
 
+    // Mapbox's road data gives the bare number in some countries ("81"); the road's kind says which letter belongs before it.
+    val aLands = listOf("DE", "AT", "CH", "FR", "NL", "LU", "IT", "PL")
+    val bLands = listOf("DE", "AT")
+    /** "81" on a German motorway: "A 81"; "28" on a trunk or main road: "B 28". Anything else as it is. */
+    fun full(ref: String, cls: String, country: String): String {
+        val r = ref.trim()
+        if (r.isEmpty() || !r.all { it.isDigit() }) return r
+        return if (cls.startsWith("motorway") && country in aLands) "A $r" else if ((cls.startsWith("trunk") || cls.startsWith("primary")) && country in bLands) "B $r" else r
+    }
+    private val tight = Regex("^(\\p{Lu}{1,3})([0-9].*)$")
+    /** "K4725" with the gap road signs have: "K 4725". (Not in Britain, where it's M25.) */
+    fun spaced(ref: String, uk: Boolean): String = if (uk) ref else tight.find(ref.trim())?.let { it.groupValues[1] + " " + it.groupValues[2] } ?: ref
+
     /** What goes on one line: the number for the sign, and the words after it. */
     class Line(val ref: String, val name: String)
 

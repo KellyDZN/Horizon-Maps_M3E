@@ -1582,7 +1582,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val previous = detectedCountry.uppercase()
             Overpass.knownCountry = up
             if (up != previous) {
-                detectedCountry = up
+                detectedCountry = up; map.setCountry(up)
                 prefs.put(PreferenceKeys.COUNTRYDETECTED, up)
                 // Don't announce the country already occupied when the app starts, or GPS drift while parked.
                 if (countryInitialised && previous.isNotBlank() && speedMps >= 2.0) {
@@ -8733,7 +8733,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (via.isNotEmpty()) {
                 val near = fix?.let { f -> Geo.dist(f.pos, via[0].pos) < 80 } == true
                 val passed = !busy && stopOffsFor(r, progress).let { o -> o.isNotEmpty() && stopNear.getOrElse(0) { 1e9 } < 400.0 && progress > o[0] + 25.0 }
-                if (near || passed) { toast(L.t("Stop reached: {0}", via[0].name), 3000); via = via.drop(1); statsStops = via.size; routeStats.stopReached() }
+                if (near || passed) { toast(L.t("Stop reached: {0}", via[0].name), 3000); via = via.drop(1); statsStops = via.size; routeStats.stopReached(); drives.stopReached() }
             }
             if (via.isEmpty()) checkParking(r, rem)
             curProgress = progress

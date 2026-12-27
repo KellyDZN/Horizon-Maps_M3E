@@ -15,13 +15,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
@@ -43,11 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -73,9 +68,6 @@ import com.headunit.launcher.RouteLegs
 import com.headunit.launcher.SignArt
 import com.headunit.launcher.TurnInfo
 import kotlinx.coroutines.delay
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /*
  * Settings > HUD > Turn card design: 1 (arrow on the left), 3 (what matters most on the right), 4 (a large arrow on the right) and 5 (one
@@ -92,50 +84,35 @@ internal fun turnDesign(engine: NavEngine): String = engine.prefs.s(PreferenceKe
 private fun darkBox(c: Vw): Color = lerp(c.surface.copy(alpha = 1f), Color.Black, if (c.dark) 0.6f else 0.07f)
 private fun faint(c: Vw): Color = if (c.dark) lerp(c.tile, Color.White, 0.18f) else lerp(c.tile, Color.Black, 0.16f)
 
-/** One lane: the way to take as a bold arrow with depth, everything else thin and grey, on one stem. */
-private fun DrawScope.laneArrows(dirs: List<String>, hit: String?, on: Color, off: Color) {
-    val s = size.minDimension / 24f
-    val thin = Stroke(2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    for (d in dirs) {
-        if (d == hit) continue
-        val a = laneAngle(d)
-        val path = Path()
-        if (abs(a) >= 180f) {
-            val m = if (a < 0) -1f else 1f
-            fun x(v: Float) = (12f + (v - 12f) * m) * s
-            path.moveTo(x(9f), 20f * s); path.lineTo(x(9f), 10f * s); path.cubicTo(x(9f), 4f * s, x(17f), 4f * s, x(17f), 10f * s); path.lineTo(x(17f), 14f * s)
-            path.moveTo(x(13.5f), 11f * s); path.lineTo(x(17f), 14.5f * s); path.lineTo(x(20.5f), 11f * s)
-        } else {
-            val rad = Math.toRadians(a.toDouble())
-            val dx = sin(rad).toFloat(); val dy = -cos(rad).toFloat()
-            val jy = 12f
-            val tx = 12f + dx * 7.5f; val ty = jy + dy * 7.5f
-            path.moveTo(12f * s, 20f * s); path.lineTo(12f * s, jy * s); path.lineTo(tx * s, ty * s)
-            for (side in intArrayOf(-1, 1)) {
-                val w = Math.toRadians(a + side * 135.0)
-                path.moveTo(tx * s, ty * s); path.lineTo((tx + sin(w).toFloat() * 4.5f) * s, (ty - cos(w).toFloat() * 4.5f) * s)
-            }
-        }
-        drawPath(path, off, style = thin)
-    }
-    if (hit != null) depthTurn(laneAngle(hit), on)
-}
-
-/** The lanes along the bottom of the card, thin lines between them; the ones to take in colour. */
+/**
+ * The lanes along the bottom of the card: the ones to take are filled in the app's colour with a dark arrow, the others are grey, with thin
+ * lines between them. A lane with several ways shows each beside the other, the one to take clearly on top.
+ */
 @Composable
-private fun Lanes(sec: LaneSec, maneuver: String, deep: Color, on: Color, off: Color, line: Color, high: Dp, modifier: Modifier) {
+private fun Lanes(sec: LaneSec, maneuver: String, c: Vw, high: Dp, modifier: Modifier) {
+    val ink = accentInk(c); val dim = lerp(c.accent, ink, 0.42f)
+    val grey = lerp(c.tile, c.text, 0.42f); val line = lerp(c.tile, c.text, 0.16f); val ground = c.tile.copy(alpha = 1f)
     FixedSides {
         val anyFollow = sec.lanes.any { it.follow != null }
-        Canvas(modifier.fillMaxWidth().height(high).clip(RoundedCornerShape(50)).background(deep)) {
+        Canvas(modifier.fillMaxWidth().height(high).clip(RoundedCornerShape(20.dp)).background(ground)) {
             val n = sec.lanes.size.coerceAtLeast(1)
-            val pad = 8.dp.toPx(); val cw = (size.width - 2 * pad) / n; val w = 3.dp.toPx()
+            val pad = 5.dp.toPx(); val gap = 4.dp.toPx(); val cw = (size.width - 2 * pad - gap * (n - 1)) / n; val h = size.height - 2 * pad
+            val fill = Brush.verticalGradient(listOf(lerp(c.accent, Color.White, 0.12f), lerp(c.accent, Color.Black, 0.10f)), pad, pad + h)
+            var before = true
             sec.lanes.forEachIndexed { i, lane ->
-                if (i > 0) drawRoundRect(line, Offset(pad + cw * i - w / 2, size.height * 0.28f), Size(w, size.height * 0.44f), CornerRadius(w / 2))
                 val active = if (anyFollow) lane.follow != null else lane.dirs.any { laneMatches(it, maneuver) }
                 val hit = if (!active) null else lane.follow ?: lane.dirs.firstOrNull { laneMatches(it, maneuver) }
-                val side = minOf(size.height * (if (active) 0.64f else 0.54f), cw * 0.86f)
-                val left = pad + cw * i + (cw - side) / 2; val top = (size.height - side) / 2
-                inset(left, top, size.width - left - side, size.height - top - side) { laneArrows(lane.dirs.ifEmpty { listOf("STRAIGHT") }, hit, on, off) }
+                val x = pad + (cw + gap) * i
+                if (active) drawRoundRect(fill, Offset(x, pad), Size(cw, h), CornerRadius(15.dp.toPx()))
+                else if (i > 0 && !before) { val w = 3.dp.toPx(); drawRoundRect(line, Offset(x - gap / 2 - w / 2, size.height / 2 - h * 0.26f), Size(w, h * 0.52f), CornerRadius(w / 2)) }
+                before = active
+                val dirs = lane.dirs.ifEmpty { listOf(hit ?: "STRAIGHT") }.let { d -> if (hit != null && hit !in d) d + hit else d }.distinct()
+                val side = minOf(h * (if (dirs.size > 1) 0.68f else 0.80f), cw * 0.92f / dirs.size)
+                var at = x + (cw - side * dirs.size) / 2; val top = (size.height - side) / 2
+                for (d in dirs) {
+                    inset(at, top, size.width - at - side, size.height - top - side) { depthTurn(laneAngle(d), if (!active) grey else if (d == hit) ink else dim) }
+                    at += side
+                }
             }
         }
     }
@@ -151,27 +128,41 @@ private fun Exits(t: TurnInfo, turn: Turn, c: Vw, small: Boolean) {
     val from = (t.exit - 1).coerceAtMost(last - 2).coerceAtLeast(1)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 5.dp else 6.dp)) {
         for (k in (if (known == null) t.exit..t.exit else from..minOf(last, from + 2))) {
-            val mine = k == t.exit; val s = if (mine) (if (small) 32.dp else 40.dp) else if (small) 21.dp else 25.dp
-            Box(Modifier.size(s).clip(CircleShape).background(if (mine) Brush.verticalGradient(listOf(lerp(c.accent, Color.White, 0.25f), lerp(c.accent, Color.Black, 0.16f))) else Brush.verticalGradient(listOf(lerp(c.tile, c.text, 0.07f), c.tile))),
+            val mine = k == t.exit; val s = if (mine) (if (small) 38.dp else 44.dp) else if (small) 26.dp else 28.dp
+            Box(Modifier.size(s).clip(CircleShape).background(if (mine) Brush.verticalGradient(listOf(lerp(c.accent, Color.White, 0.12f), lerp(c.accent, Color.Black, 0.12f))) else Brush.verticalGradient(listOf(lerp(c.tile, c.text, 0.07f), c.tile))),
                 contentAlignment = Alignment.Center) {
-                Tight("$k", if (mine) (if (small) 20.sp else 24.sp) else if (small) 11.5.sp else 13.sp, if (mine) c.onAccent else c.sub, FontWeight.ExtraBold)
+                Tight("$k", if (mine) (if (small) 22.sp else 25.sp) else if (small) 14.5.sp else 15.sp, if (mine) accentInk(c) else c.sub, FontWeight.ExtraBold)
             }
         }
     }
 }
 
 @Composable
-private fun Tight(s: String, f: TextUnit, color: Color, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier) = Text(s, color = color, fontSize = f, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier,
-    style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+private fun Tight(s: String, f: TextUnit, color: Color, weight: FontWeight = FontWeight.ExtraBold, modifier: Modifier = Modifier) = Text(s, color = color, fontSize = f, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier,
+    style = TextStyle(fontFamily = AppFont, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
 
-/** A motorway exit's number on its blue sign, "Exit" under it. */
+/** A distance, its unit smaller than its number. */
+@Composable
+private fun Far(s: String, f: TextUnit, color: Color, modifier: Modifier = Modifier) {
+    val at = s.indexOfLast { it == ' ' || it == '\u00A0' || it == '\u202F' }
+    val text = remember(s, f) {
+        androidx.compose.ui.text.buildAnnotatedString { append(s); if (at > 0) addStyle(androidx.compose.ui.text.SpanStyle(fontSize = f * 0.58f), at, s.length) }
+    }
+    Text(text, color = color, fontSize = f, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = modifier,
+        style = TextStyle(fontFamily = AppFont, lineHeight = f * 1.04f, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+}
+
+/** A motorway exit's number on a blue sign, large with "Exit" over it, or small beside the distance. */
 @Composable
 private fun ExitSign(no: String, junction: Boolean, c: Vw, small: Boolean) {
-    val col = SignArt.cols(RoadSigns.Kind.MOTORWAY, false, 0)
-    if (small) SignCapsule(no, col, 19.sp)
-    else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SignCapsule(no, col, 23.sp)
-        Tight(if (junction) L.t("Junction") else L.t("Exit"), 12.sp, c.sub)
+    val blue = remember { SignArt.cols(RoadSigns.Kind.MOTORWAY, false, 0) }
+    val fill = Brush.verticalGradient(listOf(Color(blue.hi), Color(blue.lo))); val word = if (junction) L.t("Junction") else L.t("Exit")
+    if (small) Row(Modifier.height(36.dp).clip(RoundedCornerShape(13.dp)).background(fill).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (word.length <= 9) Tight(word, 13.sp, Color.White, FontWeight.Bold)
+        Tight(no, 21.sp, Color.White)
+    } else Column(Modifier.widthIn(min = 72.dp, max = 92.dp).height(70.dp).clip(RoundedCornerShape(20.dp)).background(fill).padding(horizontal = 9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Tight(word, if (word.length > 9) 10.5.sp else 12.5.sp, Color.White, FontWeight.Bold)
+        Tight(no, if (no.length > 3) 22.sp else 31.sp, Color.White)
     }
 }
 
@@ -191,138 +182,136 @@ private fun Lights(count: Int, c: Vw, deep: Color, small: Boolean) {
     }
 }
 
+/** The turn after this one: a round field on the right, or [small] beside the distance. */
 @Composable
-private fun Then(engine: NavEngine, t: TurnInfo, c: Vw) {
+private fun Then(engine: NavEngine, t: TurnInfo, c: Vw, small: Boolean) {
     val next = t.thenManeuver ?: return
-    Column(Modifier.size(62.dp).clip(CircleShape).background(c.tile), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-        Tight(L.t("then"), 11.sp, c.sub)
-        TurnArt(engine, remember(next, t.thenExit, t.thenRbIn, t.thenRbOut) { Turn(next, t.thenExit, t.thenRbIn, t.thenRbOut) }, if (next.uppercase().startsWith("ROUNDABOUT")) 32.dp else 25.dp, c.text, c.tile, faint(c), number = t.thenExit > 0)
-    }
+    val round = next.uppercase().startsWith("ROUNDABOUT")
+    val art: @Composable (Dp) -> Unit = { s -> TurnArt(engine, remember(next, t.thenExit, t.thenRbIn, t.thenRbOut) { Turn(next, t.thenExit, t.thenRbIn, t.thenRbOut) }, if (round) s * 1.2f else s, c.text, c.tile, faint(c), number = t.thenExit > 0) }
+    if (small) Row(Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(c.tile).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) { Tight(L.t("then"), 14.sp, c.sub, FontWeight.Bold); art(25.dp) }
+    else Column(Modifier.size(70.dp).clip(CircleShape).background(c.tile), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) { Tight(L.t("then"), 12.sp, c.sub, FontWeight.Bold); art(30.dp) }
 }
 
 @Composable
-private fun Pill(s: String, fill: Color, ink: Color) = Tight(s, 14.sp, ink, modifier = Modifier.clip(RoundedCornerShape(50)).background(fill).padding(horizontal = 13.dp, vertical = 7.dp))
+private fun Pill(s: String, fill: Color, ink: Color) = Tight(s, 14.sp, ink, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(fill).padding(horizontal = 13.dp, vertical = 9.dp))
 
 /** How wide the line of [line] is at [f]. */
 @Composable
-private fun lineWidth(line: RoadSigns.Line, f: TextUnit): Dp {
+private fun lineWidth(line: RoadSigns.Line, f: TextUnit, uk: Boolean): Dp {
     val m = rememberTextMeasurer(); val d = LocalDensity.current
     return remember(line.ref, line.name, f, d) {
         with(d) {
-            val em = f.toDp() * 0.88f
-            val sign = if (line.ref.isEmpty()) 0.dp else m.measure(line.ref, TextStyle(fontSize = f * 0.81f, fontWeight = FontWeight.Bold, fontFamily = AppFont), maxLines = 1).size.width.toDp() + em * 1.36f + 7.dp
-            val name = if (line.name.isEmpty()) 0.dp else m.measure(line.name, TextStyle(fontSize = f, fontWeight = FontWeight.Medium, fontFamily = AppFont), maxLines = 1).size.width.toDp()
+            val em = f.toDp() * 0.86f
+            val sign = if (line.ref.isEmpty()) 0.dp else m.measure(RoadSigns.spaced(line.ref, uk), TextStyle(fontSize = f * 0.79f, fontWeight = FontWeight.ExtraBold, fontFamily = AppFont), maxLines = 1).size.width.toDp() + em * 1.36f + 8.dp
+            val name = if (line.name.isEmpty()) 0.dp else m.measure(line.name, TextStyle(fontSize = f, fontWeight = FontWeight.Bold, fontFamily = AppFont), maxLines = 1).size.width.toDp()
             sign + name + 2.dp
         }
     }
 }
 
+/** The cards' corners. */
+private val CardShape = RoundedCornerShape(30.dp)
+
 @Composable
 internal fun DesignTurnCard(engine: NavEngine, t: TurnInfo, design: String, slim: Boolean, footer: (@Composable () -> Unit)?, footerFill: Color) {
     val c = LocalVw.current
     val surface = c.surface.copy(alpha = 1f)
-    val deep = darkBox(c)
     val report = LocalCardBottom.current
+    val open = Modifier.clickable { engine.itineraryOpen = true }
+    Column(Modifier.fillMaxWidth().onGloballyPositioned { report?.invoke(it.boundsInRoot().bottom) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (slim) {
+            val turn = remember(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) { Turn(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) }
+            Row(Modifier.fillMaxWidth().panel(8.dp, RoundedCornerShape(22.dp), surface).then(open).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(engine, t, turn, c, 48.dp, true)
+                Far(Geo.fmtDist(t.dist, engine.imperial), 25.sp, c.text, Modifier.padding(start = 11.dp))
+                Spacer(Modifier.weight(0.1f))
+                RoadLine(engine, remember(t.street, t.ref, t.sign) { RoadSigns.line(t.street, t.ref, t.sign) }, 16.sp, nameInk(c), Modifier.weight(1f, fill = false).padding(start = 8.dp))
+            }
+        } else Column(Modifier.fillMaxWidth().panel(10.dp, CardShape, surface).then(open)) { Head(engine, t, design, c, false) }
+        if (footer != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(footerFill)) { footer() }
+    }
+}
+
+private fun nameInk(c: Vw): Color = if (c.dark) lerp(c.sub, c.text, 0.75f) else lerp(c.sub, c.text, 0.45f)
+
+/** The arrow in its ring, which fills over the last 450 m. */
+@Composable
+private fun Field(engine: NavEngine, t: TurnInfo, turn: Turn, c: Vw, s: Dp, number: Boolean) {
+    val deep = darkBox(c); val near = ((450.0 - t.dist) / 450.0).coerceIn(0.0, 1.0).toFloat()
+    TurnField(s, near, c.accent, lerp(c.tile, c.text, 0.05f), deep) { TurnArt(engine, turn, s * (if (turn.round) 0.82f else 0.60f), c.accent, deep, faint(c), number = number) }
+}
+
+/**
+ * What the card says: the arrow in its ring, how far, the road, what else matters, and the lanes. The opened list has the same on top
+ * ([listed]: without the lanes' box when there's nothing to choose), so the card grows into the list instead of being swapped for it.
+ */
+@Composable
+private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: Boolean) {
+    val deep = darkBox(c)
     val closeupHasLanes = !engine.alertsUnderTurn && !engine.minimalHud && laneCloseupUp(engine)
-    val laneOn = engine.prefs.b(PreferenceKeys.LANE_STRIP, true)
-    val lanes = if (laneOn && !closeupHasLanes && !slim) t.lanes?.takeIf { it.lanes.isNotEmpty() } else null
-    val advice = if (lanes == null && !slim) t.laneAdvice else null
+    val lanes = if (engine.prefs.b(PreferenceKeys.LANE_STRIP, true) && !closeupHasLanes) t.lanes?.takeIf { it.lanes.isNotEmpty() } else null
+    val advice = if (lanes == null) t.laneAdvice else null
     val turn = remember(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) { Turn(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) }
     val line = remember(t.street, t.ref, t.sign) { RoadSigns.line(t.street, t.ref, t.sign) }
     val distance = Geo.fmtDist(t.dist, engine.imperial)
-    val near = ((450.0 - t.dist) / 450.0).coerceIn(0.0, 1.0).toFloat()
-    val then = if (slim) null else t.thenManeuver
-    val open = Modifier.clickable { engine.itineraryOpen = true }
     val u = t.maneuver.uppercase()
     val sets = when (t.landmark) { "" -> 0; L.t("At the lights") -> 1; L.t("At the second set of lights") -> 2; else -> -1 }
     val round = turn.round && t.exit > 0
     val junction = line.ref.isNotEmpty() && !engine.ukRoadBadges && RoadSigns.kind(line.ref) == RoadSigns.Kind.MOTORWAY
     val arrive = u.startsWith("ARRIVE")
     val side = if (u == "ARRIVE_LEFT") L.t("left side") else if (u == "ARRIVE_RIGHT") L.t("right side") else null
-    val field: @Composable (Dp, Boolean) -> Unit = { s, number ->
-        TurnField(s, near, c.accent, c.tile, deep) { TurnArt(engine, turn, s * (if (turn.round) 0.79f else 0.5f), c.accent, deep, faint(c), number = number) }
-    }
-    val dist: @Composable (TextUnit) -> Unit = { Tight(distance, it, c.text, FontWeight.ExtraBold) }
-
-    Column(Modifier.fillMaxWidth().onGloballyPositioned { report?.invoke(it.boundsInRoot().bottom) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (slim) Row(Modifier.fillMaxWidth().panel(8.dp, RoundedCornerShape(50), surface).then(open).padding(start = 6.dp, end = 18.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            field(44.dp, true)
-            Box(Modifier.padding(start = 10.dp)) { dist(23.sp) }
-            Spacer(Modifier.weight(0.1f))
-            RoadLine(engine, line, 15.sp, c.sub, Modifier.weight(1f, fill = false).padding(start = 8.dp))
-        } else {
-            val shape = RoundedCornerShape(if (lanes != null) 44.dp else 48.dp)
-            Column(Modifier.fillMaxWidth().panel(10.dp, shape, surface).then(open)) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val wide = maxWidth
-                    // (what can stand on the right, the most important first; the rest goes small beside the distance)
-                    val big: (@Composable () -> Unit)?; val bigW: Dp
-                    val thenRight = design == "3" && then != null && !round && t.exitNo.isBlank() && !arrive
-                    when {
-                        design != "3" -> { big = null; bigW = 0.dp }
-                        round -> { big = { Exits(t, turn, c, false) }; bigW = if (turn.arms == null) 40.dp else 102.dp }
-                        t.exitNo.isNotBlank() -> { big = { ExitSign(t.exitNo, junction, c, false) }; bigW = 74.dp }
-                        side != null -> { big = { Pill(side, Color(0xFF4FD18B), Color(0xFF06210F)) }; bigW = 78.dp }
-                        thenRight -> { big = { Then(engine, t, c) }; bigW = 62.dp }
-                        sets > 0 -> { big = { Lights(sets, c, deep, false) }; bigW = if (sets > 1) 54.dp else 30.dp }
-                        else -> { big = null; bigW = 0.dp }
-                    }
-                    val f = 16.5.sp
-                    val need = lineWidth(line, f)
-                    val room = wide - 8.dp - 74.dp - 13.dp
-                    // too long for the space beside it: it moves up next to the distance and the name gets the whole width
-                    val up = big != null && !thenRight && need > room - bigW - 28.dp
-                    val small: @Composable () -> Unit = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (sets > 0 && (design != "3" || big != null && (up || round || t.exitNo.isNotBlank() || side != null || thenRight))) Lights(sets, c, deep, true)
-                            if (sets < 0) Tight(t.landmark, 12.5.sp, c.sub)
-                            if (design == "3" && up) { if (round) Exits(t, turn, c, true) else if (t.exitNo.isNotBlank()) ExitSign(t.exitNo, junction, c, true) else if (side != null) Tight(side, 13.sp, Color(0xFF4FD18B)) }
-                            if (design != "3") { if (t.exitNo.isNotBlank()) ExitSign(t.exitNo, junction, c, true); if (side != null) Tight(side, 13.sp, Color(0xFF4FD18B)) }
-                        }
-                    }
-                    val words: @Composable (TextUnit, TextUnit) -> Unit = { fd, fl ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { dist(fd); Spacer(Modifier.weight(1f)); small() }
-                            if (line.ref.isNotEmpty() || line.name.isNotEmpty()) RoadLine(engine, line, fl, c.sub.let { if (c.dark) lerp(it, c.text, 0.45f) else it })
-                            if (advice != null) Text(advice, color = c.sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    when (design) {
-                        "4" -> Row(Modifier.fillMaxWidth().heightIn(min = 94.dp).padding(start = 24.dp, end = 9.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f).padding(end = 12.dp)) { words(33.sp, 17.sp) }
-                            field(80.dp, true)
-                        }
-                        "5" -> {
-                            val one = advice == null && t.landmark.isBlank() && t.exitNo.isBlank() && side == null && need + 8.dp < wide - 7.dp - 52.dp - 12.dp - 118.dp
-                            if (one) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                field(52.dp, true)
-                                Box(Modifier.padding(start = 12.dp)) { dist(27.sp) }
-                                Spacer(Modifier.weight(1f))
-                                RoadLine(engine, line, 16.sp, if (c.dark) lerp(c.sub, c.text, 0.45f) else c.sub, Modifier.padding(start = 10.dp))
-                            } else Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(start = 8.dp, end = 22.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                field(64.dp, true)
-                                Box(Modifier.padding(start = 13.dp).weight(1f)) { words(26.sp, 16.sp) }
-                            }
-                        }
-                        else -> Row(Modifier.fillMaxWidth().heightIn(min = 90.dp).padding(start = 8.dp, end = if (big != null && !up) 15.dp else 22.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            field(74.dp, design != "3" || !round)
-                            Box(Modifier.padding(start = 13.dp).weight(1f)) { words(31.sp, f) }
-                            if (big != null && !up) Box(Modifier.padding(start = 12.dp)) { big() }
-                        }
-                    }
+    val green = Color(0xFF4FD18B)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // (a narrow card, on a split screen say, gets everything a little smaller)
+        val z = (maxWidth / 380.dp).coerceIn(0.74f, 1f)
+        val ring = (when (design) { "4" -> 94.dp; "5" -> 64.dp; else -> 88.dp }) * z
+        val fd = (when (design) { "1" -> 41.sp; "4" -> 45.sp; "5" -> 31.sp; else -> 38.sp }) * z
+        val f = (when (design) { "4" -> 21.sp; "1" -> 20.sp; "5" -> 18.sp; else -> 19.sp }) * z
+        val need = lineWidth(line, f, engine.ukRoadBadges)
+        val room = maxWidth - ring - 38.dp
+        // the one thing that matters most after the turn itself: large on the right, or, where the road's name needs the room, small beside the distance
+        val what = when { round -> 1; t.exitNo.isNotBlank() -> 2; side != null -> 3; t.thenManeuver != null && !arrive -> 4; sets > 0 -> 5; else -> 0 }
+        val bigW = when (what) { 2 -> 92.dp; 3 -> 92.dp; 4 -> 70.dp; 5 -> if (sets > 1) 54.dp else 30.dp; else -> 0.dp }
+        val large = design == "3" && !listed && what >= 2 && lanes == null && need < room - bigW - 14.dp
+        @Composable fun extra(small: Boolean) { when (what) {
+            1 -> Exits(t, turn, c, small)
+            2 -> ExitSign(t.exitNo, junction, c, small)
+            3 -> Pill(side.orEmpty(), green, Color(0xFF06210F))
+            4 -> Then(engine, t, c, small)
+            5 -> Lights(sets, c, deep, small)
+        } }
+        val words: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Far(distance, fd, c.text); Spacer(Modifier.weight(1f))
+                    if (what != 0 && !large) extra(true) else if (sets < 0) Tight(t.landmark, 12.5.sp, c.sub, FontWeight.Bold)
+                    else if (sets > 0 && what != 5) Lights(sets, c, deep, true)
                 }
-                if (lanes != null) Lanes(lanes, t.maneuver, deep, c.accent, faint(c), lerp(deep, c.text, 0.2f), if (design == "5") 44.dp else 48.dp, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
-            }
-            // the turn after this one, where the card itself doesn't show it
-            val shown = design == "3" && !round && t.exitNo.isBlank() && !arrive
-            if (then != null && !shown) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                Row(Modifier.panel(6.dp, RoundedCornerShape(50), surface).then(open).padding(start = 14.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Tight(L.t("then"), 14.sp, c.sub)
-                    TurnArt(engine, remember(then, t.thenExit, t.thenRbIn, t.thenRbOut) { Turn(then, t.thenExit, t.thenRbIn, t.thenRbOut) }, if (then.uppercase().startsWith("ROUNDABOUT")) 32.dp else 24.dp, c.text, surface, faint(c), number = t.thenExit > 0)
-                }
+                if (line.ref.isNotEmpty() || line.name.isNotEmpty()) (need > (if (large) room - bigW - 14.dp else room)).let { two -> RoadLine(engine, line, if (two) f * 0.88f else f, nameInk(c), lines = if (two) 2 else 1) }
+                if (advice != null) Text(advice, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (footer != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(footerFill)) { footer() }
+        Column {
+            when (design) {
+                "4" -> Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).padding(end = 12.dp)) { words() }
+                    Field(engine, t, turn, c, ring, true)
+                }
+                "5" -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Field(engine, t, turn, c, ring, true)
+                    // (one line while it all fits on one)
+                    if (what == 0 && advice == null && sets == 0 && need < room - 118.dp * z) {
+                        Far(distance, fd, c.text, Modifier.padding(start = 12.dp)); Spacer(Modifier.weight(1f)); RoadLine(engine, line, f, nameInk(c), Modifier.padding(start = 10.dp))
+                    } else Box(Modifier.padding(start = 13.dp).weight(1f)) { words() }
+                }
+                else -> Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Field(engine, t, turn, c, ring, true)
+                    Box(Modifier.padding(start = 14.dp).weight(1f)) { words() }
+                    if (large) Box(Modifier.padding(start = 12.dp)) { extra(false) }
+                }
+            }
+            if (lanes != null) Lanes(lanes, t.maneuver, c, if (design == "5") 54.dp else 60.dp, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
+        }
     }
 }
 
@@ -331,10 +320,10 @@ internal fun DesignTurnCard(engine: NavEngine, t: TurnInfo, design: String, slim
 /** Which of the two was open last: it opens there again. */
 private var showWhole by mutableStateOf(false)
 
-/** Every turn still ahead, or the longer roads of the route; behaves as the original list (tap a turn to see it, avoid a road, closes by itself). */
+/** The turn card grown downwards: every turn still ahead, or the longer roads of the route (tap a turn to see it, avoid a road, closes by itself). */
 @Composable
 internal fun DesignTurnList(engine: NavEngine) {
-    @Suppress("UNUSED_VARIABLE") val tick = engine.turn
+    val now = engine.turn
     val rows = engine.itinerary()
     val c = LocalVw.current
     val surface = c.surface.copy(alpha = 1f)
@@ -345,76 +334,96 @@ internal fun DesignTurnList(engine: NavEngine) {
     LaunchedEffect(moving) { if (moving) touched++ }
     LaunchedEffect(touched, moving, showWhole) { if (!moving) { delay(if (showWhole) 12_000 else 6_000); engine.closeItinerary() } }
     LaunchedEffect(rows.isEmpty()) { if (rows.isEmpty()) engine.closeItinerary() }
+    // (what's left of the screen under the turn itself)
+    val most = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 330).coerceIn(130, 400).dp
 
-    Column(Modifier.fillMaxWidth().panel(12.dp, RoundedCornerShape(36.dp), surface).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(c.tile).padding(4.dp)) {
+    Column(Modifier.fillMaxWidth().panel(12.dp, CardShape, surface)) {
+        // the turn itself stays on top, as it was; tapped, the list goes again
+        if (now != null) Box(Modifier.clickable(onClickLabel = L.t("Close")) { engine.closeItinerary() }) { Head(engine, now, turnDesign(engine).let { if (it == "stock") "3" else it }, c, true) }
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = if (now == null) 10.dp else 0.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.tile).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((whole, name) in listOf(false to L.t("Steps"), true to L.t("Overview"))) {
                     val on = whole == showWhole
-                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(if (on) c.accent else Color.Transparent).clickable { showWhole = whole; touched++ }, contentAlignment = Alignment.Center) {
-                        Tight(name, 15.sp, if (on) c.onAccent else c.sub)
+                    Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(16.dp)).background(if (on) c.accent else Color.Transparent).clickable { showWhole = whole; touched++ }, contentAlignment = Alignment.Center) {
+                        Tight(name, 16.5.sp, if (on) accentInk(c) else c.sub, if (on) FontWeight.ExtraBold else FontWeight.Bold)
                     }
                 }
             }
-            Box(Modifier.size(48.dp).clip(CircleShape).background(c.tile).clickable(onClickLabel = L.t("Close")) { engine.closeItinerary() }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ExpandLess, L.t("Close"), tint = c.sub, modifier = Modifier.size(26.dp)) }
-        }
-        if (showWhole) Whole(engine, c, wholeState)
-        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp), state = listState) {
-            itemsIndexed(rows, key = { _, r -> r.index }) { i, row ->
-                val first = i == 0; val last = i == rows.size - 1; val sel = picked == row.index
-                val ink = if (first) c.text else lerp(c.sub, c.text, 0.75f)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(31.dp)).background(if (first || sel) c.tile else Color.Transparent).clickable { touched++; picked = row.index; engine.previewTurn(row) }) {
-                    Row(Modifier.fillMaxWidth().height(if (first) 62.dp else 53.dp).padding(start = 4.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tight(Geo.fmtDist(row.dist, engine.imperial), if (first) 17.5.sp else 15.5.sp, if (first) c.text else c.sub, modifier = Modifier.width(76.dp), weight = FontWeight.Bold)
-                        // the way as a line through the arrows
-                        val rail = lerp(c.tile, c.text, 0.06f)
-                        Box(Modifier.width(56.dp).height(if (first) 62.dp else 53.dp).drawBehind {
-                            val w = 6.dp.toPx(); val x = size.width / 2
-                            drawLine(rail, Offset(x, if (first) size.height / 2 else 0f), Offset(x, if (last) size.height / 2 else size.height), w)
-                        }, contentAlignment = Alignment.Center) {
-                            val s = if (first) 48.dp else 41.dp; val ground = if (first) c.accent else rail
-                            Box(Modifier.size(s).clip(CircleShape).background(ground), contentAlignment = Alignment.Center) {
-                                val t = remember(row.maneuver, row.exit, row.rbIn, row.rbOut) { Turn(row.maneuver, row.exit, row.rbIn, row.rbOut, row.rbExits) }
-                                TurnArt(engine, t, s * (if (t.round) 0.92f else 0.56f), if (first) c.onAccent else c.text, ground, if (first) lerp(c.accent, Color.Black, 0.22f) else faint(c))
-                            }
-                        }
-                        val line = remember(row.road, row.ref, row.sign) { if (row.road.isEmpty() && row.ref.isEmpty()) RoadSigns.Line("", row.text) else RoadSigns.line(row.road, row.ref, row.sign) }
-                        // (a long name gets smaller before it's cut short)
-                        val f = if (first) 18.5.sp else 17.sp
-                        BoxWithConstraints(Modifier.weight(1f).padding(start = 6.dp)) { RoadLine(engine, line, if (lineWidth(line, f) > maxWidth) 13.4.sp else f, ink) }
-                    }
-                    if (sel && row.road.isNotBlank()) Text(L.t("Avoid {0}", row.road), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 136.dp, end = 14.dp, bottom = 10.dp).clip(RoundedCornerShape(50)).background(c.text.copy(alpha = 0.14f)).clickable { engine.avoidTurnRoad(row) }.padding(horizontal = 14.dp, vertical = 7.dp))
+            if (showWhole) Whole(engine, c, wholeState, most)
+            else {
+                // (the first turn is the one above)
+                val left = if (now != null && rows.size > 1) rows.drop(1) else rows
+                LazyColumn(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(max = most), state = listState) {
+                    itemsIndexed(left, key = { _, r -> r.index }) { i, row -> Step(engine, row, i == 0, i == left.size - 1, picked == row.index, c) { touched++; picked = row.index; engine.previewTurn(row) } }
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().clickable(onClickLabel = L.t("Close")) { engine.closeItinerary() }.padding(top = 9.dp, bottom = 10.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(lerp(c.tile, c.text, 0.10f))) }
     }
 }
 
 @Composable
-private fun Whole(engine: NavEngine, c: Vw, state: androidx.compose.foundation.lazy.LazyListState) {
+private fun Step(engine: NavEngine, row: NavEngine.ItinRow, first: Boolean, last: Boolean, sel: Boolean, c: Vw, tap: () -> Unit) {
+    val rail = lerp(c.tile, c.text, 0.05f)
+    val turn = remember(row.maneuver, row.exit, row.rbIn, row.rbOut) { Turn(row.maneuver, row.exit, row.rbIn, row.rbOut, row.rbExits) }
+    val end = row.maneuver.uppercase().startsWith("ARRIVE")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (sel) c.tile else Color.Transparent).clickable { tap() }) {
+        Row(Modifier.fillMaxWidth().height(62.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // the way as a line through the arrows
+            Box(Modifier.width(60.dp).height(62.dp).drawBehind {
+                val x = size.width / 2
+                drawLine(rail, Offset(x, 0f), Offset(x, if (last) size.height / 2 else size.height), 6.dp.toPx())
+            }, contentAlignment = Alignment.Center) {
+                val ground = if (end && last) Color(0xFF4FD18B) else rail
+                Box(Modifier.size(50.dp).clip(CircleShape).background(ground), contentAlignment = Alignment.Center) {
+                    TurnArt(engine, turn, if (turn.round) 47.dp else if (end) 27.dp else 32.dp, if (end && last) Color(0xFF06210F) else c.text, ground, lerp(c.tile, c.text, 0.34f))
+                }
+            }
+            val line = remember(row.road, row.ref, row.sign, row.text) { if (row.road.isEmpty() && row.ref.isEmpty()) RoadSigns.Line("", row.text) else RoadSigns.line(row.road, row.ref, row.sign) }
+            BoxWithConstraints(Modifier.weight(1f).padding(start = 9.dp, end = 8.dp)) { (lineWidth(line, 18.sp, engine.ukRoadBadges) > maxWidth).let { two -> RoadLine(engine, line, if (two) 16.sp else 18.sp, c.text, lines = if (two) 2 else 1) } }
+            Far(Geo.fmtDist(row.dist, engine.imperial), 20.sp, lerp(c.sub, c.text, 0.6f))
+        }
+        if (sel && row.road.isNotBlank()) Text(L.t("Avoid {0}", row.road), color = c.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 69.dp, end = 12.dp, bottom = 11.dp).clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = 0.14f)).clickable { engine.avoidTurnRoad(row) }.padding(horizontal = 14.dp, vertical = 9.dp))
+    }
+}
+
+@Composable
+private fun Whole(engine: NavEngine, c: Vw, state: androidx.compose.foundation.lazy.LazyListState, most: Dp) {
     val e = engine.eta
     // (put together again only every half kilometre: the first road gets shorter as you drive)
     val legs = remember(engine.itinerary().size, ((e?.dist ?: 0.0) / 500).toInt()) { engine.routeLegs() }
-    val high = remember(legs) { RouteLegs.heights(legs, 40f, 92f) }
-    if (e != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        @Composable fun one(i: ImageVector, s: String, col: Color, tint: Color) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon(i, null, tint = tint, modifier = Modifier.size(19.dp)); Tight(s, 17.sp, col, FontWeight.ExtraBold) }
-        one(Icons.Rounded.Route, Geo.fmtDist(e.dist, engine.imperial), c.text, c.accent)
-        one(Icons.Rounded.Schedule, Geo.fmtDur(e.secs), Color(0xFF4FD18B), Color(0xFF4FD18B))
+    val green = Color(0xFF4FD18B).read()
+    if (e != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        @Composable fun one(i: ImageVector, s: String, col: Color, tint: Color) = Row(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(c.tile), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            Icon(i, null, tint = tint, modifier = Modifier.size(19.dp)); Tight(s, if (s.length > 8) 14.sp else 17.sp, col)
+        }
+        one(Icons.Rounded.Schedule, Geo.fmtDur(e.secs), green, green)
         one(Icons.Rounded.Flag, e.arrive, c.text, c.accent)
+        one(Icons.Rounded.Route, Geo.fmtDist(e.dist, engine.imperial), c.text, c.accent)
     }
     val themed = engine.prefs.s(PreferenceKeys.SIGN_COLS, "road") == "theme"
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).padding(horizontal = 8.dp), state = state) {
+    // each road's colour: its sign's, and where that's the app's own, another shade each time so two in a row stay apart
+    val cols = remember(legs, themed, c.accent) {
+        var k = 0
+        legs.map { leg ->
+            val kind = if (leg.ref.isEmpty()) null else if (engine.ukRoadBadges) (if (leg.ref.startsWith("M")) RoadSigns.Kind.MOTORWAY else RoadSigns.Kind.OTHER) else RoadSigns.kind(leg.ref)
+            if (kind == null) lerp(c.tile, c.text, 0.32f)
+            else if (themed || kind == RoadSigns.Kind.OTHER) (if (k++ % 2 == 0) c.accent else lerp(c.accent, Color.Black, 0.30f))
+            else Color(SignArt.cols(kind, false, c.accent.toArgb()).flat)
+        }
+    }
+    val sum = legs.sumOf { it.len }.coerceAtLeast(1.0)
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp, start = 2.dp, end = 2.dp).height(14.dp).clip(RoundedCornerShape(8.dp)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        legs.forEachIndexed { i, leg -> Box(Modifier.weight((leg.len / sum).toFloat().coerceAtLeast(0.03f)).height(14.dp).clip(RoundedCornerShape(3.dp)).background(cols[i])) }
+    }
+    val rule = lerp(c.surface.copy(alpha = 1f), c.text, 0.10f)
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = (most - 60.dp).coerceAtLeast(110.dp)), state = state) {
         itemsIndexed(legs) { i, leg ->
-            val kind = if (engine.ukRoadBadges || leg.ref.isEmpty()) (if (leg.ref.startsWith("M")) RoadSigns.Kind.MOTORWAY else RoadSigns.Kind.OTHER) else RoadSigns.kind(leg.ref)
-            val col = SignArt.cols(kind, themed, c.accent.toArgb())
-            Row(Modifier.fillMaxWidth().height((high.getOrNull(i) ?: 48f).dp), verticalAlignment = Alignment.CenterVertically) {
-                val a = 9.dp; val b = 3.dp
-                Box(Modifier.width(16.dp).height(((high.getOrNull(i) ?: 48f) - 3f).dp).clip(RoundedCornerShape(topStart = if (i == 0) a else b, topEnd = if (i == 0) a else b, bottomStart = if (i == legs.size - 1) a else b, bottomEnd = if (i == legs.size - 1) a else b))
-                    .background(Brush.horizontalGradient(listOf(Color(col.hi), Color(col.lo)))))
-                Box(Modifier.width(98.dp).padding(start = 15.dp)) { if (leg.ref.isNotEmpty()) RefSign(engine, leg.ref, 15.5.sp) }
-                Text(leg.name, color = c.text, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Tight(Geo.fmtDist(leg.len, engine.imperial), 16.sp, c.sub, modifier = Modifier.padding(start = 8.dp))
+            Row(Modifier.fillMaxWidth().height(56.dp).drawBehind { if (i > 0) drawLine(rule, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp, 32.dp).clip(RoundedCornerShape(4.dp)).background(cols[i]))
+                BoxWithConstraints(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) { val line = RoadSigns.Line(leg.ref, leg.name); (lineWidth(line, 18.sp, engine.ukRoadBadges) > maxWidth).let { two -> RoadLine(engine, line, if (two) 16.sp else 18.sp, c.text, lines = if (two) 2 else 1) } }
+                Far(Geo.fmtDist(leg.len, engine.imperial), 19.sp, c.text)
             }
         }
     }

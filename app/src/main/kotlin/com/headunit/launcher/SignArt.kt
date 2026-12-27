@@ -89,7 +89,8 @@ internal object SignArt {
         p.color = fill; c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
         if (dot != null) { p.color = dot; c.drawCircle(r.left + (side + d / 2) * k, r.centerY(), d / 2 * k, p) }
         else { p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f * k; p.color = edge; c.drawRoundRect(RectF(r).apply { inset(0.7f * k, 0.7f * k) }, r.height() / 2, r.height() / 2, p) }
-        val x0 = r.left + (side + lead) * k; val x1 = r.right - side * k; val m = (x0 + x1) / 2; val y = r.centerY()
-        return Stretch(bmp, k, m - 1 to m + 1, listOf(y - 4 to y - 2, y + 2 to y + 4), RectF(x0, r.top, x1, r.bottom))
+        val x0 = r.left + (side + lead) * k; val x1 = r.right - side * k; val m = (x0 + x1) / 2
+        // (only ever drawn out sideways, and its whole height is said to be for the writing: otherwise the dot is pulled into an oval)
+        return Stretch(bmp, k, m - 1 to m + 1, emptyList(), RectF(x0, 0f, x1, all.bottom))
     }
 }

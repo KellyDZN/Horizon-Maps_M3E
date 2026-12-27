@@ -72,9 +72,34 @@ class DriveLogTest {
     }
 
     @Test fun coloursAndShortStretches() {
-        assertEquals(0xFFFF4D4D.toInt(), DriveMath.colour(0.0)); assertEquals(0xFF4FA3FF.toInt(), DriveMath.colour(100.0)); assertEquals(0xFFFF5FC8.toInt(), DriveMath.colour(260.0))
+        assertEquals(0xFFEB37B0.toInt(), DriveMath.colour(100.0))
         val along = DoubleArray(10) { it * 100.0 }
         val on = booleanArrayOf(true, true, true, true, false, true, true, true, true, true)
         assertTrue(DriveMath.calm(on, along, 150.0).all { it })
+    }
+
+    @Test fun pauseButtonMakesAShortStopABreak() {
+        go(120, 72.0); go(20, 0.0); rec.pause(true); go(50, 0.0); rec.pause(false); go(60, 72.0)
+        val d = rec.data()!!
+        assertEquals(0.0, d.b.last() / 10.0, 3.0)
+        assertTrue(d.halts.single().rest)
+    }
+
+    @Test fun stretchesTakeTheWholeTime() {
+        go(300, 90.0); go(200, 0.0); go(100, 72.0)
+        val d = rec.data()!!; val a = DriveMath.along(d); val took = DriveMath.took(d, a)
+        assertEquals(d.drive.toDouble(), took.sum(), 3.0)
+        // (plan: 72 km/h)
+        val p = DriveMath.pieces(d, a)
+        assertEquals(a.last() / 12 / 20.0, took[2] + p[2], 2.0)
+    }
+
+    @Test fun colours() {
+        assertEquals(0xFF483E90.toInt(), DriveMath.colour(0.0)); assertEquals(0xFFFDF299.toInt(), DriveMath.colour(400.0))
+        val p = doubleArrayOf(-100.0, 46.0, 25.0, 45.0, 62.0, -88.0, 24.0, 6.0, 12.0, 45.0, 38.0, 62.0)
+        assertEquals(listOf(3, 2, 1, 2, 3, 3, 1, 0, 0, 2, 2, 3), p.map { DriveMath.strength(it, p) })
+        assertEquals(DriveMath.gainColour(62.0, p), DriveMath.gainAt(4.5 / 12 * 100, 100.0, p))
+        for (i in 0..1000) DriveMath.gainAt(i / 10.0, 100.0, p)
+        assertEquals(0, DriveMath.strength(3.0, doubleArrayOf(3.0, -1.0)))
     }
 }

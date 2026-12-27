@@ -3402,11 +3402,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         driveImgs.clear()
         addS(st, GeoJsonSource.Builder("dl-drive").featureCollection(driveFeats()).tolerance(0.2).build())
         addS(st, GeoJsonSource.Builder("dl-drive-pts").featureCollection(empty()).build())
+        addL(st, LineLayer("dl-drive-glow", "dl-drive").filter(Expression.eq(Expression.get("g"), Expression.literal(true))).lineColor(Expression.toColor(Expression.get("c"))).lineWidth(26.0).lineBlur(20.0).lineOpacity(0.75).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
         addL(st, LineLayer("dl-drive-case", "dl-drive").lineColor(landInk()).lineWidth(11.0).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
         addL(st, LineLayer("dl-drive-line", "dl-drive").lineColor(Expression.toColor(Expression.get("c"))).lineWidth(6.5).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
         addL(st, SymbolLayer("dl-drive-l", "dl-drive-pts").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).symbolSortKey(Expression.get("z")))
-        pushDriveMarks()
+        pushDriveMarks(); if (driveOpen) { aside.clear(); standAside(true) }
         // the spot you tapped or held on the map (while its card is open): the destination's red pin, a little smaller
         addImg(st, "dl-tap-pin", tapPinBitmap())
         addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin").iconAnchor(IconAnchor.BOTTOM)
@@ -4512,19 +4513,38 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setHazards(list: List<Pair<LL, Int>>) { hazards = list; pushHazards() }
 
     // ---- a recorded drive (ui/DrivesPage.kt) ----
-    private var driveLines: List<Pair<String, List<LL>>> = emptyList()
+    /** A stretch of the road in its colour (#RRGGBB); [glow]: the one picked. */
+    class DriveLine(val colour: String, val pts: List<LL>, val glow: Boolean = false)
+    private var driveLines: List<DriveLine> = emptyList()
     private var driveMarks: List<Pair<LL, String>> = emptyList()
     private val driveImgs = HashSet<String>()
+    private var driveOpen = false
+    // what would lie on the road while a drive is looked at, and whether it was to be seen before
+    private val aside = HashMap<String, String>()
+    private val asideIds = listOf("dl-me-arrow", "dl-me-halo", "dl-me-glow-l", "dl-me-model-a", "dl-me-model-b", "dl-signals", "dl-sig-model", "dl-sig-lens", "dl-sign-model", "dl-sign-lens")
+    private fun standAside(on: Boolean) {
+        val st = style ?: return
+        for (id in asideIds) try {
+            if (!st.styleLayerExists(id)) continue
+            if (on) { if (id !in aside) { aside[id] = st.getStyleLayerProperty(id, "visibility").value.contents as? String ?: "visible"; st.setStyleLayerProperty(id, "visibility", Value.valueOf("none")) } }
+            else aside[id]?.let { st.setStyleLayerProperty(id, "visibility", Value.valueOf(it)) }
+        } catch (e: Throwable) { }
+        if (!on) aside.clear()
+    }
 
-    /** [lines]: stretches of the road, each in its colour (#RRGGBB). [marks]: start, end, stand, rest, and dot for the place picked. Empty: gone. */
-    fun setDrive(lines: List<Pair<String, List<LL>>>, marks: List<Pair<LL, String>>) = main0.post {
+    /**
+     * [lines]: the road. [marks]: "start", "end", "stand", "rest", "dot" for the place picked; "stand:0:21" a stand with its time and
+     * "gain:+1:02:#3DF5A0" the minutes of a stretch. [open]: a drive's page is up; your own arrow and the traffic lights stay out of its way.
+     */
+    fun setDrive(lines: List<DriveLine>, marks: List<Pair<LL, String>>, open: Boolean = true) = main0.post {
         val same = driveLines === lines
         driveLines = lines; driveMarks = marks
+        if (open != driveOpen) { driveOpen = open; standAside(open); placeLocator() }
         if (!same) try { src("dl-drive")?.featureCollection(driveFeats()) } catch (e: Exception) { }
         pushDriveMarks()
     }
     private fun driveFeats(): FeatureCollection =
-        FeatureCollection.fromFeatures(driveLines.filter { it.second.size > 1 }.map { (c, p) -> line(p).also { it.addStringProperty("c", c) } })
+        FeatureCollection.fromFeatures(driveLines.filter { it.pts.size > 1 }.map { l -> line(l.pts).also { it.addStringProperty("c", l.colour); it.addBooleanProperty("g", l.glow) } })
     private fun pushDriveMarks() {
         val st = style ?: return
         val s = src("dl-drive-pts") ?: return
@@ -4537,6 +4557,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
     private fun driveMark(k: String): Bitmap {
         val dm = ctx.resources.displayMetrics; val d = dm.density
+        if (k.startsWith("stand:") || k.startsWith("rest:") || k.startsWith("gain:")) return drivePill(k, d, dm.densityDpi)
         val b = Bitmap.createBitmap((34 * d).toInt(), (34 * d).toInt(), Bitmap.Config.ARGB_8888)
         b.density = dm.densityDpi
         val c = Canvas(b); c.scale(d, d); c.translate(17f, 17f)
@@ -4550,6 +4571,25 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             "stand" -> { c.drawRoundRect(-3.6f, -7f, 3.6f, 7f, 2.4f, 2.4f, p); p.color = 0xFFFFB14A.toInt(); for (y in -1..1) c.drawCircle(0f, y * 4.3f, 1.5f, p) }
             "rest" -> { c.drawRoundRect(-5.6f, -4.6f, 3f, 4.4f, 2.2f, 2.2f, p); c.drawRect(-6.2f, 5.4f, 4.4f, 7f, p); p.style = Paint.Style.STROKE; p.strokeWidth = 1.7f; c.drawCircle(3.4f, -1.2f, 2.5f, p) }
         }
+        return b
+    }
+
+    /** A stand with how long it was, or the minutes of the stretch picked (that one stands above its place, so the road stays clear). */
+    private fun drivePill(k: String, d: Float, dpi: Int): Bitmap {
+        val gain = k.startsWith("gain:"); val text = if (gain) k.substring(5, k.length - 8) else k.substringAfter(':')
+        val fill = if (gain) android.graphics.Color.parseColor(k.takeLast(7)) else if (k.startsWith("rest")) 0xFFC9B6FF.toInt() else 0xFFFFB547.toInt()
+        val ink = SignArt.inkOn(fill)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG); val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = signFace; textSize = if (gain) 17f else 13f; color = ink }
+        val h = if (gain) 34f else 26f; val ring = 3.5f; val lead = if (gain) 14f else 23f; val w = lead + tp.measureText(text) + (if (gain) 14f else 10f)
+        val tall = if (gain) (h + ring * 2) * 2 + 34f else h + ring * 2
+        val b = Bitmap.createBitmap(((w + ring * 2) * d).toInt() + 1, (tall * d).toInt() + 1, Bitmap.Config.ARGB_8888); b.density = dpi
+        val c = Canvas(b); c.scale(d, d); c.translate(ring, ring)
+        p.color = android.graphics.Color.parseColor(landInk()); c.drawRoundRect(-ring, -ring, w + ring, h + ring, h / 2 + ring, h / 2 + ring, p)
+        p.color = fill; c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, p)
+        p.color = ink
+        if (k.startsWith("stand")) { c.drawRoundRect(9f, 6f, 17f, 20f, 2.6f, 2.6f, p); p.color = fill; for (y in 0..2) c.drawCircle(13f, 9f + y * 4f, 1.4f, p) }
+        else if (k.startsWith("rest")) { c.drawRoundRect(8.5f, 8f, 11.5f, 18f, 1.4f, 1.4f, p); c.drawRoundRect(14f, 8f, 17f, 18f, 1.4f, 1.4f, p) }
+        c.drawText(text, lead, h / 2 - (tp.ascent() + tp.descent()) / 2, tp)
         return b
     }
 
@@ -4610,6 +4650,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         roadArtChanged()
     }
 
+    /** Where you are ("DE"), for road numbers whose data doesn't say. */
+    private var country = prefs.s(PreferenceKeys.COUNTRYDETECTED, "").uppercase()
+    fun setCountry(c: String) { if (c.uppercase() != country) { country = c.uppercase(); relabel() } }
+
     private val labelIds = listOf("dl-lb-far", "dl-lb-street", "dl-lb-quarter", "dl-lb-town", "dl-lb-ref")
     private var relabelAsked = false
     /** Draws the names again in the look they have now (once, however many things changed at the same moment). */
@@ -4669,7 +4713,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // (how many show depends on how far out the map is: only the big ones from afar, every village close in)
             layer("dl-lb-town", "place_label", "[\"all\",[\"==\",[\"get\",\"class\"],\"settlement\"],[\"<=\",[\"get\",\"filterrank\"],3],[\"step\",[\"zoom\"],[\"<=\",[\"get\",\"symbolrank\"],6],5,[\"<=\",[\"get\",\"symbolrank\"],8],7,[\"<=\",[\"get\",\"symbolrank\"],10],9,[\"<=\",[\"get\",\"symbolrank\"],12],10.5,[\"<=\",[\"get\",\"symbolrank\"],14],12,true]]",
                 "\"text-field\":$name,\"text-font\":$bold,\"text-max-width\":30,\"text-size\":[\"match\",[\"get\",\"type\"],\"city\",17,\"town\",14,12.5],\"symbol-sort-key\":[\"get\",\"symbolrank\"]," +
-                    "\"icon-image\":[\"match\",[\"get\",\"type\"],\"city\",\"dl-town-l\",\"town\",\"dl-town-m\",\"dl-town-s\"],\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[4,0,4,0],\"icon-padding\":10,\"text-padding\":4",
+                    "\"icon-image\":[\"match\",[\"get\",\"type\"],\"city\",\"dl-town-l\",\"town\",\"dl-town-m\",\"dl-town-s\"],\"icon-text-fit\":\"width\",\"icon-padding\":10,\"text-padding\":4",
                 "\"text-color\":\"${if (dark) "#F1F3FA" else "#1C2130"}\",\"text-emissive-strength\":1,\"icon-emissive-strength\":1", 3.0, 16.0)
         }
         if (ownStreets) {
@@ -4679,11 +4723,18 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     "\"text-size\":[\"interpolate\",[\"linear\"],[\"zoom\"],12,[\"match\",[\"get\",\"class\"],[$main],11,9.5],16,[\"match\",[\"get\",\"class\"],[$main],14.5,13],20,19]", plain(1.8), 12.0, 24.0)
             // road numbers: a motorway's in blue, a B road's in yellow, any other in the route's colour (or all in it)
             for (k in RoadSigns.Kind.values()) addStretch(st, "dl-ref-" + k.name.lowercase(), SignArt.badge(SignArt.cols(k, signsThemed, accent)))
+            fun list(l: List<String>) = l.joinToString(",") { "\"$it\"" }
+            val land0 = "[\"coalesce\",[\"get\",\"iso_3166_1\"],\"$country\"]"
+            // (a bare number gets its letter, see RoadSigns.full)
+            val bare = "[\"==\",[\"to-string\",[\"to-number\",[\"get\",\"ref\"],-1]],[\"get\",\"ref\"]]"
+            val isWay = "[\"match\",[\"get\",\"class\"],[\"motorway\",\"motorway_link\"],true,false]"; val isMain = "[\"match\",[\"get\",\"class\"],[\"trunk\",\"primary\"],true,false]"
+            val fedBare = "[\"all\",$bare,$isMain,[\"match\",$land0,[${list(RoadSigns.bLands)}],true,false]]"
+            val number = "[\"case\",[\"all\",$bare,$isWay,[\"match\",$land0,[${list(RoadSigns.aLands)}],true,false]],[\"concat\",\"A \",[\"get\",\"ref\"]],$fedBare,[\"concat\",\"B \",[\"get\",\"ref\"]],[\"get\",\"ref\"]]"
             fun pick(way: String, fed: String, other: String) = "[\"case\",[\"match\",[\"get\",\"class\"],[\"motorway\",\"motorway_link\"],true,false],\"$way\"," +
-                "[\"all\",[\"==\",[\"slice\",[\"get\",\"ref\"],0,1],\"B\"],[\"match\",[\"get\",\"class\"],[\"trunk\",\"primary\"],true,false]],\"$fed\",\"$other\"]"
+                "[\"all\",[\"==\",[\"slice\",[\"get\",\"ref\"],0,1],\"B\"],$isMain],\"$fed\",$fedBare,\"$fed\",\"$other\"]"
             val inks = RoadSigns.Kind.values().map { hex(SignArt.cols(it, signsThemed, accent).ink) }
             layer("dl-lb-ref", "road", "[\"all\",[\"has\",\"ref\"],[\"<=\",[\"length\",[\"get\",\"ref\"]],9],[\"step\",[\"zoom\"],[\"==\",[\"get\",\"class\"],\"motorway\"],9,[\"match\",[\"get\",\"class\"],[\"motorway\",\"trunk\",\"primary\"],true,false],11.5,[\"match\",[\"get\",\"class\"],[$main],true,false]]]",
-                "\"text-field\":[\"get\",\"ref\"],\"text-font\":$bold,\"text-size\":10.5,\"symbol-placement\":[\"step\",[\"zoom\"],\"point\",11,\"line\"],\"symbol-spacing\":420,\"text-rotation-alignment\":\"viewport\",\"icon-rotation-alignment\":\"viewport\",\"text-pitch-alignment\":\"viewport\",\"icon-pitch-alignment\":\"viewport\"," +
+                "\"text-field\":$number,\"text-font\":$bold,\"text-size\":10.5,\"symbol-placement\":[\"step\",[\"zoom\"],\"point\",11,\"line\"],\"symbol-spacing\":420,\"text-rotation-alignment\":\"viewport\",\"icon-rotation-alignment\":\"viewport\",\"text-pitch-alignment\":\"viewport\",\"icon-pitch-alignment\":\"viewport\"," +
                     "\"icon-image\":${pick("dl-ref-motorway", "dl-ref-federal", "dl-ref-other")},\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[2,7,2,7],\"icon-padding\":12",
                 "\"text-color\":${pick(inks[0], inks[1], inks[2])},\"text-emissive-strength\":1,\"icon-emissive-strength\":1", 6.0, 24.0)
         }
@@ -5876,7 +5927,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val p = me
         val bmp = spriteBmp
         fun gone(x: android.view.View) { if (x.visibility != android.view.View.GONE) x.visibility = android.view.View.GONE }
-        if (p == null || style == null) { gone(v); gone(roadView); return }
+        if (p == null || style == null || driveOpen) { gone(v); gone(roadView); return }
         val pt = try { mbMap.pixelForCoordinate(Point.fromLngLat(p.lon, p.lat)).let { android.graphics.PointF(it.x.toFloat(), it.y.toFloat()) } } catch (e: Throwable) { return }
         // the road name: drawn at 2x and shown at half, its top a little below the locator (lower when the view is flatter)
         val rb = (roadView.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
@@ -6459,7 +6510,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val ow = try { f.getStringProperty("oneway") } catch (e: Throwable) { null }
             val one = when (ow) { "true" -> true; "false" -> false; else -> null }
             // the road's name as the map shows it (or its number, "M27", when it has no name)
-            val no = try { f.getStringProperty("ref") } catch (e: Throwable) { null }.orEmpty().substringBefore(';').trim()
+            val no = try { f.getStringProperty("ref") } catch (e: Throwable) { null }.orEmpty().substringBefore(';').trim().let { RoadSigns.full(it, cls, (try { f.getStringProperty("iso_3166_1") } catch (e: Throwable) { null })?.uppercase() ?: country) }
             val nm = try { f.getStringProperty("name") } catch (e: Throwable) { null }?.takeIf { it.isNotBlank() } ?: no
             when (val g = f.geometry()) {
                 is LineString -> info += RoadPiece(g.coordinates(), cls, one, nm, no)

@@ -19,6 +19,12 @@ class RoadSignsTest {
         assertEquals(RoadSigns.Kind.MOTORWAY, RoadSigns.kind("M25", "motorway"))
     }
 
+    @Test fun bareNumbersGetTheirLetter() {
+        assertEquals("A 81", RoadSigns.full("81", "motorway", "DE")); assertEquals("B 28", RoadSigns.full("28", "primary", "DE")); assertEquals("B 463", RoadSigns.full("463", "trunk", "DE"))
+        assertEquals("353", RoadSigns.full("353", "secondary", "DE")); assertEquals("L 353", RoadSigns.full("L 353", "primary", "DE")); assertEquals("28", RoadSigns.full("28", "primary", "US"))
+        assertEquals("K 4725", RoadSigns.spaced("K4725", false)); assertEquals("M25", RoadSigns.spaced("M25", true)); assertEquals("L 353", RoadSigns.spaced("L 353", false))
+    }
+
     @Test fun splitsStreetNumberAndSign() {
         fun l(s: String, r: String = "", g: String = "") = RoadSigns.line(s, r, g).let { it.ref + "|" + it.name }
         assertEquals("L 353|Nagold", l("L 353", "", "Nagold"))

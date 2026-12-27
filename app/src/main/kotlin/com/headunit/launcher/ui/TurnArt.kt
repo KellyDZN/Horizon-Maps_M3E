@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +55,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The turn arrows with some depth to them: the way comes out of nowhere and gets brighter towards the head. Also the ring that says how
+ * The turn arrows with some depth to them: the way gets brighter towards the head. Also the ring that says how
  * close the turn is, and the road-number signs. All drawn, in the app's colours.
  */
 
@@ -107,8 +108,10 @@ private fun DrawScope.way(w: Way, wide: Float, head: Float, half: Float, color: 
         drawPath(top, cut); drawPath(top, cut, style = Stroke(wide * 0.9f, join = StrokeJoin.Round))
     }
     val base = Offset(bx, by)
-    drawPath(line, Brush.linearGradient(listOf(color.copy(alpha = 0.10f), color), w.pts.first(), base), style = Stroke(wide, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    val shine = Brush.linearGradient(listOf(lerp(color, Color.White, 0.42f), color), w.tip, base)
+    // (dark ones, on a coloured ground, are in one piece: shades in them would only look worn)
+    val flat = color.luminance() < 0.12f
+    drawPath(line, Brush.linearGradient(listOf(if (flat) color else lerp(color, Color.Black, 0.34f), if (flat) color else lerp(color, Color.Black, 0.10f)), w.pts.first(), base), style = Stroke(wide, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val shine = if (flat) Brush.linearGradient(listOf(color, color), w.tip, base) else Brush.linearGradient(listOf(lerp(color, Color.White, 0.14f), color), w.tip, base)
     drawPath(top, shine); drawPath(top, shine, style = Stroke(soft, join = StrokeJoin.Round))
 }
 
@@ -121,9 +124,9 @@ internal fun DrawScope.depthTurn(angle: Float, color: Color) {
 internal fun DrawScope.depthFlag(color: Color) {
     val s = size.minDimension / 24f
     scale(s, s, Offset.Zero) {
-        drawLine(Brush.linearGradient(listOf(color.copy(alpha = 0.15f), color), Offset(6f, 21f), Offset(6f, 8f)), Offset(6f, 21f), Offset(6f, 3.5f), 4.6f, StrokeCap.Round)
+        drawLine(Brush.linearGradient(listOf(if (color.luminance() < 0.12f) color else lerp(color, Color.Black, 0.34f), color), Offset(6f, 21f), Offset(6f, 8f)), Offset(6f, 21f), Offset(6f, 3.5f), 4.6f, StrokeCap.Round)
         val f = Path().apply { moveTo(7f, 4f); lineTo(19.5f, 4f); lineTo(16f, 8.5f); lineTo(19.5f, 13f); lineTo(7f, 13f); close() }
-        val shine = Brush.linearGradient(listOf(color, lerp(color, Color.White, 0.42f)), Offset(6f, 13f), Offset(20f, 4f))
+        val shine = Brush.linearGradient(listOf(color, if (color.luminance() < 0.12f) color else lerp(color, Color.White, 0.14f)), Offset(6f, 13f), Offset(20f, 4f))
         drawPath(f, shine); drawPath(f, shine, style = Stroke(1.8f, join = StrokeJoin.Round))
     }
 }
@@ -164,8 +167,8 @@ internal fun TurnArt(engine: NavEngine, t: Turn, size: Dp, color: Color, ground:
                 } else drawCircle(ground, 18.4f, mid)
             }
         }
-        if (number && t.exit > 0) Text("${t.exit}", color = lerp(color, Color.White, 0.75f).copy(alpha = 1f), fontSize = with(LocalDensity.current) { (size * 0.27f).toSp() }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false,
-            style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+        if (number && t.exit > 0) Text("${t.exit}", color = if (color.luminance() < 0.12f) color else lerp(color, Color.White, 0.75f).copy(alpha = 1f), fontSize = with(LocalDensity.current) { (size * 0.27f).toSp() }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false,
+            style = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
     }
 }
 
@@ -175,12 +178,11 @@ internal fun TurnField(size: Dp, near: Float, accent: Color, tile: Color, deep: 
     val f by animateFloatAsState(near.coerceIn(0f, 1f), if (AppLook.anim) tween(700) else snap(), label = "near")
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val w = this.size.minDimension * 0.078f; val r = this.size.minDimension / 2 - w / 2
-            drawCircle(Brush.radialGradient(listOf(lerp(deep, tile, 0.85f), deep), Offset(center.x, this.size.height * 0.25f), this.size.minDimension * 0.85f), r)
-            drawCircle(lerp(tile, deep, 0.15f), r, style = Stroke(w))
-            drawCircle(lerp(deep, Color.Black, 0.3f), r + w * 0.36f, style = Stroke(w * 0.28f))
+            val w = this.size.minDimension * 0.082f; val r = this.size.minDimension / 2 - w / 2
+            drawCircle(Brush.radialGradient(listOf(lerp(deep, tile, 0.25f), deep), Offset(center.x, this.size.height * 0.25f), this.size.minDimension * 0.85f), r)
+            drawCircle(tile, r, style = Stroke(w))
             if (f > 0.004f) {
-                val lo = lerp(accent, Color.Black, 0.45f); val hi = lerp(accent, Color.White, 0.30f)
+                val lo = lerp(accent, Color.Black, 0.32f); val hi = lerp(accent, Color.White, 0.18f)
                 rotate(-90f) {
                     // (behind the start the dark end again, so the round start doesn't show the bright one)
                     drawArc(Brush.sweepGradient(0f to lo, f.coerceAtMost(0.955f) to hi, (f + 0.03f).coerceAtMost(0.965f) to hi, 0.97f to lo, 1f to lo), 0f, 360f * f.coerceAtMost(0.96f), false,
@@ -197,7 +199,7 @@ internal fun TurnField(size: Dp, near: Float, accent: Color, tile: Color, deep: 
 internal fun RefSign(engine: NavEngine, ref: String, f: TextUnit, modifier: Modifier = Modifier) {
     val uk = engine.ukRoadBadges
     val kind = RoadSigns.kind(ref, if (!uk) "" else if (ref.startsWith("M")) "motorway" else "road")
-    SignCapsule(ref, SignArt.cols(kind, engine.prefs.s(PreferenceKeys.SIGN_COLS, "road") == "theme", LocalVw.current.accent.toArgb()), f, modifier)
+    SignCapsule(RoadSigns.spaced(ref, uk), SignArt.cols(kind, engine.prefs.s(PreferenceKeys.SIGN_COLS, "road") == "theme", LocalVw.current.accent.toArgb()), f, modifier)
 }
 
 @Composable
@@ -210,15 +212,15 @@ internal fun SignCapsule(text: String, col: SignArt.Cols, f: TextUnit, modifier:
         val i = e * 0.15f
         drawRoundRect(Color(col.ink).copy(alpha = 0.9f), Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius(r - i), style = Stroke(e * 0.095f))
     }.padding(horizontal = em * 0.68f), contentAlignment = Alignment.Center) {
-        Text(text, color = Color(col.ink), fontSize = f * 0.92f, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+        Text(text, color = Color(col.ink), fontSize = f * 0.92f, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
     }
 }
 
-/** The road a turn leads onto: its number's sign, then its name, which is cut short when there's no room; the sign never is. */
+/** The road a turn leads onto: its number's sign, then its name (on two lines if [lines] says so), which is cut short when there's no room; the sign never is. */
 @Composable
-internal fun RoadLine(engine: NavEngine, line: RoadSigns.Line, f: TextUnit, color: Color, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (line.ref.isNotEmpty()) RefSign(engine, line.ref, f * 0.88f)
-        if (line.name.isNotEmpty()) Text(line.name, color = color, fontSize = f, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+internal fun RoadLine(engine: NavEngine, line: RoadSigns.Line, f: TextUnit, color: Color, modifier: Modifier = Modifier, lines: Int = 1) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (line.ref.isNotEmpty()) RefSign(engine, line.ref, f * 0.86f)
+        if (line.name.isNotEmpty()) Text(line.name, color = color, fontSize = f, lineHeight = f * 1.18f, fontWeight = FontWeight.Bold, fontFamily = AppFont, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
     }
 }

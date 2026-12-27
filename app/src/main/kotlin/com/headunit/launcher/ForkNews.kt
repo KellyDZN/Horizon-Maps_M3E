@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 7
+    const val NUMBER = 8
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,15 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Karte verfeinert, Rückblick neu", "Refined turn card, new look back", listOf(
+            Item("turn", "Navigationskarte verfeinert" to "Eine Karte mit runden Ecken, unsere Schrift in kräftig, größere Pfeile und ein größerer Ring. Lange Straßennamen bekommen eine zweite Zeile.", "Turn card refined" to "A card with round corners, our own bold lettering, larger arrows and a larger ring. Long road names get a second line."),
+            Item("turn", "Klare Spuren" to "Deine Spur ist farbig ausgefüllt, alle anderen sind grau.", "Clear lanes" to "Your lane is filled in colour, all the others are grey."),
+            Item("route", "Ausgeklappt" to "Die Karte bleibt oben stehen und wächst nach unten: Schritte oder Überblick.", "Opened" to "The card stays on top and grows downwards: steps or overview."),
+            Item("palette", "Neutrale Farben" to "Karten, Kacheln und Ränder sind in allen App-Farben fast schwarzgrau. Farbe haben Route, Pfeile und Knöpfe.", "Neutral colours" to "Cards, tiles and edges are nearly grey in every app colour. The route, the arrows and the buttons keep theirs."),
+            Item("speed", "Tempo im Rückblick" to "Zwei Griffe oder fünf Bereiche, um Teile der Fahrt zu zeigen. Neuer Farbverlauf bis 250 km/h.", "Speed in the look back" to "Two handles or five ranges to show parts of the drive. New colours up to 250 km/h."),
+            Item("clock", "Minuten im Rückblick" to "Dein Stand als Kurve und jeder Abschnitt mit Standzeiten. Tippe einen an, und die Karte zeigt nur ihn. Neue Fahrten zeigen auch, was durch Verkehr und Route kam.", "Minutes in the look back" to "Your balance as a line, and every stretch with its stands. Tap one and the map shows just that. New drives also show what came from traffic and route."),
+            Item("fix", "Behoben" to "Die Pause-Taste und Zwischenstopps zählen im Rückblick richtig. Autobahnen und Bundesstraßen haben auf der Karte wieder A und B.", "Fixed" to "The pause button and stops count correctly in the look back. Motorways and main roads have their A and B on the map again."),
+        )),
         Release("27.12.2026", "Neue Navigationskarte und Kartennamen", "New turn card and names on the map", listOf(
             Item("turn", "Vier neue Navigationskarten" to "Flacher und mit weniger Text. Pfeile mit Tiefe, ein Ring für den Fortschritt und die Spuren unten in der Karte. Umschalten unter Einstellungen, HUD.", "Four new turn cards" to "Lower and with less text. Arrows with depth, a ring that fills as you get closer, and the lanes at the bottom of the card. Change them in Settings, HUD."),
             Item("turn", "Kreisverkehr" to "Das Icon zeigt den Kreisverkehr, wie er wirklich ist, mit der Nummer deiner Ausfahrt.", "Roundabouts" to "The picture shows the roundabout as it really is, with your exit's number."),

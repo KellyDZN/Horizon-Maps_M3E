@@ -79,6 +79,11 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Turn card: a card with round corners instead of a pill, bold lettering in the app's own font, larger arrows and ring. The lanes to take are filled in colour, the others grey; long road names get a second line instead of being cut short
+- The list of turns: the turn card stays on top and grows downwards, with the steps or the overview under it
+- App colours: cards, tiles and edges are nearly grey in all of them, and the normal night maps darker and calmer; the route, the arrows and the buttons keep their colour
+- A drive's speed page: a hill of your speeds with two handles to pick any part of it, and five ranges to tap. New colours from violet to light yellow, up to 250 km/h (160 mph)
+- A drive's minutes page: the balance as a line along the drive, and all twelve stretches with the times you stood. Tap one to see just that part on the map; the more was gained or lost, the stronger its colour. New drives also show what came from traffic and route
 - New signs for speed cameras without white, in three designs, one of them with the speed limit in it
 - Location is off: a card in the app's own design with a button to the switch, instead of a system window; it goes as soon as location is on
 - Backup takes your recorded drives along
@@ -133,6 +138,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- A drive's minutes: a stop with the pause button on no longer counts as time lost, and the first new route after a stop or with another destination is counted correctly
+- Road numbers on the map: motorways and main roads have their A and B again, and B roads their yellow sign
+- The dot in the towns' pills is round
+- Looking back at a drive, your own arrow and the traffic lights no longer cover the road
 - Swap stretches and driving fun never showed on routes without a motorway
 - Waze alerts: also understands the second way a patched Waze shares its warnings, and the app's own cameras show in the pill over the speedometer
 - Waiting at a junction, the map and your arrow no longer swing round into the road you're about to take: they stay as you're standing and turn when you do (Settings, Screen & sizes, Map waits at junctions)

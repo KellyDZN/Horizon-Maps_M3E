@@ -48,6 +48,7 @@ class DriveStore(files: File) {
         if (d.hasPlan) o.put("b", steps(d.b))
         val h = JSONArray(); for (x in d.halts) { h.put(x.at); h.put(x.from); h.put(x.secs); h.put(if (x.rest) 1 else 0) }
         o.put("h", h).put("plan", d.plan).put("planned", d.planned).put("m", d.metres).put("mov", d.moving).put("top", d.top)
+        d.live?.let { o.put("live", it) }
         put(File(dir, "${d.start}.pts"), o.toString())
         // the small drawing of the road: 32 points of it in a square, north up
         val n = minOf(32, d.pts.size)
@@ -73,7 +74,7 @@ class DriveStore(files: File) {
         fun sums(k: String): IntArray { val a = o.optJSONArray(k) ?: return IntArray(pts.size) { DriveData.NONE }; var l = 0; return IntArray(a.length()) { l += a.getInt(it); l } }
         val h = o.optJSONArray("h") ?: JSONArray()
         val halts = (0 until h.length() / 4).map { DriveHalt(h.getInt(4 * it).coerceIn(0, pts.size - 1), h.getInt(4 * it + 1), h.getInt(4 * it + 2), h.getInt(4 * it + 3) == 1) }
-        val d = DriveData(id, pts, sums("t"), sums("v"), sums("b"), halts, o.optDouble("plan"), o.optDouble("planned"), o.getDouble("m"), o.getDouble("mov"), o.optDouble("top"))
+        val d = DriveData(id, pts, sums("t"), sums("v"), sums("b"), halts, o.optDouble("plan"), o.optDouble("planned"), o.getDouble("m"), o.getDouble("mov"), o.optDouble("top"), if (o.has("live")) o.getInt("live") else null)
         if (pts.size < 2 || d.t.size != pts.size || d.v.size != pts.size || d.b.size != pts.size) null else d
     } catch (e: Exception) { null }
 
@@ -114,6 +115,10 @@ class Drives(private val ctx: Context, private val scope: CoroutineScope, privat
     private var stops = 0
     private var wroteAt = 0L
     private var fixAt = 0L
+    // the display starts again from zero with another destination: what it said for the ones before is kept
+    private var goal: LL? = null
+    private var liveBefore = 0
+    private var liveNow = 0
 
     fun fix(p: LL, speed: Double, acc: Double, now: Long) {
         // (the car's own screen has an engine of its own: the phone's does the recording)
@@ -124,6 +129,7 @@ class Drives(private val ctx: Context, private val scope: CoroutineScope, privat
         if (rec.running && fixAt > 0L && now - fixAt > 20 * 60_000L) finish()
         fixAt = now
         val was = rec.running
+        rec.pause(engine.tripValues.paused)
         rec.add(p, speed, acc, now)
         if (rec.running != running) running = rec.running
         if (!was && rec.running) { ended = null; name(p) { from = it } }
@@ -136,9 +142,18 @@ class Drives(private val ctx: Context, private val scope: CoroutineScope, privat
     fun eta(r: Route, left: Double, now: Long, planned: (Double) -> Double) {
         if (engine.isCar || !rec.running) return
         val n = engine.via.size
-        rec.progress(left, now, r !== route && route != null, n != stops, planned)
+        val to = engine.dest?.pos
+        val other = goal.let { it != null && to != null && Geo.dist(it, to) > 150.0 }
+        if (other) { liveBefore += liveNow; liveNow = 0 }
+        if (to != null) goal = to
+        rec.progress(left, now, r !== route && route != null, n != stops || other, planned)
+        val v = engine.tripValues
+        if (v.started) { liveNow = v.gainedSecs - v.lostSecs; rec.live = liveBefore + liveNow }
         if (r !== route) { route = r; stops = n }
     }
+
+    /** A stop was reached (not taken out): the next new route still counts for what it saves or costs. */
+    fun stopReached() { stops = engine.via.size }
 
     fun toggleKeep() { keep = !keep }
 
@@ -165,7 +180,7 @@ class Drives(private val ctx: Context, private val scope: CoroutineScope, privat
         val id = rec.start
         val ok = rec.data() != null
         if (ok) { write(true); ended = id; endedSaved = keep }
-        rec.clear(); keep = false; running = false; to = ""; from = ""; route = null; wroteAt = 0L
+        rec.clear(); keep = false; running = false; to = ""; from = ""; route = null; wroteAt = 0L; goal = null; liveBefore = 0; liveNow = 0
     }
 
     fun save(id: Long, on: Boolean) {
@@ -178,5 +193,5 @@ class Drives(private val ctx: Context, private val scope: CoroutineScope, privat
     }
 
     fun show(id: Long?) { shown = id; open = true }
-    fun close() { open = false; shown = null; engine.map.setDrive(emptyList(), emptyList()); engine.leaveDrives() }
+    fun close() { open = false; shown = null; engine.map.setDrive(emptyList(), emptyList(), false); engine.leaveDrives() }
 }

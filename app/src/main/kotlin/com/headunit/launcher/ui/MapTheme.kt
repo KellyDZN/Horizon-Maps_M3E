@@ -28,7 +28,7 @@ val NavEngine.immersive: Boolean get() = prefs.s(PreferenceKeys.MAP_THEME, "imme
 
 /** Surface of floating pills and chips: near-black at night, white by day. */
 @Composable
-fun immSurface(): Color = LocalVw.current.let { if (it.amoled) Color.Black else if (it.dark && it.look != null) Color(it.look.surface) else if (it.dark) (if (it.rich) Color(0xFF1D1E23) else Color(0xFF1C2030)) else Color(0xFFFFFFFF) }
+fun immSurface(): Color = LocalVw.current.let { if (it.amoled) Color.Black else if (it.dark && it.look != null) Color(it.look.surface) else if (it.dark) (if (it.rich) Color(0xFF1D1E23) else Color(0xFF16171A)) else Color(0xFFFFFFFF) }
 
 /**
  * The palette shared by the map screen and the settings: soft charcoal-blue at night, clean white by day,
@@ -39,10 +39,10 @@ fun navVw(c: Vw): Vw =
     else if (c.look != null) presetVw(c, c.look)
     else if (c.rich) richVw(c)
     else if (c.dark) c.copy(
-        bg = Color(0xFF10131C), panel = Color(0xFF181C29),
-        surface = Color(0xFF1C2030), surface2 = Color(0xFF262B3F), tile = Color(0xFF272C42),
-        text = Color(0xFFF1F3FA), sub = Color(0xFF9CA4BF), accent = Color(0xFF8AB4F8), line = Color(0x1FFFFFFF),
-        onBg = Color(0xFFF1F3FA), onBgSub = Color(0xFF9CA4BF),
+        bg = Color(0xFF0D0E10), panel = Color(0xFF141517),
+        surface = Color(0xFF16171A), surface2 = Color(0xFF1F2023), tile = Color(0xFF232428),
+        text = Color(0xFFF1F3FA), sub = Color(0xFFA6A9B2), accent = Color(0xFF8AB4F8), onAccent = Color(0xFF0B1220), line = Color(0x1FFFFFFF),
+        onBg = Color(0xFFF1F3FA), onBgSub = Color(0xFFA6A9B2),
     ) else c.copy(
         bg = Color(0xFFEEF1F7), panel = Color(0xFFFFFFFF),
         surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF2F4FA), tile = Color(0xFFEDF0F7),
@@ -62,7 +62,7 @@ fun glassVw(c: Vw): Vw =
         else c.copy(surface = Color(0xD9FFFFFF), tile = Color(0xB3F0F1F4), line = Color(0x1F141A26))
     }
     else if (c.dark && c.look != null) c.copy(surface = c.surface.copy(alpha = 0.74f), tile = c.tile.copy(alpha = 0.6f), line = Color(0x33FFFFFF))
-    else if (c.dark) c.copy(surface = Color(0xB8161B2B), tile = Color(0x99262C44), line = Color(0x33FFFFFF))
+    else if (c.dark) c.copy(surface = Color(0xB8121316), tile = Color(0x9927282D), line = Color(0x33FFFFFF))
     else c.copy(surface = Color(0xC7FFFFFF), tile = Color(0xB3EEF1F8), line = Color(0x26000000))
 
 /**
