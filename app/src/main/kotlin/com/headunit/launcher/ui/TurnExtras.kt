@@ -231,8 +231,10 @@ private fun StripButton(engine: NavEngine, id: String, text: String, filled: Boo
 internal fun RouteHazardLines(engine: NavEngine) {
     val inc = engine.incidentAhead; val cam = engine.cameraDist
     val alert = engine.alert
-    val incShown = inc != null && alert?.kind != "incident" && alert?.kind != "jam"
-    val camShown = cam != null && alert?.kind != "camera" && engine.avgInfo == null
+    // (near ones are in the warning card under the turn card)
+    val card = warnInCard(engine)
+    val incShown = inc != null && alert?.kind != "incident" && alert?.kind != "jam" && !(card && inc.dist <= 2000.0)
+    val camShown = cam != null && alert?.kind != "camera" && engine.avgInfo == null && !(card && cam <= 1000)
     if (!incShown && !camShown) return
     Column(Modifier.fillMaxWidth().background(turnCardDeep(engine)).padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (incShown && inc != null) HazardLine("incident", L.t(inc.label), Geo.fmtDist(inc.dist, engine.imperial))

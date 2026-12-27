@@ -109,6 +109,12 @@ object WarnArt {
         c.restore()
     }
 
+    /** Only the symbol of [kind] round ([cx], [cy]), [size] across, for a ground of its own colour. */
+    fun symbol(c: Canvas, cx: Float, cy: Float, size: Float, kind: Int) {
+        c.save(); c.translate(cx, cy + size * 0.02f); c.scale(size / 42f, size / 42f)
+        glyph(c, kind, colour(kind), ground(kind), Paint(Paint.ANTI_ALIAS_FLAG)); c.restore()
+    }
+
     private fun ground(k: Char) = when (k) { WAZE -> 0xFF35C8F5; OSM -> 0xFF7ED36B; DRIVERS -> 0xFFC9B6FF; TOMTOM -> 0xFFFF6B6B; else -> 0xFF6F8CFF }.toInt()
     private fun ink(k: Char) = when (k) { WAZE -> 0xFF06222D; OSM -> 0xFF0D2609; DRIVERS -> 0xFF1F1440; TOMTOM -> 0xFF3A0608; else -> 0xFF0A1240 }.toInt()
 

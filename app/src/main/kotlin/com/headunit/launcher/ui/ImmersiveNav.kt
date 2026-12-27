@@ -808,6 +808,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                                 if (!altFocus && !hudMin) TurnCardExtras(engine, if (slimLand && !engine.prefs.b(PreferenceKeys.SHEET_CHIPS, false)) minOf(turnExtraMax, 1) else turnExtraMax, advice = true, parking = false)
                                             })
                                         }
+                                        // (the original card has them apart from it; the new designs bring them along)
+                                        if (turnDesign(engine) == "stock") Column { WarnCards(engine, canDock = false) }
                                         // In portrait, services and live alerts live in the bottom trip sheet, not over the map.
                                         if (!altFocus && !routeSheet && !hudMin && !phoneTight) ServicesCard(engine)
                                         // car parks remain in the portrait trip sheet; landscape keeps its existing card.
@@ -1163,9 +1165,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val speedSize = 1f
             CompositionLocalProvider(LocalDensity provides Density(baseSpeedDensity.density * speedSize, baseSpeedDensity.fontScale)) { ImmSpeed(engine) }
         }
+        // (with a turn card, warnings and notices are in a card of their own right under it)
+        val warnCardUp = warnInCard(engine) && routing && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() && engine.arrival == null
         // ---- the Waze warning: above the speedometer, ending flush with the limit sign (below it where the speed is at the top)
         if (!previewing && !altFocus && !hudOff && !walkUp && !speedGone && !coverUp && speedHPx > 0 && speedRightPx > 0 &&
-            engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+            engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off" && !warnCardUp) {
             val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
             val onLeft = speedRightPx < boxW / 2f
             val x: Int; val below: Boolean; val y: Int
@@ -1285,7 +1289,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         var popFlip by remember { mutableStateOf(false) }
         val popStart = speedAtEff != "left"
         val popOnStart = if (popFlip) !popStart else popStart
-        if (!previewing && !altFocus && !hudOff) AlertPopup(engine,
+        if (!previewing && !altFocus && !hudOff && !warnCardUp) AlertPopup(engine,
             Modifier.align(if (popOnStart) Alignment.BottomStart else Alignment.BottomEnd).zIndex(9f)
                 .padding(start = if (popFlip) 16.dp else if (speedAtEff == "right") 16.dp else keepClear, end = if (popFlip) 16.dp else if (speedAtEff == "left") 16.dp else keepClear,
                     bottom = if (popFlip) (if (speedCorner > 0) speedCorner.dp + 28.dp else 16.dp) else tripH + 12.dp)
@@ -1329,12 +1333,15 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             if (anchor > 0f) {
                 val g = with(dens) { 8.dp.toPx() }
                 val topPx = (anchor - boxTopPx).coerceAtLeast(0f) + g
-                val floor = boxH - tripPx - g
-                val hud = floor - hudReservePx
-                fun over(on: Boolean) = if (on && speedTopPx > 0) minOf(hud, speedTopPx - (if (engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") with(dens) { 84.dp.toPx() } else with(dens) { 28.dp.toPx() })) else hud
-                // (on the left the music button comes first)
-                val music = if (musicDesign != "off" && com.headunit.launcher.MediaNow.showing()) with(dens) { 76.dp.toPx() } else 0f
-                WeatherHud(engine, topPx, brandH, over(speedAtEff == "right"), topPx + music, over(speedAtEff == "left"), Modifier.zIndex(6f).graphicsLayer { alpha = 1f - gone() })
+                val hud = boxH - tripPx - g - hudReservePx
+                // (right over the speedometer; higher where its limit sign sticks out at the top)
+                val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
+                val over = if (speedTopPx > 0) speedTopPx - with(dens) { (if (speedStyle(engine) == "sign") 8.dp else 26.dp * pct).toPx() } else hud
+                val onLeft = (speedAtEff == "left") == (engine.prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") != "other")
+                val overSpeed = onLeft == (speedAtEff == "left")
+                // (on the left the music button comes first, on the right the map's credit)
+                val room = if (onLeft) (if (musicDesign != "off" && com.headunit.launcher.MediaNow.showing()) with(dens) { 76.dp.toPx() } else 0f) else brandH
+                WeatherHud(engine, topPx, topPx + room, if (overSpeed) over else hud, !onLeft, pct, Modifier.zIndex(6f).graphicsLayer { alpha = 1f - gone() })
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&

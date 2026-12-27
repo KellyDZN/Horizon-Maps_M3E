@@ -41,7 +41,10 @@ internal object ForkDefaults {
         PreferenceKeys.ROAD_LIGHT to "2",
         PreferenceKeys.MAP_PINS to "shape",
         PreferenceKeys.WX_HUD to "true",
-        PreferenceKeys.WX_HUD_SIDE to "right",
+        PreferenceKeys.WX_HUD_SIDE to "speed",
+        PreferenceKeys.WX_HUD_SIZE to "100",
+        PreferenceKeys.WARN_CARD to "dock",
+        PreferenceKeys.WARN_EDGE to "glow",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
 

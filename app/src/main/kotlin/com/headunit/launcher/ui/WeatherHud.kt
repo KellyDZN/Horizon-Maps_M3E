@@ -15,12 +15,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,14 +103,15 @@ private class Face(val icon: ImageVector, val value: String, val unit: String, v
  * The weather on the way while navigating (upright screen): a circle at the side of the map. A swipe goes between the sky, what's falling
  * and how slippery it may be; tapped, it opens a card with the way's weather; held, it slides up and down. When something comes up
  * ahead it turns to that by itself and says where for a while.
- * [topPx], [endPx]: the room between the turn card and what's along the bottom, on the right; [leftTop], [leftEnd]: on the left; from the top of this box.
+ * [cardPx]: under the turn card, where the opened card goes; [lo], [end]: the room for the circle, both from the top of this box; [pct]: the
+ * speedometer's size, which is the circle's too.
  */
 @Composable
-internal fun WeatherHud(engine: NavEngine, topPx: Float, brandPx: Float, endPx: Float, leftTop: Float, leftEnd: Float, modifier: Modifier) {
+internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float, right: Boolean, pct: Float, modifier: Modifier) {
     val wx = engine.driveWx ?: return
     val left = engine.eta?.dist ?: return
     val prefs = engine.prefs
-    val right = prefs.s(PreferenceKeys.WX_HUD_SIDE, "right") != "left"
+    val size = pct * prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
     val f = isImperial(prefs)
     // (looked at again every 200 m at most: the distance changes many times a second)
     val at = Math.round(left / 200.0) * 200.0
@@ -118,14 +119,12 @@ internal fun WeatherHud(engine: NavEngine, topPx: Float, brandPx: Float, endPx: 
     val ahead = remember(wx, at) { RouteWeather.next(wx.points, at) }
     var open by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(prefs.i(PreferenceKeys.WX_HUD_PAGE, 0).coerceIn(0, 2)) }
-    // something new ahead: shown as a pill for twenty seconds, and again over the last ten kilometres before it
+    // something new ahead: shown as a pill for ten seconds, and once more when it's ten kilometres off
     var told by remember { mutableStateOf("") }
     var telling by remember { mutableStateOf(false) }
     val close = ahead != null && ahead.far in 1.0..10_000.0
-    LaunchedEffect(ahead?.kind, close) { if (ahead != null) { val k = ahead.kind + close; if (k != told) { told = k; telling = true; delay(20_000); telling = false } } else { told = ""; telling = false } }
-    // (swiped away: quiet until something else comes up)
-    var quiet by remember { mutableStateOf("") }
-    val pill = ahead != null && !open && (telling || close) && quiet != ahead.kind + close
+    LaunchedEffect(ahead?.kind, close) { if (ahead != null) { val k = ahead.kind + close; if (k != told) { told = k; telling = true; delay(10_000); telling = false } } else { told = ""; telling = false } }
+    val pill = ahead != null && !open && telling
     val shown = if (pill) (if (ahead!!.kind == "ice") 2 else 1) else page
 
     val dens = LocalDensity.current
@@ -133,42 +132,46 @@ internal fun WeatherHud(engine: NavEngine, topPx: Float, brandPx: Float, endPx: 
     var tall by remember { mutableIntStateOf(0) }
     val gap = with(dens) { 8.dp.toPx() }
     Box(modifier.fillMaxSize().onGloballyPositioned { val y = it.positionInRoot().y; if (y != boxTop) boxTop = y }) {
-        val lo = if (right) topPx + brandPx else leftTop; val hi = ((if (right) endPx else leftEnd) - tall).coerceAtLeast(lo)
-        var place by remember { mutableIntStateOf(prefs.i(PreferenceKeys.WX_HUD_Y, -1)) }
-        val saved = prefs.i(PreferenceKeys.WX_HUD_Y, -1)
+        val hi = (end - tall).coerceAtLeast(lo)
+        // (thousandths of the way up from its place at the bottom)
+        var place by remember { mutableIntStateOf(prefs.i(PreferenceKeys.WX_HUD_Y, 0).coerceIn(0, 1000)) }
+        val saved = prefs.i(PreferenceKeys.WX_HUD_Y, 0).coerceIn(0, 1000)
         LaunchedEffect(saved) { place = saved }
         fun y(): Float {
             val keys = KeysSpot.rect
             val ka = keys.top - boxTop - gap; val kb = keys.bottom - boxTop + gap
-            val busy = right && keys.height > 0f
-            val want = (if (place < 0) (if (busy) kb else lo) else lo + (hi - lo) * place / 1000f).coerceIn(lo, hi)
-            if (!busy || want >= kb || want + tall <= ka) return want
-            // (on the buttons: just above or just below them, whichever is nearer and has room)
+            val want = hi - (hi - lo) * place / 1000f
+            if (!right || keys.height <= 0f || want >= kb || want + tall <= ka) return want
+            // (on the map buttons: just above or just below them, whichever is nearer and has room)
             val up = ka - tall; val canUp = up >= lo; val canDown = kb <= hi
             return if (canUp && (!canDown || want + tall / 2f < (ka + kb) / 2f)) up else if (canDown) kb else want
         }
         val glide by animateFloatAsState(y(), if (AppLook.anim) spring(0.85f, Spring.StiffnessMediumLow) else snap(), label = "wx")
         var held by remember { mutableStateOf(false) }
         val haptic = LocalHapticFeedback.current
-        AnimatedVisibility(!open && !KeysSpot.open && tall >= 0, Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, (if (held) y() else glide).toInt()) },
+        AnimatedVisibility(!open && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, (if (held) y() else glide).toInt()) },
             enter = if (AppLook.anim) fadeIn(tween(200)) + scaleIn(spring(0.7f, 500f), 0.8f) else EnterTransition.None, exit = if (AppLook.anim) fadeOut(tween(120)) + scaleOut(tween(120), 0.9f) else ExitTransition.None) {
             val pages by rememberUpdatedState(shown)
-            Column(Modifier.onSizeChanged { tall = it.height }.padding(horizontal = 12.dp)
+            // (in the middle over the speedometer, whatever their sizes)
+            Column(Modifier.onSizeChanged { if (it.height > 0) tall = it.height }.padding(horizontal = (16f + 52f * (pct - size)).coerceAtLeast(8f).dp)
                 .holdToSlide(onStart = { held = true; try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) { }
                         // (from where it is now, wherever that came from)
-                        place = if (hi > lo) ((y() - lo) / (hi - lo) * 1000).toInt().coerceIn(0, 1000) else 0; slid = place.toFloat() },
-                    onEnd = { held = false; prefs.put(PreferenceKeys.WX_HUD_Y, place) }) { dy -> if (hi > lo) { slid = (slid + dy / (hi - lo) * 1000f).coerceIn(0f, 1000f); place = slid.toInt() } }
+                        place = if (hi > lo) ((hi - y()) / (hi - lo) * 1000).toInt().coerceIn(0, 1000) else 0; slid = place.toFloat() },
+                    onEnd = { held = false; prefs.put(PreferenceKeys.WX_HUD_Y, place) }) { dy -> if (hi > lo) { slid = (slid - dy / (hi - lo) * 1000f).coerceIn(0f, 1000f); place = slid.toInt() } }
                 .pointerInput(Unit) {
                     var far = 0f
-                    detectHorizontalDragGestures(onDragStart = { far = 0f }, onDragEnd = {
-                        if (Math.abs(far) > 24.dp.toPx()) { telling = false; quiet = told; page = (pages + (if (far < 0) 1 else 2)) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }
+                    detectVerticalDragGestures(onDragStart = { far = 0f }, onDragEnd = {
+                        if (Math.abs(far) > 20.dp.toPx()) { telling = false; page = (pages + (if (far < 0) 1 else 2)) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }
                     }) { ch, d -> ch.consume(); far += d }
-                }, horizontalAlignment = if (right) Alignment.End else Alignment.Start) {
+                }) {
+                val base = LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density * size, 1f)) {
                 Bubble(engine, now, if (pill) ahead else null, shown, f, right, wx, at) { open = true }
+                }
             }
         }
         // ---- opened: over the map under the turn card, closed by itself
-        AnimatedVisibility(open, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, topPx.toInt()) }.padding(horizontal = 14.dp),
+        AnimatedVisibility(open, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, cardPx.toInt()) }.padding(horizontal = 14.dp),
             enter = if (AppLook.anim) fadeIn(tween(180)) + scaleIn(spring(0.8f, 480f), 0.9f) else EnterTransition.None, exit = if (AppLook.anim) fadeOut(tween(130)) + scaleOut(tween(130), 0.94f) else ExitTransition.None) {
             WayCard(engine, wx, now, ahead, at, f) { open = false }
         }
@@ -195,16 +198,13 @@ private fun Bubble(engine: NavEngine, now: RouteWeather.Point, ahead: RouteWeath
     val c = LocalVw.current
     val fill = c.surface.copy(alpha = 1f)
     // (the pill's text on the inner side, so the circle stays where it is)
-    Row(Modifier.panel(6.dp, RoundedCornerShape(33.dp), fill).clickable(remember { MutableInteractionSource() }, null) { tap() }.then(if (AppLook.anim) Modifier.animateContentSize(spring(0.8f, 420f)) else Modifier), verticalAlignment = Alignment.CenterVertically) {
-        if (right && ahead != null) Say(engine, ahead, f, Modifier.padding(start = 18.dp, end = 9.dp), Alignment.End)
+    Row(Modifier.panel(6.dp, RoundedCornerShape(52.dp), fill).clickable(remember { MutableInteractionSource() }, null) { tap() }.then(if (AppLook.anim) Modifier.animateContentSize(spring(0.8f, 420f)) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        if (right && ahead != null) Say(engine, ahead, f, Modifier.padding(start = 24.dp, end = 12.dp), Alignment.End)
         AnimatedContent(page, transitionSpec = {
             if (!AppLook.anim) EnterTransition.None togetherWith ExitTransition.None
-            else { val d = if ((targetState - initialState + 3) % 3 == 1) 1 else -1; (slideInHorizontally(spring(0.8f, 420f)) { it * d } + fadeIn(tween(160)) togetherWith slideOutHorizontally(tween(180)) { -it * d } + fadeOut(tween(120))) using SizeTransform(clip = true) }
+            else { val d = if ((targetState - initialState + 3) % 3 == 1) 1 else -1; (slideInVertically(spring(0.8f, 420f)) { it * d } + fadeIn(tween(160)) togetherWith slideOutVertically(tween(180)) { -it * d } + fadeOut(tween(120))) using SizeTransform(clip = true) }
         }, label = "page") { p -> Disc(face(now, ahead, p, f, wx.points, left)) }
-        if (!right && ahead != null) Say(engine, ahead, f, Modifier.padding(start = 9.dp, end = 18.dp), Alignment.Start)
-    }
-    if (ahead == null) Row(Modifier.padding(top = 6.dp).size(66.dp, 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-        for (i in 0..2) Box(Modifier.size(if (i == page) 13.dp else 5.dp, 5.dp).background(if (i == page) c.text else lerp(c.tile, c.text, 0.25f).copy(alpha = 1f), CircleShape))
+        if (!right && ahead != null) Say(engine, ahead, f, Modifier.padding(start = 12.dp, end = 24.dp), Alignment.Start)
     }
 }
 
@@ -213,17 +213,25 @@ private fun Disc(x: Face) {
     val c = LocalVw.current
     val part by animateFloatAsState(x.ring ?: 0f, if (AppLook.anim) spring(0.8f, 200f) else snap(), label = "ring")
     val track = lerp(c.tile, c.text, 0.05f).copy(alpha = 1f); val tint = x.tint.read()
-    Column(Modifier.size(66.dp).drawBehind {
-        if (x.ring != null) { val w = 4.5.dp.toPx(); val s = Size(size.width - w - 3.dp.toPx(), size.height - w - 3.dp.toPx()); val o = Offset((size.width - s.width) / 2, (size.height - s.height) / 2)
-            drawArc(track, 0f, 360f, false, o, s, style = Stroke(w))
-            if (part > 0.01f) drawArc(tint, -90f, 360f * part, false, o, s, style = Stroke(w, cap = StrokeCap.Round))
-        }
+    // (as large as the speedometer, 104, and kept well inside its ring)
+    Column(Modifier.size(104.dp).drawBehind {
+        val w = 5.5.dp.toPx(); val i = 4.5.dp.toPx() + w / 2; val s = Size(size.width - 2 * i, size.height - 2 * i); val o = Offset(i, i)
+        drawArc(track, 0f, 360f, false, o, s, style = Stroke(w))
+        if (x.ring != null && part > 0.01f) drawArc(tint, -90f, 360f * part, false, o, s, style = Stroke(w, cap = StrokeCap.Round))
     }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(x.icon, null, tint = tint, modifier = Modifier.size(if (x.unit.isEmpty()) 22.dp else 17.dp))
-        Tight(x.value, if (x.unit.isEmpty()) 17.sp else 15.5.sp, c.text)
-        if (x.unit.isNotEmpty()) Tight(x.unit, 11.sp, c.sub)
+        val plain = x.unit.isEmpty()
+        Icon(x.icon, null, tint = tint, modifier = Modifier.size(if (plain) 31.dp else 20.dp))
+        Snug(x.value, if (plain || x.value.length <= 3) 28.sp else 23.sp, 30.sp, c.text)
+        if (!plain) Snug(x.unit, 13.sp, 14.sp, c.sub)
     }
 }
+
+/** A line of figures no taller than [high]: the font's own room above and below pushed the sign and the unit onto the ring. */
+@Composable
+private fun Snug(s: String, f: androidx.compose.ui.unit.TextUnit, high: androidx.compose.ui.unit.TextUnit, color: Color) = androidx.compose.material3.Text(s, color = color, maxLines = 1, softWrap = false,
+    style = androidx.compose.ui.text.TextStyle(fontFamily = AppFont, fontSize = f, lineHeight = high, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, fontFeatureSettings = "tnum",
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)))
 
 @Composable
 private fun headline(x: RouteWeather.Ahead, engine: NavEngine) =
@@ -235,8 +243,8 @@ private fun Say(engine: NavEngine, x: RouteWeather.Ahead, f: Boolean, modifier: 
     val town = engine.wxTowns[x.first.cell].orEmpty()
     LaunchedEffect(x.first.cell) { engine.nameRoutePoints(listOf(x.first)) }
     Column(modifier, horizontalAlignment = side, verticalArrangement = Arrangement.spacedBy((-2).dp)) {
-        Words(headline(x, engine), 15.sp, kindTint(x.kind).read())
-        Words(when (x.kind) { "ice" -> (if (town.isEmpty()) "" else "$town, ") + degrees(x.worst.temp, f); else -> L.t("up to {0}", fallen(if (x.kind == "snow") x.worst.cm else x.worst.mm, x.kind == "snow", f) + "/h") }, 12.5.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Words(headline(x, engine), 20.sp, kindTint(x.kind).read())
+        Words(when (x.kind) { "ice" -> (if (town.isEmpty()) "" else "$town, ") + degrees(x.worst.temp, f); else -> L.t("up to {0}", fallen(if (x.kind == "snow") x.worst.cm else x.worst.mm, x.kind == "snow", f) + "/h") }, 16.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
 }
 
@@ -313,12 +321,18 @@ private fun OnTheWay(engine: NavEngine, points: List<RouteWeather.Point>, f: Boo
     }
 }
 
-/** The circle at its side of a small map, for the settings. */
+/** The circle over the speedometer or across from it, for the settings. */
 @Composable
-internal fun androidx.compose.foundation.layout.BoxScope.WeatherHudSample(right: Boolean, y: Int) {
+internal fun androidx.compose.foundation.layout.BoxScope.WeatherHudSample(engine: NavEngine, over: Boolean) {
     val c = navVw(LocalVw.current)
-    val at = if (y < 0) 0f else y / 1000f * 2f - 1f
-    Box(Modifier.align(androidx.compose.ui.BiasAlignment(if (right) 1f else -1f, at)).padding(12.dp).background(c.surface.copy(alpha = 1f), CircleShape)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalVw provides c) { Disc(Face(Icons.Rounded.WaterDrop, String.format(L.locale, "%.1f", 2.4), "mm", RainInk, 0.7f)) }
+    val k = engine.prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
+    val d = LocalDensity.current
+    Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) { SpeedSample(engine, "sign") }
+    androidx.compose.runtime.CompositionLocalProvider(LocalVw provides c) {
+        Box(Modifier.align(if (over) Alignment.BottomStart else Alignment.BottomEnd).padding(start = (12f + 52f * (1 - k)).coerceAtLeast(2f).dp, end = 12.dp, bottom = if (over) (12 + 104 + 8).dp else 12.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) {
+                Box(Modifier.background(c.surface.copy(alpha = 1f), CircleShape)) { Disc(Face(Icons.Rounded.WaterDrop, String.format(L.locale, "%.1f", 2.4), "mm", RainInk, 0.7f)) }
+            }
+        }
     }
 }

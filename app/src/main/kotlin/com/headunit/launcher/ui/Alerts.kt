@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.headunit.launcher.AlertInfo
 import com.headunit.launcher.NavEngine
 
-private fun alertColor(kind: String): Color = when (kind) {
+internal fun alertColor(kind: String): Color = when (kind) {
     "camera", "limit", "avg", "wrongway" -> Bad
     "plan" -> NavBlue
     "rain" -> NavBlue
@@ -406,7 +406,7 @@ private fun LimitBoard(n: Int, canada: Boolean, over: Boolean, estimated: Boolea
 
 /** The two buttons on another driver's report: Still there (green) and Gone. */
 @Composable
-private fun VoteButtons(id: String, car: Boolean, onVote: (String, Boolean) -> Unit) {
+internal fun VoteButtons(id: String, car: Boolean, onVote: (String, Boolean) -> Unit) {
     val h = if (car) 56.dp else 64.dp
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (still in listOf(true, false)) {

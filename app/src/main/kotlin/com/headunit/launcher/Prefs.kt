@@ -279,10 +279,15 @@ internal object PreferenceKeys {
     const val LANE_WHEN = "lanewhen"
     /** Lanes also at junctions passed straight on. */
     const val LANES_STRAIGHT = "lanesstraight"
-    /** The weather circle on the map while navigating: on or off, its side ("right" or "left"), how far down (0 to 1000), and the page last swiped to. */
+    /** The warning card under the turn card: "dock" (joined to it) or "ring" (apart); its line when docked: "glow" or "fine". */
+    const val WARN_CARD = "warncard"
+    const val WARN_EDGE = "warnedge"
+    /** The weather circle on the map while navigating: on or off, where ("speed": over the speedometer, "other": on the other side), how far
+     *  up from there (0 to 1000), its size (%, 100: like the speedometer), and the page last swiped to. */
     const val WX_HUD = "wxhud"
-    const val WX_HUD_SIDE = "wxhudside"
-    const val WX_HUD_Y = "wxhudy"
+    const val WX_HUD_SIDE = "wxhudat"
+    const val WX_HUD_Y = "wxhudup"
+    const val WX_HUD_SIZE = "wxhudsize"
     const val WX_HUD_PAGE = "wxhudpage"
     /** The pins on the map: "shape" (each kind its own shape) or "capsule" (round, standing on its name). */
     const val MAP_PINS = "mappins"

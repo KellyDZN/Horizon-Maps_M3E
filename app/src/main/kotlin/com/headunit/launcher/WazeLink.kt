@@ -37,6 +37,9 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         private set
     var warning by mutableStateOf<Warning?>(null)
         private set
+    /** What comes after it, when that's near too. */
+    var following by mutableStateOf<Warning?>(null)
+        private set
     /** The alerts that lie on the route, for the route band: metres from the start and the kind. */
     var onRoute by mutableStateOf<List<BarEvent>>(emptyList())
         private set
@@ -137,6 +140,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         alerts = emptyList(); bridge = emptyList(); state = emptyList(); stateAt = 0L; kept.clear(); received = 0; heardAt = 0L; askedAt = 0L; testAt = 0L
         if (connected) connected = false
         if (warning != null) warning = null
+        if (following != null) following = null
         if (onRoute.isNotEmpty()) onRoute = emptyList()
         offsets.clear()
         if (shown.isNotEmpty()) { shown = emptyList(); engine.map.setWaze(shown) }
@@ -317,6 +321,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         val fix = engine.fix
         var best: Alert? = null
         var bestD = Double.MAX_VALUE
+        val near = ArrayList<Pair<Alert, Double>>()
         if (fix != null && list.isNotEmpty()) {
             val route = if (engine.previewing) null else engine.route
             val from = route?.let { nearestOn(it, fix.pos) } ?: -1
@@ -332,6 +337,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
                     if (turn > 35.0) continue
                     direct
                 }
+                if (d <= 1500.0) near += a to d
                 if (d <= a.warnAt && d < bestD) { best = a; bestD = d }
             }
         }
@@ -347,6 +353,10 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
                 pin?.limit ?: a.limit.takeIf { it > 0 } ?: engine.limitAt(a.pos))
         }
         if (next != warning) warning = next
+        // (the one after: not the same thing reported twice)
+        val then = if (b == null) null else near.filter { it.second > bestD + 150.0 && it.first !== b }.minByOrNull { it.second }
+            ?.let { Warning(it.first.kind, (Math.round(it.second / 10.0) * 10).toInt(), 0f, it.first.src) }
+        if (then != following) following = then
         if (b != null) {
             // (the app's own cameras have an alert of their own already)
             if (now - (warned[b.id] ?: -WARN_AGAIN_MS) >= WARN_AGAIN_MS && !b.id.startsWith("own")) engine.wazeBeep()

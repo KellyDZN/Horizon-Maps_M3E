@@ -1698,18 +1698,28 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
                 prefs.s(PreferenceKeys.MUSIC_HUD, "5"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }
             if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
-            val side = if (!prefs.b(PreferenceKeys.WX_HUD, true)) "off" else if (prefs.s(PreferenceKeys.WX_HUD_SIDE, "right") == "left") "left" else "right"
-            SDesigns(L.t("Weather while navigating"), L.t("The weather, rain and ice ahead in a circle. Swipe: change, tap: more, hold: move (upright screen)"),
-                listOf("right" to L.t("Right"), "left" to L.t("Left"), "off" to L.t("Off")), side, SampleSize(190, 150, 230, 182),
-                { prefs.put(PreferenceKeys.WX_HUD, it != "off"); if (it != "off") prefs.put(PreferenceKeys.WX_HUD_SIDE, it) }) { if (it == "off") OffSample() else { MapGround(); WeatherHudSample(it == "right", prefs.i(PreferenceKeys.WX_HUD_Y, -1)) } }
-            if (side != "off") {
-                val y = prefs.i(PreferenceKeys.WX_HUD_Y, -1)
-                SChoice(L.t("Height of the weather circle"), listOf("auto" to L.t("Automatic"), "own" to L.t("Custom")), if (y < 0) "auto" else "own", null) { prefs.put(PreferenceKeys.WX_HUD_Y, if (it == "auto") -1 else 500) }
-                if (y >= 0) SSlider(L.t("Height"), 100f - y / 10f, 0f..100f, " %", reset = 50f) { prefs.put(PreferenceKeys.WX_HUD_Y, 1000 - it * 10) }
+            val at = if (!prefs.b(PreferenceKeys.WX_HUD, true)) "off" else if (prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") == "other") "other" else "speed"
+            SDesigns(L.t("Weather while navigating"), L.t("The weather, rain and ice ahead in a circle. Swipe up or down: change, tap: more, hold: move (upright screen)"),
+                listOf("speed" to L.t("Over the speedometer"), "other" to L.t("Other side"), "off" to L.t("Off")), at, SampleSize(186, 178, 250, 240),
+                { prefs.put(PreferenceKeys.WX_HUD, it != "off"); if (it != "off") prefs.put(PreferenceKeys.WX_HUD_SIDE, it) }) { if (it == "off") OffSample() else { MapGround(); WeatherHudSample(engine, it == "speed") } }
+            if (at != "off") {
+                SSlider(L.t("Size of the weather circle"), prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, " %", sub = L.t("100 % is as large as the speedometer"), reset = 100f) { prefs.put(PreferenceKeys.WX_HUD_SIZE, it) }
+                SSlider(L.t("Position of the weather circle"), prefs.i(PreferenceKeys.WX_HUD_Y, 0) / 10f, 0f..100f, " %", reset = 0f) { prefs.put(PreferenceKeys.WX_HUD_Y, it * 10) }
             }
             SDesigns(L.t("Waze alerts"), L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country"),
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"),
                 prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(186, 104, 186, 104), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
+            if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+                val card = prefs.s(PreferenceKeys.WARN_CARD, "dock"); val edge = prefs.s(PreferenceKeys.WARN_EDGE, "glow")
+                val way = WayWarning(wazeSample, L.t("Speed camera"))
+                val face: @Composable androidx.compose.foundation.layout.BoxScope.(String, String) -> Unit = { l, e ->
+                    MapGround(); Box(Modifier.align(Alignment.TopCenter).padding(14.dp)) { CompositionLocalProvider(LocalWarnSample provides WarnSampleLook(way, l, e)) { TurnSample(engine, turnDesign(engine).let { if (it == "stock") "3" else it }) } }
+                }
+                SDesigns(L.t("Warning card"), L.t("Under the turn card while navigating. Without a route it's the pill over the speedometer"), listOf("dock" to L.t("Docked"), "ring" to L.t("Apart")), card,
+                    SampleSize(290, 218, 400, 300), { prefs.put(PreferenceKeys.WARN_CARD, it) }) { face(it, edge) }
+                if (card == "dock") SDesigns(L.t("Line round the warning card"), null, listOf("glow" to L.t("Glowing"), "fine" to L.t("Thin")), edge,
+                    SampleSize(290, 218, 400, 300), { prefs.put(PreferenceKeys.WARN_EDGE, it) }) { face("dock", it) }
+            }
             val sign = prefs.s(PreferenceKeys.CAM_LOOK, "1"); val index = prefs.s(PreferenceKeys.INDEX_LOOK, "pill")
             SDesigns(L.t("Warning signs"), null,
                 listOf("1" to "Design 1", "3" to "Design 3", "6" to "Design 6"), sign, SampleSize(126, 116, 126, 116), { prefs.put(PreferenceKeys.CAM_LOOK, it) }) { MapGround(false); WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, 70, "", 66.dp, LocalVw.current.bg, look = it) }

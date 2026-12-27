@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 9
+    const val NUMBER = 10
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,12 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Warnkarte und Wetter am Tacho", "Warning card and weather by the speedometer", listOf(
+            Item("camera", "Warnkarte" to "Blitzer, Baustellen, Gefahren und Staus klappen jetzt direkt unter der Navikarte auf, mit Entfernung, Limit und Quelle. Angedockt mit leuchtendem oder feinem Rand, oder frei darunter. Umschalten unter Einstellungen, HUD.", "Warning card" to "Cameras, roadworks, hazards and jams now unfold right under the turn card, with the distance, the limit and who they come from. Docked with a glowing or a thin line, or apart from it. Choose under Settings, HUD."),
+            Item("star", "Alles an einer Stelle" to "Auch die Hinweise der App erscheinen beim Navigieren in dieser Karte statt unten.", "All in one place" to "The app's own notices also show in this card while navigating, instead of at the bottom."),
+            Item("speed", "Wetter über dem Tacho" to "So groß wie der Tacho und direkt darüber. Hoch oder runter wischen wechselt die Anzeige. Größe und Position haben eigene Regler.", "Weather over the speedometer" to "As large as the speedometer and right over it. Swipe up or down to change it. Its size and position have sliders of their own."),
+            Item("fix", "Behoben" to "Zeichen und Einheit bei Glätte, Regen und Schnee kleben nicht mehr am Ring.", "Fixed" to "The sign and the unit for ice, rain and snow no longer touch the ring."),
+        )),
         Release("27.12.2026", "Wetter unterwegs, neue Pins", "Weather on the way, new pins", listOf(
             Item("star", "Wetter beim Navigieren" to "Ein Kreis am Kartenrand: zur Seite wischen für Wetter, Regenmenge und Glätte. Kommt etwas auf dich zu, sagt er wo und wie stark. Antippen öffnet das Wetter entlang der Strecke, halten verschiebt ihn.", "Weather while navigating" to "A circle at the side of the map: swipe it for the weather, how much rain and how icy. When something comes up it says where and how much. Tap it for the weather along the way, hold it to move it."),
             Item("star", "Regenmenge überall" to "Alle Wetteranzeigen zeigen jetzt auch Millimeter, bei Schnee Zentimeter.", "Amounts of rain everywhere" to "All weather displays now also show millimetres, and centimetres for snow."),

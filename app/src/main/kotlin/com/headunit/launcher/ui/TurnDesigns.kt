@@ -143,7 +143,7 @@ internal fun Tight(s: String, f: TextUnit, color: Color, weight: FontWeight = Fo
 
 /** A distance, its unit smaller than its number. */
 @Composable
-private fun Far(s: String, f: TextUnit, color: Color, modifier: Modifier = Modifier) {
+internal fun Far(s: String, f: TextUnit, color: Color, modifier: Modifier = Modifier) {
     val at = s.indexOfLast { it == ' ' || it == '\u00A0' || it == '\u202F' }
     val text = remember(s, f) {
         androidx.compose.ui.text.buildAnnotatedString { append(s); if (at > 0) addStyle(androidx.compose.ui.text.SpanStyle(fontSize = f * 0.58f), at, s.length) }
@@ -218,16 +218,22 @@ internal fun DesignTurnCard(engine: NavEngine, t: TurnInfo, design: String, slim
     val surface = c.surface.copy(alpha = 1f)
     val report = LocalCardBottom.current
     val open = Modifier.clickable { engine.itineraryOpen = true }
+    // (a warning docks to it: its lower corners give way)
+    val docked = rememberDocked(engine)
+    fun corners(r: Float) = (r + (11f - r) * docked).dp.let { RoundedCornerShape(r.dp, r.dp, it, it) }
     Column(Modifier.fillMaxWidth().onGloballyPositioned { report?.invoke(it.boundsInRoot().bottom) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column {
         if (slim) {
             val turn = remember(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) { Turn(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) }
-            Row(Modifier.fillMaxWidth().panel(8.dp, RoundedCornerShape(22.dp), surface).then(open).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().panel(8.dp, corners(22f), surface).then(open).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field(engine, t, turn, c, 48.dp, true)
                 Far(Geo.fmtDist(t.dist, engine.imperial), 25.sp, c.text, Modifier.padding(start = 11.dp))
                 Spacer(Modifier.weight(0.1f))
                 RoadLine(engine, remember(t.street, t.ref, t.sign) { RoadSigns.line(t.street, t.ref, t.sign) }, 16.sp, nameInk(c), Modifier.weight(1f, fill = false).padding(start = 8.dp))
             }
-        } else Column(Modifier.fillMaxWidth().panel(10.dp, CardShape, surface).then(open)) { Head(engine, t, design, c, false) }
+        } else Column(Modifier.fillMaxWidth().panel(10.dp, corners(30f), surface).then(open)) { Head(engine, t, design, c, false) }
+        WarnCards(engine)
+        }
         if (footer != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(footerFill)) { footer() }
     }
 }
