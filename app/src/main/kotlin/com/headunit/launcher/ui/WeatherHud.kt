@@ -123,7 +123,9 @@ internal fun WeatherHud(engine: NavEngine, topPx: Float, brandPx: Float, endPx: 
     var telling by remember { mutableStateOf(false) }
     val close = ahead != null && ahead.far in 1.0..10_000.0
     LaunchedEffect(ahead?.kind, close) { if (ahead != null) { val k = ahead.kind + close; if (k != told) { told = k; telling = true; delay(20_000); telling = false } } else { told = ""; telling = false } }
-    val pill = ahead != null && !open && (telling || close)
+    // (swiped away: quiet until something else comes up)
+    var quiet by remember { mutableStateOf("") }
+    val pill = ahead != null && !open && (telling || close) && quiet != ahead.kind + close
     val shown = if (pill) (if (ahead!!.kind == "ice") 2 else 1) else page
 
     val dens = LocalDensity.current
@@ -139,11 +141,11 @@ internal fun WeatherHud(engine: NavEngine, topPx: Float, brandPx: Float, endPx: 
             val keys = KeysSpot.rect
             val ka = keys.top - boxTop - gap; val kb = keys.bottom - boxTop + gap
             val busy = right && keys.height > 0f
-            val want = if (place < 0) (if (busy) kb else lo) else lo + (hi - lo) * place / 1000f
-            if (!busy || want >= kb || want + tall <= ka) return want.coerceIn(lo, hi)
+            val want = (if (place < 0) (if (busy) kb else lo) else lo + (hi - lo) * place / 1000f).coerceIn(lo, hi)
+            if (!busy || want >= kb || want + tall <= ka) return want
             // (on the buttons: just above or just below them, whichever is nearer and has room)
             val up = ka - tall; val canUp = up >= lo; val canDown = kb <= hi
-            return if (canUp && (!canDown || want + tall / 2f < (ka + kb) / 2f)) up else if (canDown) kb else want.coerceIn(lo, hi)
+            return if (canUp && (!canDown || want + tall / 2f < (ka + kb) / 2f)) up else if (canDown) kb else want
         }
         val glide by animateFloatAsState(y(), if (AppLook.anim) spring(0.85f, Spring.StiffnessMediumLow) else snap(), label = "wx")
         var held by remember { mutableStateOf(false) }
@@ -159,7 +161,7 @@ internal fun WeatherHud(engine: NavEngine, topPx: Float, brandPx: Float, endPx: 
                 .pointerInput(Unit) {
                     var far = 0f
                     detectHorizontalDragGestures(onDragStart = { far = 0f }, onDragEnd = {
-                        if (Math.abs(far) > 24.dp.toPx()) { telling = false; page = (pages + (if (far < 0) 1 else 2)) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }
+                        if (Math.abs(far) > 24.dp.toPx()) { telling = false; quiet = told; page = (pages + (if (far < 0) 1 else 2)) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }
                     }) { ch, d -> ch.consume(); far += d }
                 }, horizontalAlignment = if (right) Alignment.End else Alignment.Start) {
                 Bubble(engine, now, if (pill) ahead else null, shown, f, right, wx, at) { open = true }

@@ -3252,16 +3252,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .symbolSortKey(Expression.get("rank")).iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
             .minZoom(5.0).maxZoom(10.0).iconSize(zoomed(1.0, 5 to 0.6, 10 to 0.75)))
         addL(st, SymbolLayer("dl-favs-l", "dl-favs").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).minZoom(10.0).iconSize(sized("dl-favs-l") { signSize("", SIGN_FAV, fallbackW = 27f) }))
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).minZoom(10.0).iconSize(sized("dl-favs-l") { signSize("", SIGN_FAV, fallbackW = 42f) }))
         pushFavs()
         addImg(st, "dl-pin", pin(PinArt.GOAL))
         addL(st, SymbolLayer("dl-dest-dot", "dl-dest").iconImage(Expression.coalesce(Expression.get("img"), Expression.literal("dl-pin"))).iconEmissiveStrength(1.0)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconAllowOverlap(true).iconIgnorePlacement(true).iconSize(sized("dl-dest-dot") { lit(kEff) }))
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconAllowOverlap(true).iconIgnorePlacement(true).iconSize(sized("dl-dest-dot") { lit(kEff * 0.85) }))
         // the stops' numbered pins, the size of the app's own buttons on this screen
         stopPinImgs.clear()
         addS(st, GeoJsonSource.Builder("dl-stoppins").featureCollection(empty()).build())
         addL(st, SymbolLayer("dl-stoppins-l", "dl-stoppins").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(sized("dl-stoppins-l") { lit(kEff) }))
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(sized("dl-stoppins-l") { lit(kEff * 0.85) }))
         pushStopPins()
         // the 3D flags (destination red, stops amber), lit from within so they stand out day and night
         if (!satellite) try {
@@ -3332,7 +3332,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addImg(st, "dl-tap-pin", pin(PinArt.TAP))
         addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin")
             .iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconSize(sized("dl-tap-l") { lit(kEff) }))
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconSize(sized("dl-tap-l") { lit(kEff * 0.85) }))
         pushTap()
         // (a style change, day to night say, drops the searched place's building highlight: put it back)
         hlStyled = false; pushHl()
@@ -6160,7 +6160,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             for ((i, sp) in stopPins.take(10).withIndex()) {
                 val (pos, name) = sp
                 // (on the way without names, so the route stays clear)
-                val text = if (favsSmall) "" else name
+                val text = if (favsSmall || onCar) "" else name
                 val id = "dl-stoppin-" + (i + 1) + "-" + text.hashCode()
                 if (stopPinImgs.add(id)) addImg(st, id, pin(PinArt.STOP, text, i + 1, if (text.isEmpty()) 0.85f else 1f))
                 fs += Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)).also { it.addStringProperty("img", id) }
@@ -6263,7 +6263,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (d == null) { s.featureCollection(empty()); return }
         val f = Feature.fromGeometry(Point.fromLngLat(d.lon, d.lat))
         // (its name while a route is looked at; none on the way, so the route stays clear)
-        val name = if (favsSmall) "" else destName
+        val name = if (favsSmall || onCar) "" else destName
         val st = style
         if (name.isNotBlank() && st != null) { addImg(st, "dl-pin-named", pin(PinArt.GOAL, name)); f.addStringProperty("img", "dl-pin-named") }
         s.feature(f)
