@@ -1900,9 +1900,6 @@ private fun PerformanceSection(prefs: Prefs) {
         // (the old "Light map" switch is now Settings > Map > Map detail)
         SToggle(prefs, L.t("Performance meter"), "perfmeter", false, L.t("A line at the top of the map: frames drawn, camera moves and pauses. Handy for finding what slows the map"))
     }
-    SGroup(L.t("Demo")) {
-        SToggle(prefs, L.t("Demo drive button"), "demo", false, L.t("Plays a route back so you can try the guidance while parked"))
-    }
     SGroup(L.t("Diagnostics")) {
         SToggle(prefs, L.t("Show lane data diagnostics"), PreferenceKeys.HD_LANE_DIAGNOSTICS, false,
             L.t("Only shown in Demo mode; does not affect lane guidance."))

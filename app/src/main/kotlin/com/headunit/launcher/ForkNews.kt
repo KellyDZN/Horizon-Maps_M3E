@@ -16,7 +16,8 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
-        Release("27.12.2026", "Spuren ohne Flackern", "Lanes without flicker", listOf(
+        Release("27.12.2026", "Neue Demofahrt, ruhige Spuren", "New demo drive, steady lanes", listOf(
+            Item("star", "Demofahrt" to "Ein Knopf im Menü beim Kompass. Tempo selbst regeln oder ans Limit halten, vor und zurück spulen, Pause, und bis zur nächsten Abbiegung, zum Kreisverkehr, Blitzer oder Wetter springen. Average HUD und Wetter laufen mit, Regen, Glätte, Schnee und Gewitter lassen sich testen.", "Demo drive" to "One button in the menu by the compass. Set the speed yourself or keep to the limit, wind on and back, pause, and skip to the next turn, roundabout, camera or weather. The average and the weather run along, and rain, ice, snow and thunderstorms can be tried out."),
             Item("fix", "Spuranzeige flackerte" to "An Kreuzungen, die du geradeaus überquerst, ging die Spuranzeige ständig an und aus. Sie bleibt jetzt ruhig stehen.", "Lanes flickered" to "At junctions you cross straight on, the lanes kept coming and going. They stay put now."),
             Item("turn", "Mehr Spuren" to "Auch Spuren an Ausfahrten und Kreuzen unterwegs und an Autobahnteilungen, an denen sie schon vor dem Abzweig enden. Auf Autobahnen erscheinen sie früher. Fehlen sie beim Routendienst, kommen sie aus OpenStreetMap.", "More lanes" to "Also the lanes at exits and junctions along the way and where a motorway splits, when they end before the turn itself. On motorways they show earlier. Where the route service has none, they come from OpenStreetMap."),
             Item("speed", "Tempolimit bleibt stehen" to "Bei kurzen Lücken in den Kartendaten verschwindet das Limit nicht mehr.", "The limit stays" to "Short gaps in the map data no longer make the limit disappear."),

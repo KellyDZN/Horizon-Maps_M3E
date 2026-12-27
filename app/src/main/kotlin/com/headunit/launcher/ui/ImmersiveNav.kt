@@ -64,8 +64,7 @@ import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.AddLocationAlt
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -108,7 +107,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
@@ -958,14 +956,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             })
             // the whole route on screen for a few seconds, then back to following you (off unless chosen in Settings > Map buttons)
             if (routing && !previewing && "overview" !in railHidden) railItems.add(@Composable { ImmIcon(Icons.Rounded.Route, { engine.overview() }, desc = L.t("Overview")) })
-            // the demo drive: play to start it; while it plays, its speed (tap for 1x / 2x / 4x), skip to the next turn, and stop
-            if (engine.simMode != 0) {
-                railItems.add(@Composable {
-                    ImmCircle({ engine.cycleSimSpeed() }, 52.dp, true) { Text("${engine.simMode}×", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                })
-                railItems.add(@Composable { ImmIcon(Icons.Rounded.SkipNext, { engine.skipTurn() }, desc = L.t("Skip to the next turn")) })
-                railItems.add(@Composable { ImmIcon(Icons.Rounded.Stop, { engine.stopSim() }, desc = L.t("End demo")) })
-            } else if (!simple && engine.prefs.b(PreferenceKeys.DEMO, false)) railItems.add(@Composable { ImmIcon(Icons.Rounded.PlayArrow, { engine.cycleSim() }, desc = L.t("Demo drive"), tint = Color(0xFF34C759)) })
+            // the demo drive: starts it, or ends it; what drives it is on its card along the bottom
+            if (routing && !previewing && !simple && !walking) railItems.add(@Composable { ImmIcon(Icons.Rounded.SmartDisplay, { engine.cycleSim() }, desc = if (engine.simMode != 0) L.t("End demo") else L.t("Demo drive"), active = engine.simMode != 0) })
             // zoom: hidden while the map is following you on the move (it zooms itself); back as soon as you touch or zoom the map, or
             // whenever you're stopped. (A little hysteresis on the speed, so it doesn't flicker at walking pace.)
             // The upright screen, Settings › Screen › On an upright screen › Map buttons within reach: the buttons sit at the bottom right
@@ -1267,6 +1259,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             maxOf(with(dens) { speedWPx.toDp() }.value.toInt(), hudW) else hudW
         androidx.compose.runtime.SideEffect { if (engine.speedCornerDp != speedCorner) engine.speedCornerDp = speedCorner }
 
+        // ---- the demo drive's card on a wide screen (upright it takes the trip card's place)
+        if (engine.simMode != 0 && !routeSheet && routing && !previewing) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).width(411.dp).zIndex(8f)) { DemoPanel(engine, true) }
+        androidx.compose.runtime.LaunchedEffect(engine.simMode) { if (engine.simMode != 0) tripOpen = false }
+
         // ---- the report menu: slides up from the bottom on an upright phone, in the middle of the screen otherwise, over a dimmed map
         AnimatedVisibility(
             visible = quickReportOpen, modifier = Modifier.fillMaxSize().zIndex(20f),
@@ -1291,7 +1287,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             // (the cards across the top and bottom stay a comfortable width on a wide upright screen, a tablet or an opened-out foldable)
             if (routeSheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().graphicsLayer { alpha = underStops.value }.onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * gone() }) {
-                TripSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, hClass, tripOpen, { tripOpen = it },
+                if (engine.simMode != 0) DemoPanel(engine) else TripSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, hClass, tripOpen, { tripOpen = it },
                     onOptions = { quickReportOpen = false; sheet = true }, onReport = { sheet = false; quickReportOpen = true })
             } else if (searchAtBottom) {
                 // the results sit just above the search bar (not counted as covered map: they come and go as you type)

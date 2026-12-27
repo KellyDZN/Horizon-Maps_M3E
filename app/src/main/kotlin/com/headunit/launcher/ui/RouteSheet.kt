@@ -703,7 +703,7 @@ private fun Go(engine: NavEngine, progress: Animatable<Float, AnimationVector1D>
             // (the countdown is read only while drawing)
             Row(Modifier.fillMaxSize().drawBehind { if (driving) drawRect(c.accent, size = Size(size.width * progress.value, size.height)) }.padding(start = 20.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (mode == "walk") Icons.Rounded.DirectionsWalk else if (mode == "cycle") Icons.Rounded.DirectionsBike else Icons.Rounded.Navigation, null, tint = ink, modifier = Modifier.size(27.dp).turning(p))
-                Words(if (engine.demoNext && driving) L.t("Demo") else L.t("Go"), 21.sp, ink, Modifier.weight(1f).padding(horizontal = 10.dp))
+                Words(L.t("Go"), 21.sp, ink, Modifier.weight(1f).padding(horizontal = 10.dp))
                 if (driving && cur != null) Row(Modifier.height(42.dp).background(ink, RoundedCornerShape(21.dp, 9.dp, 9.dp, 21.dp)).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Figure(BoldGlyphs.flag, Clock.hm(leaveAt + (cur.time * 1000).toLong()), if (ink.luminance() > 0.5f) Color(0xFF14162A) else Color.White, 16, if (ink.luminance() > 0.5f) Color(0xFF14162A) else c.accent)
                 }

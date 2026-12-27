@@ -342,7 +342,6 @@ private val allSettingsIndex = listOf(
     SettingRef("Frame rate", "", "Smoothness", 15),
     SettingRef("Fast map drawing", "", "Smoothness", 15),
     SettingRef("Performance meter", "Frames drawn, camera moves and pauses, shown on the map", "Smoothness", 15),
-    SettingRef("Demo drive button", "Plays a route back so you can try the guidance while parked", "Demo", 15),
     SettingRef("Search results", "", "Search", 16),
     SettingRef("TomTom API key", "", "Map accounts", 16),
     SettingRef("Mapbox access token", "", "Map accounts", 16),

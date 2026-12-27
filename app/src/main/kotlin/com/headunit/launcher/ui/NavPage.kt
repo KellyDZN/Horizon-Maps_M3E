@@ -175,7 +175,6 @@ internal fun EvRow(engine: NavEngine) {
 @Composable
 internal fun RouteMore(engine: NavEngine, close: () -> Unit) {
     val flyOn = engine.tripMode == "drive" && engine.prefs.b(PreferenceKeys.FLYOVER, true)
-    val demoOn = engine.tripMode == "drive" && engine.prefs.b(PreferenceKeys.DEMO, false)
     val d = engine.dest
         if (d != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val fav = engine.places.isFavourite(d)
@@ -192,7 +191,6 @@ internal fun RouteMore(engine: NavEngine, close: () -> Unit) {
             if (engine.prefs.s(PreferenceKeys.LINK_ROLE, "") == "phone" && engine.prefs.s(PreferenceKeys.LINK_CODE, "").isNotBlank())
                 PanelChip(Icons.Rounded.DirectionsCar, L.t("Send to car"), false) { engine.sendToCar(d) }
             if (flyOn) PanelChip(Icons.Rounded.PlayArrow, L.t("Fly over route"), false) { close(); engine.flyOver() }
-            if (demoOn) PanelChip(Icons.Rounded.DirectionsCar, L.t("Demo"), engine.demoNext) { engine.toggleDemoNext() }
         }
     }
 
@@ -420,7 +418,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
             Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(progress.value).background(c.accent))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // always on one line (in Dutch it wrapped and was cut off, smikkelvriend): a long wording shortens with "…"
-                Text(L.t(if (engine.demoNext) "Start demo drive" else "Start navigation"), color = c.onAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+                Text(L.t("Start navigation"), color = c.onAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                 Text(if (engine.walkFinding) L.t("Finding a walking route…") else if (hold && !engine.voiceHold) L.t("Planned for later") else if (autoStart && !engine.voiceHold && !browsing) L.t("Starting in {0} s", kotlin.math.ceil((1f - progress.value) * (countdownMs / 1000f)).toInt()) else L.t("Tap to start"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
             }
         }
@@ -1105,25 +1103,6 @@ internal object JunctionPics {
     }
 }
 
-
-/**
- * "Demo" on the route choice (with Settings > Performance > Demo drive button on): lit, the countdown or Start begins this trip as
- * a demo drive, played along the route, instead of following the GPS.
- */
-@Composable
-internal fun DemoChoiceBtn(engine: NavEngine, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 72.dp) {
-    val c = LocalVw.current
-    val on = engine.demoNext
-    // (styled like Fly over route beside it; filled once chosen)
-    Row(
-        modifier.height(height).clip(RoundedCornerShape(height / 2)).background(if (on) c.accent else c.accent.copy(alpha = 0.14f))
-            .clickable { engine.toggleDemoNext() }.padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Rounded.DirectionsCar, null, tint = if (on) Color.White else c.accent, modifier = Modifier.size(24.dp))
-        Text(L.t("Demo"), color = if (on) Color.White else c.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
-    }
-}
 
 /**
  * The price set in Settings > Fuel, in cents or pence (per litre, or per kWh for electric), or null when blank. The box asks for

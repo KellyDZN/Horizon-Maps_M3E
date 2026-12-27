@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Demo drive with a card of its own, from one button in the map menu (no setting needed any more): your own speed or keeping to the limit, winding on and back, pause, dragging along the route, and skipping to the next turn, roundabout, exit, lanes, camera or weather. The average display and the weather run along, and weather can be tried out
 - Lanes from OpenStreetMap at junctions where the route's own service has none
 - Speedometer: two new designs with a bold arc, one with your average inside it. The limit is a plate on the dial, and the next limit a small sign at its corner
 - Average display: three new designs with a large time pill, and a new opened card with the balance over the drive, time made up, lost, in traffic and on breaks. Hold the small button for a second to reset

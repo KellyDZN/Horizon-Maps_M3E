@@ -90,12 +90,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** The Pause button of the opened trip display. */
     fun toggleTripPause() {
+        if (simMode != 0) { tripValues = demoStats.setPaused(!demoStats.values.paused, demoClock); return }
         tripValues = routeStats.setPaused(!routeStats.values.paused, android.os.SystemClock.elapsedRealtimeNanos())
         saveRide()
     }
 
     /** Long press on the trip display: the drive so far is kept, and everything counts from zero again. */
     fun restartTrip() {
+        if (simMode != 0) { demoStats.reset(); tripValues = TripValues(); demoStatsRoute = null; return }
         saveRide()
         routeStats.reset(); tripValues = TripValues(); statsRoute = null; rideWasRunning = false
     }
@@ -2259,6 +2261,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var driveWxJob: Job? = null
 
     private fun tickDriveWx(r: Route, secs: Double, rem: Double) {
+        if (simMode != 0 && demoWx.isNotEmpty()) return
         if (isCar || shadow() || !prefs.b(PreferenceKeys.WX_HUD, true)) { if (driveWx != null) driveWx = null; return }
         val now = System.currentTimeMillis()
         val same = driveWxFor === r
@@ -4602,12 +4605,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         val f = fix
         if (f != null) onPosition(f, true)
-        else { updateGuidance(0.0); if (!demoNext) toast(L.t("No GPS fix yet. Use the play button for a demo drive."), 5000) }
+        else updateGuidance(0.0)
         cardsForStartAlts()
         // (with a stretch already swapped, what else can be is looked up from here on)
         if (pieceSet?.on?.isNotEmpty() == true) { pieceSets.clear(); pieceSet = null; loadPieces(20_000) } else drawPieces()
         // chosen as a demo on the route choice: off it goes
-        if (demoNext) { demoNext = false; route?.let { r -> simMode = 1; startSim(r) } }
     }
 
     // ---- delay labels on the queues ("+8 min") ----
@@ -4903,7 +4905,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             when { places.slot("home")?.let { Geo.dist(it.pos, d.pos) < 60.0 } == true -> "home"; places.slot("work")?.let { Geo.dist(it.pos, d.pos) < 60.0 } == true -> "work"; else -> "other" } }.orEmpty(), arrivedWhy); arrivedWhy = "" } catch (e: Throwable) { }
         stopTrackDrive()
         shortRoute = false
-        demoNext = false
         // (only a trip under way: cancelling a route choice leaves the other screen's trip alone)
         if (route != null && !previewing) try { RouteSync.ended(this) } catch (e: Exception) { }
         itineraryOpen = false
@@ -6482,7 +6483,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val step = d * (1.0 - Math.exp(-dt / (if (byCompass) 0.3 else 1.05)))
         // (the demo drive at 2x or more takes corners twice as fast, so the view may turn twice as fast too: at the normal rate it
         // fell behind on every bend and showed fields off to the side of the route, GitHub #271)
-        val maxStep = (if (camCatchUp || byCompass) 140.0 else 32.0 * max(1, simMode)) * dt
+        val maxStep = (if (camCatchUp || byCompass) 140.0 else 32.0 * (if (simMode != 0) (gSpeed / 25.0).coerceIn(1.0, 4.0) else 1.0)) * dt
         camB = ((camB + step.coerceIn(-maxStep, maxStep)) % 360.0 + 360.0) % 360.0
         }
         if (!appVisible) { lastCamSet = null; return }
@@ -6974,7 +6975,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val nearEnd = navigating && ((eta?.dist ?: Double.MAX_VALUE) < 400.0 || (turn?.dist ?: Double.MAX_VALUE) < 200.0)
             // only stopped in traffic: you were driving within the last 10 minutes (not the phone lying still at home, which brought
             // it up while sharing a place from another app), and not after you've tapped it away
-            val stoppedInTraffic = stoppedSince > 0L && lastDrivingAt > 0L && nowMs - lastDrivingAt < 10 * 60_000L && !overviewDismissed &&
+            val stoppedInTraffic = simMode == 0 && stoppedSince > 0L && lastDrivingAt > 0L && nowMs - lastDrivingAt < 10 * 60_000L && !overviewDismissed &&
                 !nearEnd && arrival == null && walk == null && abs(zoomOffset) < 0.01
             // the circling camera (#376) takes the traffic overview's place when it's switched on
             val orbitOn = prefs.b(PreferenceKeys.ORBIT, false)
@@ -8837,6 +8838,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             dest?.pos?.let { to ->
                 if (via.size != statsStops) { statsStops = via.size; routeStats.stopsChanged() }
                 if (!previewing && simMode == 0 && !busy) tripValues = routeStats.eta(to, nowMs, secs, rem, r !== statsRoute) { left -> plannedLeft(r, slowerTiming, left) }.also { statsRoute = r }
+                if (!previewing && simMode != 0 && !demoPaused && !busy) tripValues = demoStats.eta(to, demoWall(), secs, rem, r !== demoStatsRoute) { left -> plannedLeft(r, slowerTiming, left) }.also { demoStatsRoute = r }
                 if (!previewing && simMode == 0 && !busy) try { drives.eta(r, rem, nowMs) { left -> plannedLeft(r, slowerTiming, left) } } catch (e: Exception) { }
             }
             if (!previewing) try { tickDriveWx(r, secs, rem) } catch (e: Exception) { }
@@ -10521,33 +10523,116 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     // ---- demo drive ----
-    /** Demo drive: starts it, or ends it if it's playing (its speed has its own button now: [cycleSimSpeed]). */
+    /** Demo drive: starts it, or ends it if it's playing. What drives it is on its own card (ui/DemoPanel.kt). */
     fun cycleSim() {
         val r = route
         if (r == null) { toast(L.t("Pick a destination first, then start the demo drive")); return }
         if (simMode == 0) { simMode = 1; startSim(r) } else stopSim()
     }
 
-    /** The demo's speed: 1x, 2x, 4x and back to 1x, without restarting it. */
-    fun cycleSimSpeed() { if (simMode != 0) simMode = when (simMode) { 1 -> 2; 2 -> 4; else -> 1 } }
+    var demoPaused by mutableStateOf(false)
+    /** Keeps to the limit and slows for turns and bends; off: exactly [demoSpeed] (m/s), as set on the slider. */
+    var demoFollow by mutableStateOf(true)
+    var demoSpeed by mutableDoubleStateOf(0.0)
+    /** How far along the route the demo is (m). */
+    var demoAt by mutableDoubleStateOf(0.0)
+        private set
+    /** What the skip buttons go to: "" the next turn of any kind, "round", "exit", "lanes", "cam" or "wx". */
+    var demoGoal by mutableStateOf("")
+    /** Weather put on the road ahead to try it out: "rain", "ice", "snow", "thunder", or "" for the real one. */
+    var demoWx by mutableStateOf("")
+        private set
+    /** Counts up with each weather tried, so its card comes again. */
+    var demoWxNo by mutableIntStateOf(0)
+        private set
+    private val demoStats = RouteStats()
+    private var demoStatsRoute: Route? = null
+    // the demo's own clock (ns): it stands still while paused, so a pause isn't time lost
+    private var demoClock = 0L
+    private var demoWall0 = 0L
+    private fun demoWall() = demoWall0 + demoClock / 1_000_000L
+    private var demoNow = 0.0
 
-    /** "Demo" on the route choice: the countdown (or Start) then begins the trip as a demo drive. */
-    var demoNext by mutableStateOf(false)
-    fun toggleDemoNext() { demoNext = !demoNext }
+    /** A place on the route worth going to: how far along, and what it is ("turn", "round", "exit", "lanes", "cam", "wx"). */
+    class DemoMark(val off: Double, val kind: String)
+    fun demoMarks(): List<DemoMark> {
+        val r = route ?: return emptyList(); val out = ArrayList<DemoMark>()
+        for (st in r.steps) { val m = st.maneuver.uppercase()
+            if (m.startsWith("DEPART") || m.startsWith("ARRIVE") || m == "STRAIGHT" || m == "FOLLOW" || m.startsWith("WAYPOINT")) continue
+            out += DemoMark(st.off, if ("ROUNDABOUT" in m) "round" else if ("EXIT" in m || "RAMP" in m) "exit" else "turn") }
+        if (camsRoute === r) for ((_, off) in routeCams) out += DemoMark(off, "cam")
+        for (l in lanesOf(r)) out += DemoMark(l.end, "lanes")
+        driveWx?.let { w -> RouteWeather.next(w.points, r.len - simDist)?.let { if (it.far > 0) out += DemoMark(simDist + it.far, "wx") } }
+        return out.sortedBy { it.off }
+    }
+    private fun demoFits(m: DemoMark) = if (demoGoal.isEmpty()) m.kind == "turn" || m.kind == "round" || m.kind == "exit" else m.kind == demoGoal
+    /** How far before a place the demo is put: far enough to see all of what's shown for it. */
+    private fun demoLead(kind: String) = when (kind) { "exit", "lanes", "cam" -> 900.0; "wx" -> 2_000.0; else -> 300.0 }
 
-    /** Demo drive: jumps to about 250 m before the next turn (the one after, when you're already that close). */
-    fun skipTurn() {
+    /** To shortly before the next place of the kind picked, or the one before. */
+    fun demoSkip(back: Boolean) {
+        if (simMode == 0 || previewing) return
+        val l = demoMarks().filter { demoFits(it) }.map { max(0.0, it.off - demoLead(it.kind)) }
+        val to = if (back) l.lastOrNull { it < simDist - 80.0 } ?: 0.0.takeIf { demoGoal.isEmpty() } else l.firstOrNull { it > simDist + 20.0 }
+        if (to == null) toast(L.t("No more of these on this route"), 2000) else demoJump(to)
+    }
+
+    /** Puts the demo [off] metres along the route, ahead or back. */
+    fun demoJump(off: Double) {
         val r = route ?: return
         if (simMode == 0 || previewing) return
-        val next = r.steps.firstOrNull { it.off > simDist + 260.0 } ?: return
-        simDist = max(simDist, next.off - 250.0)
+        val to = off.coerceIn(0.0, max(0.0, r.len - 30.0))
+        if (abs(to - simDist) > 5_000.0) driveWxAt = 0L
+        if (to < simDist - 1_000.0) laneFor = null
+        simDist = to; demoAt = to
+        // (the way skipped is neither driven nor made up: the balance carries on from what it was)
+        demoStats.stopsChanged(); demoStatsRoute = null
         // a jump along the route on purpose: not mistaken for having left it (a far-off point on the route reads as a different
         // road), and the arrow is put there straight away rather than gliding the whole way
         trustProg = -1.0; offCount = 0
         lastIdx = r.cum.indexOfFirst { it > simDist }.let { if (it <= 0) 0 else it - 1 }.coerceAtMost(max(0, r.pts.size - 2))
         gPos = null
         val (pt, hd) = pointAt(r, simDist)
-        onPosition(Fix(pt, hd, 13.0 * simMode, 0.0), false)
+        onPosition(Fix(pt, hd, if (demoPaused) 0.0 else demoNow, 0.0), false)
+        if (demoWx.isNotEmpty()) placeDemoWx()
+    }
+
+    /** Puts [kind] of weather three kilometres ahead for twelve; "" goes back to the real one. */
+    fun tryDemoWx(kind: String) {
+        demoWx = kind; demoWxNo++
+        if (kind.isEmpty()) { driveWx = null; driveWxAt = 0L; driveWxFor = null } else placeDemoWx()
+    }
+    private var demoWxFrom = 0.0
+    private fun placeDemoWx() {
+        val r = route ?: return
+        demoWxFrom = simDist + 3_000.0
+        val rem = r.len - simDist; val now = System.currentTimeMillis(); val v = max(15.0, demoNow)
+        val at = (0..30).map { it * 1_000.0 }.filter { it < rem } + rem
+        driveWx = RouteWeather(at.map { d ->
+            val on = d in 3_000.0..15_000.0; val (p, _) = pointAt(r, simDist + d); val ms = now + (d / v * 1000).toLong()
+            fun point(t: Double, code: Int, what: String, n: Int, mm: Double = 0.0, cm: Double = 0.0, gust: Double = 15.0) = RouteWeather.Point(d / rem.coerceAtLeast(1.0), p, ms, t, code, true, mapOf(what to n), mm, cm, gust, rem - d)
+            if (!on) point(if (demoWx == "ice" || demoWx == "snow") 1.0 else 9.0, 3, "rain", 0) else when (demoWx) {
+                "ice" -> point(-1.0, 0, "ice", 65); "snow" -> point(-2.0, 75, "snow", 80, cm = 1.5)
+                "thunder" -> point(16.0, 95, "thunder", 40, mm = 3.0, gust = 70.0); else -> point(8.0, 63, "rain", 80, mm = 2.4)
+            }
+        })
+        driveWxJob?.cancel()
+    }
+
+    /** How fast the demo wants to be here: the limit, and slower into turns and bends, braking gently before them. */
+    private fun demoWish(r: Route): Double {
+        if (!demoFollow) return demoSpeed
+        fun into(v: Double, d: Double) = Math.sqrt(v * v + 2 * 1.8 * max(0.0, d))
+        var v = limitAt(r, simDist) ?: speedLimit?.takeIf { !limitEstimated } ?: if (laneFast) 36.0 else 25.0
+        for (st in r.steps) {
+            if (st.off < simDist - 12.0) continue
+            if (st.off > simDist + 700.0) break
+            val m = st.maneuver.uppercase()
+            val at = when { "ROUNDABOUT" in m || "UTURN" in m -> 7.0; "SHARP" in m || m.startsWith("TURN") -> 8.0; "EXIT" in m || "RAMP" in m -> 21.0; m.startsWith("ARRIVE") -> 5.0; else -> continue }
+            v = min(v, into(at, st.off - simDist))
+        }
+        if (sharpFor === r) for (b in sharpBends) { if (b.end < simDist) continue; if (b.start > simDist + 500.0) break; v = min(v, into(max(6.0, b.mps), b.start - simDist)) }
+        return max(3.0, v)
     }
 
     private fun startSim(r: Route) {
@@ -10563,18 +10648,34 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val startingFix = demoGpsFix.begin(fix)
         simDist = startingFix?.let { snap(r, it.pos).progress } ?: 0.0
         following = true
+        demoPaused = false; demoFollow = true; demoAt = simDist; demoWx = ""; demoGoal = ""
+        demoStats.reset(); demoStatsRoute = null; demoClock = android.os.SystemClock.elapsedRealtimeNanos(); demoWall0 = System.currentTimeMillis() - demoClock / 1_000_000L
+        demoNow = fix?.speed ?: 0.0; tripValues = TripValues()
         simJob = scope.launch {
+            var last = android.os.SystemClock.elapsedRealtimeNanos(); var stood = false
             while (true) {
                 val cur = route ?: break
+                val now = android.os.SystemClock.elapsedRealtimeNanos(); val dt = ((now - last) / 1e9).coerceIn(0.05, 1.5); last = now
+                if (demoPaused) {
+                    // (told once that it stands, then left alone)
+                    if (!stood) { stood = true; val (pt, hd) = pointAt(cur, simDist); onPosition(Fix(pt, hd, 0.0, 0.0), false) }
+                    delay(200); continue
+                }
+                stood = false
                 // the position moves by exactly the speed it reports, so the arrow glide never sees a gap it has to jump to close
                 // (the old demo moved 16 m a second while claiming 7 m/s near a turn, which the glide "corrected" with a jump halfway round the roundabout)
-                val td = turn?.dist ?: 1000.0
-                val demoSpeed = (if (td < 150) 7.0 else if (td < 400) 13.0 else if (td < 1200) 20.0 else 27.0) * simMode
-                simDist = min(cur.len, simDist + demoSpeed)
+                val wish = demoWish(cur)
+                demoNow = if (wish > demoNow) min(wish, demoNow + (if (demoFollow) 3.0 else 14.0) * dt) else max(wish, demoNow - (if (demoFollow) 5.0 else 20.0) * dt)
+                if (demoFollow) demoSpeed = demoNow
+                demoClock += (dt * 1e9).toLong()
+                simDist = min(cur.len, simDist + demoNow * dt); demoAt = simDist
                 val (pt, hd) = pointAt(cur, simDist)
-                onPosition(Fix(pt, hd, demoSpeed, 0.0), false)
+                onPosition(Fix(pt, hd, demoNow, 0.0), false)
+                if (route != null) tripValues = demoStats.add(dest?.pos, !previewing, pt, demoNow, 5.0, demoClock, demoWall())
+                // (through the weather that was put there: some more of it ahead)
+                if (demoWx.isNotEmpty() && simDist > demoWxFrom + 14_000.0) placeDemoWx()
                 if (simDist >= cur.len) break
-                delay(1000)
+                delay(500)
             }
             finishSim(cancelJob = false)
         }
@@ -10584,7 +10685,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun finishSim(cancelJob: Boolean = true) {
         if (cancelJob) simJob?.cancel()
         simJob = null
-        simMode = 0
+        if (simMode != 0) {
+            tripValues = routeStats.values
+            if (demoWx.isNotEmpty()) { demoWx = ""; driveWx = null }
+            driveWxAt = 0L; laneFor = null
+        }
+        simMode = 0; demoPaused = false
 
         // Restore the matcher baseline from before the simulated drive. Resetting to index zero
         // would be wrong for a demo started part-way through a real journey; keeping the demo's

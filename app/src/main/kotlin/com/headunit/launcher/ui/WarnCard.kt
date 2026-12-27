@@ -126,10 +126,10 @@ private fun FollowWeather(engine: NavEngine) {
     val ahead = remember(wx, at) { at?.let { a -> wx?.let { RouteWeather.next(it.points, a) } } }
     val close = ahead != null && ahead.far in 1.0..10_000.0
     var telling by remember { mutableStateOf(false) }
-    LaunchedEffect(ahead?.kind, close) {
+    LaunchedEffect(ahead?.kind, close, engine.demoWxNo) {
         telling = false
         if (ahead == null) { if (wx != null) WayWx.told.clear(); return@LaunchedEffect }
-        if (WayWx.told.add("${engine.dest?.pos?.hashCode()} ${ahead.kind} $close")) { telling = true; delay(if (close) 25_000 else 15_000); telling = false }
+        if (WayWx.told.add("${engine.dest?.pos?.hashCode()} ${ahead.kind} $close ${engine.demoWxNo}")) { telling = true; delay(if (close) 25_000 else 15_000); telling = false }
     }
     val say = if (telling) ahead else null
     SideEffect { if (WayWx.now !== say) WayWx.now = say }

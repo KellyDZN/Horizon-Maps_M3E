@@ -1221,21 +1221,11 @@ private fun CarRoutePreview(engine: NavEngine, side: Boolean = false) {
         Box(m.height(btnH).clip(RoundedCornerShape(36.dp)).background(c.accent.copy(alpha = 0.30f)).carTap("start") { engine.beginNavigation() }, contentAlignment = Alignment.Center) {
             Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(progress.value).background(c.accent))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(L.t(if (engine.demoNext && !carDrivingOnly) "Start demo drive" else if (side) "Start" else "Start navigation"), color = c.onAccent, fontSize = if (side) 15.sp else 17.sp, fontWeight = FontWeight.Bold,
+                Text(L.t(if (side) "Start" else "Start navigation"), color = c.onAccent, fontSize = if (side) 15.sp else 17.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                 Text(if (autoStart && !engine.voiceHold) L.t("Starting in {0} s", kotlin.math.ceil((1f - progress.value) * countdownSeconds).toInt()) else L.t("Tap to start"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
             }
-        }
-    }
-    // "Demo" (with the demo drive switched on in Settings): the countdown or Start then begins this trip as a demo drive
-    val demoOn = engine.prefs.b(PreferenceKeys.DEMO, false) && !carDrivingOnly
-    val demo: @Composable () -> Unit = {
-        val on = engine.demoNext
-        Row(Modifier.height(btnH).clip(RoundedCornerShape(36.dp)).background(if (on) c.accent else c.accent.copy(alpha = 0.14f)).carTap("demo") { engine.toggleDemoNext() }
-            .padding(horizontal = if (side) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.DirectionsCar, null, tint = if (on) Color.White else c.accent, modifier = Modifier.size(24.dp))
-            Text(L.t("Demo"), color = if (on) Color.White else c.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
         }
     }
     // a clean air or low emission zone on the way (a charge may apply), with Avoid zones, as in the app; then the weather along
@@ -1305,7 +1295,6 @@ private fun CarRoutePreview(engine: NavEngine, side: Boolean = false) {
             }
             extras(false)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (demoOn) demo()
                 start(Modifier.weight(1f))
             }
         }
@@ -1318,7 +1307,6 @@ private fun CarRoutePreview(engine: NavEngine, side: Boolean = false) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 dest(Modifier.width(170.dp))
                 cards()
-                if (demoOn) demo()
                 start(Modifier.width(220.dp))
                 cancel()
             }
@@ -1331,7 +1319,6 @@ private fun CarRoutePreview(engine: NavEngine, side: Boolean = false) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { cards() }
             extras(true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (demoOn) demo()
                 start(Modifier.weight(1f))
             }
         }

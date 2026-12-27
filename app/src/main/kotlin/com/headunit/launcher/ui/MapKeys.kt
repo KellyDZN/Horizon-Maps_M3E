@@ -43,9 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -229,12 +227,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 if (!home && "clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
                     if (cleanView == 0) Glyphs.eye else Glyphs.eyeOff, active = cleanView != 0, act = onClean))
                 if (!home && "overview" !in hidden) keys.add(MapKey(L.t("Overview"), Glyphs.overview, act = shut { engine.overview() }))
-                if (engine.simMode != 0) {
-                    keys.add(MapKey(L.t("Demo") + " ${engine.simMode}×", Icons.Rounded.PlayArrow, active = true) { engine.cycleSimSpeed() })
-                    keys.add(MapKey(L.t("Demo"), Icons.Rounded.SkipNext) { engine.skipTurn() })
-                    keys.add(MapKey(L.t("End demo"), Icons.Rounded.Stop) { engine.stopSim() })
-                } else if (engine.prefs.b(PreferenceKeys.DEMO, false) && !(engine.driving && engine.prefs.b(PreferenceKeys.DRIVESIMPLE, true)))
-                    keys.add(MapKey(L.t("Demo"), Icons.Rounded.PlayArrow) { engine.cycleSim() })
+                if (!home && engine.route != null && engine.walk == null) keys.add(MapKey(if (engine.simMode != 0) L.t("End demo") else L.t("Demo drive"), Icons.Rounded.SmartDisplay, active = engine.simMode != 0, act = shut { engine.cycleSim() }))
                 if (away) keys.add(MapKey(L.t("Re-centre"), Icons.Rounded.MyLocation, tint = c.accent) { engine.recenter(byUser = true) })
                 if ("report" !in hidden) keys.add(MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Warn, act = shut(onReport)))
                 // (on the home screen the weather bar has them)
