@@ -185,6 +185,12 @@ private fun CarLiveSettings(engine: NavEngine, dark: State<Boolean>) {
     OnChange(baseCols) { map.setColours(baseCols) }
     val mapFont = prefs.s(PreferenceKeys.MAP_FONT, "")
     OnChange(mapFont) { map.setFont(mapFont) }
+    val streetCase = prefs.b(PreferenceKeys.STREET_CASE, true); val townLook = prefs.s(PreferenceKeys.TOWN_LOOK, "pill"); val signCols = prefs.s(PreferenceKeys.SIGN_COLS, "road")
+    OnChange(streetCase, townLook, signCols) { map.setLabels(streetCase, townLook, signCols == "theme") }
+    val roadLight = prefs.s(PreferenceKeys.ROAD_LIGHT, "2")
+    OnChange(roadLight) { map.setRoadLight(roadLight) }
+    val roadPill = prefs.s(PreferenceKeys.ROAD_PILL, "split")
+    OnChange(roadPill) { map.roadArtChanged() }
     val customDay = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
     val customNight = prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")
     val customW = prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)

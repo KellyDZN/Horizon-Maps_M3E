@@ -182,6 +182,12 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     LaunchedEffect(baseColours) { map.setColours(baseColours) }
     val mapFont = prefs.s(PreferenceKeys.MAP_FONT, "")
     LaunchedEffect(mapFont) { map.setFont(mapFont) }
+    val streetCase = prefs.b(PreferenceKeys.STREET_CASE, true); val townLook = prefs.s(PreferenceKeys.TOWN_LOOK, "pill"); val signCols = prefs.s(PreferenceKeys.SIGN_COLS, "road")
+    LaunchedEffect(streetCase, townLook, signCols) { map.setLabels(streetCase, townLook, signCols == "theme") }
+    val roadLight = prefs.s(PreferenceKeys.ROAD_LIGHT, "2")
+    LaunchedEffect(roadLight) { map.setRoadLight(roadLight) }
+    val roadPill = prefs.s(PreferenceKeys.ROAD_PILL, "split")
+    LaunchedEffect(roadPill) { map.roadArtChanged() }
     val customDay = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
     val customNight = prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")
     val customW = prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)

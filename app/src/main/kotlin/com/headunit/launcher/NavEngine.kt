@@ -3010,7 +3010,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     // ---- the list of turns (tap the turn card) ----
     var itineraryOpen by mutableStateOf(false)
 
-    class ItinRow(val index: Int, val maneuver: String, val text: String, val tag: String, val dist: Double, val arrive: String, val off: Double, val road: String, val exit: Int)
+    class ItinRow(val index: Int, val maneuver: String, val text: String, val tag: String, val dist: Double, val arrive: String, val off: Double, val road: String, val exit: Int,
+        val ref: String = "", val sign: String = "", val rbIn: Double = -1.0, val rbOut: Double = -1.0, val rbExits: List<Double> = emptyList())
 
     /** Every turn still ahead on the route, nearest first, with how far away it is and roughly when you'll get there. */
     fun itinerary(): List<ItinRow> {
@@ -3029,9 +3030,33 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val text = if (arriving) L.t("Arrive at {0}", dest?.name ?: L.t("your destination"))
                        else Geo.maneuverText(s.maneuver, s.roundExit).replaceFirstChar { it.uppercase() } + (if (road.isNotBlank()) L.t(" onto {0}", road) else "")
             val d = s.off - prog
-            out += ItinRow(i, s.maneuver, text, Geo.stepTag(s), d, fmt.format(Date(now + (secs * d / left * 1000).toLong())), s.off, if (arriving) "" else road, s.roundExit)
+            out += ItinRow(i, s.maneuver, text, Geo.stepTag(s), d, fmt.format(Date(now + (secs * d / left * 1000).toLong())), s.off, if (arriving) "" else road, s.roundExit,
+                if (arriving) "" else s.ref, if (arriving) "" else s.sign, s.rbIn, s.rbOut, s.rbExits)
         }
         return out
+    }
+
+    /** The longer roads of what's left of the route, for the overview: where each leads and how long it is. */
+    fun routeLegs(): List<RouteLegs.Leg> {
+        val r = route ?: return emptyList()
+        val prog = curProgress
+        val steps = RouteGuidancePolicy.guidanceSteps(r.steps, r.mine.isNotBlank() || drivingMine.isNotBlank()).sortedBy { it.off }
+        val parts = ArrayList<RouteLegs.Part>()
+        for ((i, s) in steps.withIndex()) {
+            val end = steps.getOrNull(i + 1)?.off ?: r.len
+            if (end <= prog || s.maneuver.uppercase().startsWith("ARRIVE")) continue
+            val l = RoadSigns.line(s.street, s.ref, s.sign)
+            // (before the first turn: the road you're on)
+            val here = s.off <= prog && l.ref.isEmpty() && l.name.isEmpty()
+            val at = if (here) RoadSigns.line(roadNow, drawnRef) else l
+            parts += RouteLegs.Part(at.ref, at.name, RoadSigns.towards(s.sign), end - max(prog, s.off))
+        }
+        val first = steps.firstOrNull()?.off ?: r.len
+        if (first > prog + 1) RoadSigns.line(roadNow, drawnRef).let { parts.add(0, RouteLegs.Part(it.ref, it.name, "", first - prog)) }
+        val legs = RouteLegs.of(parts)
+        // the last one leads to where you're going
+        val to = dest?.name?.takeIf { it.isNotBlank() } ?: return legs
+        return legs.mapIndexed { i, g -> if (i == legs.size - 1) RouteLegs.Leg(g.ref, to, g.len) else g }
     }
 
     /** Shows one junction from the list on the map (the camera goes back to the car when the list closes). */
@@ -10571,14 +10596,18 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** The name of the road under the arrow as the map itself draws it, once it has been the same for two checks in a row. */
     private var drawnRoad = ""
+    /** Its number and the map's word for its kind, for the sign in the pill. */
+    private var drawnRef = ""
+    private var drawnCls = ""
     private var drawnCand = ""
 
     private fun drawnRoadNow(): String {
         val f = fix ?: return ""
-        val here = try { map.roadAt(mPos ?: f.pos, f.heading, 12.0, 35.0)?.name } catch (e: Throwable) { null }
-        if (here == null) { drawnRoad = ""; drawnCand = ""; return "" }
-        if (here == drawnRoad) drawnCand = ""
-        else if (here == drawnCand || drawnRoad.isEmpty()) { drawnRoad = here; drawnCand = "" }
+        val piece = try { map.roadAt(mPos ?: f.pos, f.heading, 12.0, 35.0) } catch (e: Throwable) { null }
+        val here = piece?.name
+        if (here == null) { drawnRoad = ""; drawnCand = ""; drawnRef = ""; return "" }
+        if (here == drawnRoad) { drawnCand = ""; drawnRef = piece.ref; drawnCls = piece.cls }
+        else if (here == drawnCand || drawnRoad.isEmpty()) { drawnRoad = here; drawnCand = ""; drawnRef = piece.ref; drawnCls = piece.cls }
         else drawnCand = here
         return drawnRoad
     }
@@ -10596,7 +10625,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val area = if (n.isNotBlank() && prefs.b(PreferenceKeys.ROAD_AREA, false)) { lookUpRoadArea(); roadArea } else ""
         // (the town on a line of its own under the road, so a long road name isn't cut short, desko1973 #574)
         val pill = if (area.isNotBlank() && !n.contains(area, true)) "$n\n$area" else n
-        if (pill != roadShown) { roadShown = pill; map.setRoadName(pill) }
+        // (the number for its sign: from the map with the name, or out of the route's own words)
+        val ref = if (drawn.isNotBlank()) drawnRef.takeIf { RoadSigns.isRef(it) }.orEmpty() else if (RoadSigns.isRef(n)) n else ""
+        val cls = if (drawn.isNotBlank()) drawnCls else ""
+        if (pill + ref + cls != roadShown) { roadShown = pill + ref + cls; map.setRoadName(pill, ref, cls) }
         if (roadNow != n) roadNow = n
     }
 

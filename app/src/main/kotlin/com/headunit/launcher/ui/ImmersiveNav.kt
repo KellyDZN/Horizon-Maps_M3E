@@ -3510,7 +3510,7 @@ private fun ImmQuick(engine: NavEngine, showSaved: Boolean = true, listAlways: B
 @Composable
 private fun ItineraryCard(engine: NavEngine) {
     val design = turnDesign(engine)
-    if (design != "stock") { DesignTurnList(engine, design); return }
+    if (design != "stock") { DesignTurnList(engine); return }
     @Suppress("UNUSED_VARIABLE") val tick = engine.turn   // read so the list moves along as you drive
     val rows = engine.itinerary()
     val shape = RoundedCornerShape(28.dp)
@@ -4039,7 +4039,7 @@ internal fun SettingsCardsPreview(engine: NavEngine, car: Boolean, maxHeightDp: 
 internal fun TurnSample(engine: NavEngine, design: String) {
     val t = remember(L.locale) {
         com.headunit.launcher.TurnInfo(300.0, "Hauptstraße", "TURN_RIGHT", "TURN_LEFT", L.t("Then {0}", Geo.maneuverText("TURN_LEFT")),
-            com.headunit.launcher.LaneSec(0.0, 1.0, listOf(com.headunit.launcher.Lane(listOf("LEFT"), null), com.headunit.launcher.Lane(listOf("STRAIGHT"), null), com.headunit.launcher.Lane(listOf("RIGHT"), "RIGHT"))))
+            com.headunit.launcher.LaneSec(0.0, 1.0, listOf(com.headunit.launcher.Lane(listOf("LEFT"), null), com.headunit.launcher.Lane(listOf("STRAIGHT"), null), com.headunit.launcher.Lane(listOf("RIGHT"), "RIGHT"))), ref = "L 353")
     }
     CompositionLocalProvider(LocalSampleDesign provides design) { ImmTurnCard(engine, t) }
 }

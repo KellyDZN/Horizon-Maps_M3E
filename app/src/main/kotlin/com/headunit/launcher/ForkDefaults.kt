@@ -15,7 +15,7 @@ internal object ForkDefaults {
         PreferenceKeys.MAP_KEYS to "column",
         PreferenceKeys.TRIP_HUD to "s",
         PreferenceKeys.SPEED_STYLE to "sign",
-        PreferenceKeys.TURN_DESIGN to "a",
+        PreferenceKeys.TURN_DESIGN to "3",
         PreferenceKeys.ROUTE_LOOK to "1",
         PreferenceKeys.SEARCH_LOOK to "2",
         PreferenceKeys.FIND_LOOK to "3",
@@ -33,6 +33,12 @@ internal object ForkDefaults {
         PreferenceKeys.CAM_LOOK to "1",
         PreferenceKeys.SHOW_SOURCE to "true",
         PreferenceKeys.INDEX_LOOK to "pill",
+        PreferenceKeys.MAP_FONT to MapFonts.BUNDLED,
+        PreferenceKeys.ROAD_PILL to "split",
+        PreferenceKeys.SIGN_COLS to "road",
+        PreferenceKeys.STREET_CASE to "true",
+        PreferenceKeys.TOWN_LOOK to "pill",
+        PreferenceKeys.ROAD_LIGHT to "2",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
 

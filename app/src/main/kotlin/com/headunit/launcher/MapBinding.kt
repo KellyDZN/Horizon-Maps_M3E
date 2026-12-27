@@ -152,6 +152,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     init {
         // a placeholder until a real token is entered: the Mapbox map refuses to be created with no token at all
         if (MapboxOptions.accessToken.isBlank()) MapboxOptions.accessToken = NO_TOKEN
+        // (the phone's own fonts for the map's names: asked for from the first name on)
+        MapFonts.start(ctx)
         val dens = ctx.resources.displayMetrics.density
         // a lower render resolution is the biggest single saving on a slow GPU (the car screen asks for a set scale: see CarSurface)
         val pr = when {
@@ -464,10 +466,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** The map's lettering (Mapbox Standard's "font" setting): "" leaves Mapbox's own. Changes in place, no reload. */
     private var mapFont = ""
     fun setFont(f: String) {
-        val v = if (f in MAP_FONTS) f else ""
+        // (one of the phone's own fonts goes to the map under a name of its own, see [MapFonts])
+        val v = MapFonts.family(mapView.context, f)
         if (v == mapFont) return
         mapFont = v
         setBase("font", Value.valueOf(if (v.isEmpty()) "DIN Pro" else v))
+        relabel()
     }
 
     fun setColours(c: String) {
@@ -584,7 +588,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val st = style ?: return
         val sp = customSpec()
         val want = HashMap<String, String>()
-        if (sp != null) for (part in CustomLook.parts) sp.colours[part.key]?.let { c -> for (k in part.config) want[k] = c }
+        if (sp != null) for (part in CustomLook.parts) sp.colours[part.key]?.let { c -> for (k in part.config) want[k] = if (part.key == "roads") lighterRoad(c, sp) else c }
         // a part that had its own colour and now doesn't (or the route colour changing between day and night): load again
         val routeNow = customRouteCol()
         if (customApplied.any { it !in want.keys } || routeNow != appliedRouteCol) {
@@ -594,6 +598,23 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         for ((k, v) in want) setBase(k, Value.valueOf(v))
         customApplied = want.keys.toSet()
     }
+    // ---- how light the roads are on a nearly black map (Settings > Map > Roads on dark maps): "0" as the colours have them, to "3" ----
+    private var roadLight = "2"
+    fun setRoadLight(v: String) {
+        if (v == roadLight) return
+        roadLight = v
+        applyCustom()
+    }
+    /** The map's own night light takes about half of every colour, which left the dark presets' roads hard to see. */
+    private fun lighterRoad(hex: String, sp: CustomLook.Spec): String {
+        val land = try { android.graphics.Color.parseColor(sp.colours["land"] ?: return hex) } catch (e: Exception) { return hex }
+        if (maxOf(android.graphics.Color.red(land), android.graphics.Color.green(land), android.graphics.Color.blue(land)) > 0x12) return hex
+        val k = when (roadLight) { "0" -> return hex; "1" -> 1.58f; "3" -> 2.85f; else -> 2.15f }
+        val c = android.graphics.Color.parseColor(hex)
+        fun up(v: Int) = (v * k).toInt().coerceAtMost(235)
+        return String.format("#%02X%02X%02X", up(android.graphics.Color.red(c)), up(android.graphics.Color.green(c)), up(android.graphics.Color.blue(c)))
+    }
+
     /** The route colour the map's layers were made with (checked against the one wanted now). */
     private var appliedRouteCol: String? = null
 
@@ -780,6 +801,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         c.put("showPointOfInterestLabels", !lite && !poiMoving)
         c.put("showTransitLabels", !lite)
         if (mapFont.isNotEmpty()) c.put("font", mapFont)
+        if (ownStreets) c.put("showRoadLabels", false)
+        if (townLook != "stock") c.put("showPlaceLabels", false)
         if (!sat) c.put("show3dObjects", buildings3d && MapStylePolicy.supportsFullDetailFeatures(mapDetail))
         // (colour themes are only for the drawn map: Standard Satellite has none, so nothing is sent for it)
         if (!sat) when (colours) {
@@ -3221,6 +3244,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // street lamps (3D models, see StreetLamps below); and the road data used for lamps and road snapping
         installLamps(st)
         installRoadData(st)
+        installLabels(st)
         installHills(st)
         // (the route line was just made with the colour wanted now)
         appliedRouteCol = customRouteCol(); customApplied = emptySet(); applyCustom()
@@ -4561,7 +4585,108 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (now == landWas) return
         landWas = now
         warnArtChanged()
+        roadArtChanged()
+        relabel()
         if (locatorStyle == "m3e") main0.post { spriteName = null; spriteBmps.clear(); pushModel(true) }
+    }
+
+    // ---- the map's names (Settings > Map > Names on the map) ----
+    // Mapbox's Standard map writes street names in capitals and has no setting for it, so its street names, road numbers and town
+    // names are switched off and drawn here from the same data: as they're really written, in the chosen font, the numbers as the
+    // same signs the app uses elsewhere, the towns in pills.
+    private var ownStreets = true
+    /** "stock" (Mapbox's own), "pill" or "dot". */
+    private var townLook = "pill"
+    private var signsThemed = false
+
+    fun setLabels(streets: Boolean, towns: String, themed: Boolean) {
+        val t = if (towns in setOf("stock", "pill", "dot")) towns else "pill"
+        if (streets == ownStreets && t == townLook && themed == signsThemed) return
+        val roads = streets != ownStreets; val places = t != townLook
+        ownStreets = streets; townLook = t; signsThemed = themed
+        if (roads) setBase("showRoadLabels", Value.valueOf(!streets))
+        if (places) setBase("showPlaceLabels", Value.valueOf(t == "stock"))
+        relabel()
+        roadArtChanged()
+    }
+
+    private val labelIds = listOf("dl-lb-far", "dl-lb-street", "dl-lb-quarter", "dl-lb-town", "dl-lb-ref")
+    private var relabelAsked = false
+    /** Draws the names again in the look they have now (once, however many things changed at the same moment). */
+    private fun relabel() {
+        if (relabelAsked) return
+        relabelAsked = true
+        main0.post {
+            relabelAsked = false
+            val st = style ?: return@post
+            if (!slotsOn) return@post
+            for (id in labelIds) try { if (st.styleLayerExists(id)) st.removeStyleLayer(id) } catch (e: Throwable) { }
+            try { labelLayers(st) } catch (e: Throwable) { android.util.Log.w("MapBinding", "names", e) }
+        }
+    }
+
+    private fun installLabels(st: Style) {
+        if (!slotsOn) return
+        // (Mapbox's own are switched off in the style itself as it loads; said again here for a style that was already loaded)
+        setBase("showRoadLabels", Value.valueOf(!ownStreets)); setBase("showPlaceLabels", Value.valueOf(townLook == "stock"))
+        try { labelLayers(st) } catch (e: Throwable) { android.util.Log.w("MapBinding", "names", e) }
+    }
+
+    private fun addStretch(st: Style, id: String, s: SignArt.Stretch) {
+        try { st.addStyleImage(id, s.scale, s.bmp.toMapboxImage(), false, listOf(com.mapbox.maps.ImageStretches(s.x.first, s.x.second)), s.y.map { com.mapbox.maps.ImageStretches(it.first, it.second) },
+            com.mapbox.maps.ImageContent(s.inside.left, s.inside.top, s.inside.right, s.inside.bottom)) } catch (e: Throwable) { android.util.Log.w("MapBinding", "picture $id", e) }
+    }
+
+    private fun labelLayers(st: Style) {
+        val land = try { android.graphics.Color.parseColor(landInk()) } catch (e: Exception) { 0xFF1B2130.toInt() }
+        val dark = SignArt.inkOn(land) == -1
+        val accent = try { android.graphics.Color.parseColor(routeBase(theme == "immersive", !nightStyle)) } catch (e: Exception) { 0xFF72A5F7.toInt() }
+        fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
+        val ink = if (dark) "#B4BCD1" else "#454C60"; val halo = if (dark) hex(land) else "#FFFFFF"
+        val lang = L.lang.filter { it.isLetter() }.take(2)
+        val name = "[\"coalesce\",[\"get\",\"name_$lang\"],[\"get\",\"name\"]]"
+        val base = if (mapFont.isEmpty()) "DIN Pro" else mapFont
+        val medium = "[\"$base Medium\",\"Arial Unicode MS Regular\"]"; val bold = "[\"$base Bold\",\"Arial Unicode MS Bold\"]"
+        // (under the app's own signs and pins, which are in the same place in the map's order: before the first of them)
+        val first = try { st.styleLayers.firstOrNull { it.type == "symbol" && it.id.startsWith("dl-") && it.id !in labelIds && st.getStyleLayerProperty(it.id, "slot").value.contents == TOP }?.id } catch (e: Throwable) { null }
+        fun add(json: String) {
+            val v = Value.fromJson(json).value ?: run { android.util.Log.w("MapBinding", "names: not readable"); return }
+            val r = st.addStyleLayer(v, first?.let { com.mapbox.maps.LayerPosition(null, it, null) })
+            r.error?.let { android.util.Log.w("MapBinding", "names: $it") }
+        }
+        fun layer(id: String, src: String, filter: String, layout: String, paint: String, min: Double, max: Double) =
+            add("{\"id\":\"$id\",\"type\":\"symbol\",\"source\":\"dl-streets\",\"source-layer\":\"$src\",\"slot\":\"$TOP\",\"minzoom\":$min,\"maxzoom\":$max,\"filter\":$filter,\"layout\":{$layout},\"paint\":{$paint}}")
+        fun plain(w: Double) = "\"text-color\":\"$ink\",\"text-halo-color\":\"$halo\",\"text-halo-width\":$w,\"text-emissive-strength\":1"
+        if (townLook != "stock") {
+            // countries and regions, far out only
+            layer("dl-lb-far", "place_label", "[\"match\",[\"get\",\"class\"],[\"country\",\"state\"],true,false]",
+                "\"text-field\":$name,\"text-font\":$medium,\"text-max-width\":7,\"text-size\":[\"match\",[\"get\",\"class\"],\"country\",16,12.5]", plain(1.6), 0.0, 7.0)
+            // parts of a town: words only, or a city would be covered in pills
+            layer("dl-lb-quarter", "place_label", "[\"all\",[\"==\",[\"get\",\"class\"],\"settlement_subdivision\"],[\"<=\",[\"get\",\"filterrank\"],3]]",
+                "\"text-field\":$name,\"text-font\":$medium,\"text-max-width\":8,\"text-padding\":14,\"text-size\":13", plain(1.6), 12.0, 16.0)
+            val fill = if (dark) SignArt.mix(land, accent, 0.11f) else -1; val edge = if (dark) SignArt.mix(land, accent, 0.30f) else 0xFFCFD5E2.toInt()
+            for ((id, h) in listOf("l" to 33f, "m" to 27f, "s" to 24f)) addStretch(st, "dl-town-$id", SignArt.town(h, if (townLook == "dot") accent else null, fill, edge, land))
+            // (how many show depends on how far out the map is: only the big ones from afar, every village close in)
+            layer("dl-lb-town", "place_label", "[\"all\",[\"==\",[\"get\",\"class\"],\"settlement\"],[\"<=\",[\"get\",\"filterrank\"],3],[\"step\",[\"zoom\"],[\"<=\",[\"get\",\"symbolrank\"],6],5,[\"<=\",[\"get\",\"symbolrank\"],8],7,[\"<=\",[\"get\",\"symbolrank\"],10],9,[\"<=\",[\"get\",\"symbolrank\"],12],10.5,[\"<=\",[\"get\",\"symbolrank\"],14],12,true]]",
+                "\"text-field\":$name,\"text-font\":$bold,\"text-max-width\":30,\"text-size\":[\"match\",[\"get\",\"type\"],\"city\",17,\"town\",14,12.5],\"symbol-sort-key\":[\"get\",\"symbolrank\"]," +
+                    "\"icon-image\":[\"match\",[\"get\",\"type\"],\"city\",\"dl-town-l\",\"town\",\"dl-town-m\",\"dl-town-s\"],\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[4,0,4,0],\"icon-padding\":10,\"text-padding\":4",
+                "\"text-color\":\"${if (dark) "#F1F3FA" else "#1C2130"}\",\"text-emissive-strength\":1,\"icon-emissive-strength\":1", 3.0, 16.0)
+        }
+        if (ownStreets) {
+            val main = "\"motorway\",\"trunk\",\"primary\",\"secondary\",\"tertiary\""
+            layer("dl-lb-street", "road", "[\"all\",[\"has\",\"name\"],[\"step\",[\"zoom\"],[\"match\",[\"get\",\"class\"],[$main],true,false],14,[\"match\",[\"get\",\"class\"],[$main,\"street\",\"street_limited\"],true,false],16,[\"match\",[\"get\",\"class\"],[$main,\"street\",\"street_limited\",\"pedestrian\",\"service\",\"track\"],true,false]]]",
+                "\"text-field\":$name,\"text-font\":$medium,\"symbol-placement\":\"line\",\"symbol-spacing\":300,\"text-max-angle\":32,\"text-padding\":4,\"text-pitch-alignment\":\"viewport\",\"text-letter-spacing\":0.01," +
+                    "\"text-size\":[\"interpolate\",[\"linear\"],[\"zoom\"],12,[\"match\",[\"get\",\"class\"],[$main],11,9.5],16,[\"match\",[\"get\",\"class\"],[$main],14.5,13],20,19]", plain(1.8), 12.0, 24.0)
+            // road numbers: a motorway's in blue, a B road's in yellow, any other in the route's colour (or all in it)
+            for (k in RoadSigns.Kind.values()) addStretch(st, "dl-ref-" + k.name.lowercase(), SignArt.badge(SignArt.cols(k, signsThemed, accent)))
+            fun pick(way: String, fed: String, other: String) = "[\"case\",[\"match\",[\"get\",\"class\"],[\"motorway\",\"motorway_link\"],true,false],\"$way\"," +
+                "[\"all\",[\"==\",[\"slice\",[\"get\",\"ref\"],0,1],\"B\"],[\"match\",[\"get\",\"class\"],[\"trunk\",\"primary\"],true,false]],\"$fed\",\"$other\"]"
+            val inks = RoadSigns.Kind.values().map { hex(SignArt.cols(it, signsThemed, accent).ink) }
+            layer("dl-lb-ref", "road", "[\"all\",[\"has\",\"ref\"],[\"<=\",[\"length\",[\"get\",\"ref\"]],9],[\"step\",[\"zoom\"],[\"==\",[\"get\",\"class\"],\"motorway\"],9,[\"match\",[\"get\",\"class\"],[\"motorway\",\"trunk\",\"primary\"],true,false],11.5,[\"match\",[\"get\",\"class\"],[$main],true,false]]]",
+                "\"text-field\":[\"get\",\"ref\"],\"text-font\":$bold,\"text-size\":10.5,\"symbol-placement\":[\"step\",[\"zoom\"],\"point\",11,\"line\"],\"symbol-spacing\":420,\"text-rotation-alignment\":\"viewport\",\"icon-rotation-alignment\":\"viewport\",\"text-pitch-alignment\":\"viewport\",\"icon-pitch-alignment\":\"viewport\"," +
+                    "\"icon-image\":${pick("dl-ref-motorway", "dl-ref-federal", "dl-ref-other")},\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[2,7,2,7],\"icon-padding\":12",
+                "\"text-color\":${pick(inks[0], inks[1], inks[2])},\"text-emissive-strength\":1,\"icon-emissive-strength\":1", 6.0, 24.0)
+        }
     }
 
     // ---- the speed camera badge's size (Settings > Map look > On your route > Speed camera size): 50% to 350% ----
@@ -5909,6 +6034,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
     }
     private var roadName = ""
+    /** Its number, for the sign in the pill, and the map's word for its kind. */
+    private var roadRef = ""
+    private var roadCls = ""
+    /** The pill's look, or a colour in it, has changed. */
+    fun roadArtChanged() { main0.post { try { if (roadName.isNotBlank()) { roadView.setImageBitmap(roadBitmap(roadName)); placeLocator() } } catch (e: Throwable) { } } }
     private var roadOffTilt = -99.0
 
     /** How far below the locator the road pill sits: further down when the view is flat (ring is round), closer when tilted. */
@@ -5919,34 +6049,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return ((r * (0.2 + 0.22 * c) + 2f) * 2.0).toFloat()
     }
 
-    /** The road you're on, in a Google-style pill: deep blue, fully rounded, bold white text, a soft shadow. Drawn at 2x (shown at half). */
+    /** The road you're on, in a pill made like your arrow: white, in one piece or two shades, cut out of the map. Drawn at 2x (shown at half). */
     private fun roadBitmap(name: String): Bitmap {
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD); color = 0xFF12151F.toInt(); letterSpacing = 0.02f }
         // (a second line, after a line break, is the town or district, smaller: after the name it cut long names short, desko1973 #574)
-        val txt = if (name.isBlank()) " " else name.substringBefore('\n')
-        val sub = name.substringAfter('\n', "")
-        val sp = Paint(tp).apply { textSize = 30f; typeface = android.graphics.Typeface.DEFAULT; color = 0xCC12151F.toInt() }
-        val maxText = 640f
-        fun fit(t: String, p: Paint) = if (p.measureText(t) > maxText) android.text.TextUtils.ellipsize(t, android.text.TextPaint(p), maxText, android.text.TextUtils.TruncateAt.END).toString() else t
-        val shown = fit(txt, tp)
-        val shownSub = if (sub.isBlank()) "" else fit(sub, sp)
-        val w = maxOf(tp.measureText(shown), if (shownSub.isEmpty()) 0f else sp.measureText(shownSub)) + 64f
-        val hgt = if (shownSub.isEmpty()) 80f else 118f
-        val rad = if (shownSub.isEmpty()) hgt / 2 else 40f
-        val bmp = Bitmap.createBitmap((w + 16f).toInt(), (hgt + 18f).toInt(), Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val rect = android.graphics.RectF(8f, 6f, 8f + w, 6f + hgt)
-        c.drawRoundRect(android.graphics.RectF(rect).apply { offset(0f, 4f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000; maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
-        // (white like the arrow, whatever colours the app is in)
-        c.drawRoundRect(rect, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
-        c.drawRoundRect(android.graphics.RectF(rect).apply { inset(1.5f, 1.5f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f; color = 0x1A12151F })
-        if (shownSub.isEmpty()) c.drawText(shown, rect.left + 32f, rect.centerY() - (tp.descent() + tp.ascent()) / 2, tp)
-        else {
-            // (two lines: each centred in the pill)
-            c.drawText(shown, rect.left + (rect.width() - tp.measureText(shown)) / 2, rect.top + 52f, tp)
-            c.drawText(shownSub, rect.left + (rect.width() - sp.measureText(shownSub)) / 2, rect.top + 96f, sp)
-        }
-        return bmp
+        val txt = name.substringBefore('\n'); val sub = name.substringAfter('\n', "")
+        val accent = try { android.graphics.Color.parseColor(routeBase(theme == "immersive", !nightStyle)) } catch (e: Exception) { 0xFF72A5F7.toInt() }
+        val land = try { android.graphics.Color.parseColor(landInk()) } catch (e: Exception) { 0xFF1B2130.toInt() }
+        return SignArt.road(if (txt == roadRef) "" else txt, if (roadRef.isEmpty()) sub else "", roadRef, RoadSigns.kind(roadRef, roadCls), prefs.s(PreferenceKeys.ROAD_PILL, "split") == "split", signsThemed, accent, land, signFace)
+    }
+    private val signFace: android.graphics.Typeface by lazy {
+        try { androidx.core.content.res.ResourcesCompat.getFont(mapView.context, R.font.gsflex_rounded_bold) } catch (e: Throwable) { null } ?: android.graphics.Typeface.DEFAULT_BOLD
     }
 
     /** Size of the road name pill under the locator (1 = normal), from Settings > Display. */
@@ -5999,9 +6111,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     /** Shows the name of the road you are on in a small pill under the locator (empty hides it). */
-    fun setRoadName(name: String) {
-        if (name == roadName) return
-        roadName = name
+    fun setRoadName(name: String, ref: String = "", cls: String = "") {
+        if (name == roadName && ref == roadRef && cls == roadCls) return
+        roadName = name; roadRef = ref; roadCls = cls
         // a view over the map: a new name used to be a new map picture, which made the map lay out all its labels again
         try { if (name.isNotBlank()) roadView.setImageBitmap(roadBitmap(name)) } catch (e: Exception) { }
         placeLocator()
@@ -6296,7 +6408,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     @Volatile private var roadSegs: List<List<Point>> = emptyList()
 
     /** A road line from Mapbox's road data: its points, its kind ("motorway", "primary", "street"...) and whether it's one-way. */
-    class RoadPiece(val pts: List<Point>, val cls: String, val oneway: Boolean?, val name: String = "")
+    class RoadPiece(val pts: List<Point>, val cls: String, val oneway: Boolean?, val name: String = "", val ref: String = "")
     @Volatile private var roadInfo: List<RoadPiece> = emptyList()
 
     /**
@@ -6347,11 +6459,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val ow = try { f.getStringProperty("oneway") } catch (e: Throwable) { null }
             val one = when (ow) { "true" -> true; "false" -> false; else -> null }
             // the road's name as the map shows it (or its number, "M27", when it has no name)
-            val nm = try { f.getStringProperty("name") } catch (e: Throwable) { null }?.takeIf { it.isNotBlank() }
-                ?: try { f.getStringProperty("ref") } catch (e: Throwable) { null }.orEmpty()
+            val no = try { f.getStringProperty("ref") } catch (e: Throwable) { null }.orEmpty().substringBefore(';').trim()
+            val nm = try { f.getStringProperty("name") } catch (e: Throwable) { null }?.takeIf { it.isNotBlank() } ?: no
             when (val g = f.geometry()) {
-                is LineString -> info += RoadPiece(g.coordinates(), cls, one, nm)
-                is MultiLineString -> for (c in g.coordinates()) info += RoadPiece(c, cls, one, nm)
+                is LineString -> info += RoadPiece(g.coordinates(), cls, one, nm, no)
+                is MultiLineString -> for (c in g.coordinates()) info += RoadPiece(c, cls, one, nm, no)
                 else -> { }
             }
         }
@@ -6963,5 +7075,5 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 }
 
 /** The fonts offered for the map's lettering: wider and heavier than Mapbox's narrow DIN Pro, all with the weights the map uses. */
-// (Google Sans Flex Rounded is not one of Mapbox's: it works once its files are uploaded to your own Mapbox account, see map-fonts/)
-internal val MAP_FONTS = listOf("Roboto", "Open Sans", "Inter", "Lato", "Montserrat", "Google Sans Flex Rounded")
+// (Google Sans Flex Rounded and fonts you add aren't Mapbox's: they come from the phone itself, see [MapFonts])
+internal val MAP_FONTS = listOf("Montserrat", "Roboto", "Open Sans", "Inter", "Lato")

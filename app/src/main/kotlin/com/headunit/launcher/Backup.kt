@@ -22,11 +22,11 @@ object Backup {
     private fun fileList(ctx: Context): List<Pair<String, File>> {
         val d = ctx.filesDir
         fun all(dir: String, end: String) = (File(d, dir).listFiles { f -> f.isFile && f.name.endsWith(end) } ?: emptyArray()).map { "$dir/${it.name}" to it }
-        return all("contacts", ".jpg") + all("triproutes", ".json") + all("triproutes", ".saved") + all("drives", ".json") + all("drives", ".pts") +
+        return all("contacts", ".jpg") + all("triproutes", ".json") + all("triproutes", ".saved") + all("drives", ".json") + all("drives", ".pts") + all("mapfonts", ".ttf") + all("mapfonts", ".otf") +
             listOf("rides.json", "locator.png").map { it to File(d, it) }.filter { it.second.isFile } + listOfNotNull(OwnModel.file(ctx)?.let { it.name to it })
     }
     // (only names this app makes itself: a file from elsewhere can't put anything anywhere else)
-    private val fileName = Regex("^(contacts/[0-9]{1,20}\\.jpg|triproutes/[0-9]{1,20}\\.(json|saved)|drives/[0-9]{1,20}\\.(json|pts)|rides\\.json|locator\\.png|own_model_[0-9]{1,20}\\.glb)$")
+    private val fileName = Regex("^(contacts/[0-9]{1,20}\\.jpg|triproutes/[0-9]{1,20}\\.(json|saved)|drives/[0-9]{1,20}\\.(json|pts)|mapfonts/[0-9a-f]{8}-[A-Za-z0-9 _]{1,40}\\.(ttf|otf)|rides\\.json|locator\\.png|own_model_[0-9]{1,20}\\.glb)$")
 
     /** How many there are of each thing in the backup, for its page. (Off the main thread.) */
     class Contents(val photos: Int, val drives: Int, val tracks: Int, val arrow: Int)

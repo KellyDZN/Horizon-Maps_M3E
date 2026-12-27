@@ -324,6 +324,14 @@ internal object PreferenceKeys {
     const val CAM_LOOK = "camlook"
     const val SHOW_SOURCE = "showsource"
     const val INDEX_LOOK = "indexlook"
+    /** The pill with the road you're on: "split" (two shades, like the arrow) or "plain"; its road numbers' colours: "road" (as on the road) or "theme". */
+    const val ROAD_PILL = "roadpill"
+    const val SIGN_COLS = "signcols"
+    /** The map's street names as they're really written (not in capitals), and the towns' names: "stock", "pill" or "dot". */
+    const val STREET_CASE = "streetcase"
+    const val TOWN_LOOK = "townlook"
+    /** How light the roads are on a nearly black map: "0" (as the colours have them) to "3". */
+    const val ROAD_LIGHT = "roadlight"
     /** The new arrow was put in place of the one before it once. */
     const val ARROW_MOVED = "arrowmoved"
     /** The number of the newest list of changes seen ([ForkNews]). */

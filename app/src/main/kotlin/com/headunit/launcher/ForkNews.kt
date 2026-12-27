@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 6
+    const val NUMBER = 7
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,14 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Neue Navigationskarte und Kartennamen", "New turn card and names on the map", listOf(
+            Item("turn", "Vier neue Navigationskarten" to "Flacher und mit weniger Text. Pfeile mit Tiefe, ein Ring für den Fortschritt und die Spuren unten in der Karte. Umschalten unter Einstellungen, HUD.", "Four new turn cards" to "Lower and with less text. Arrows with depth, a ring that fills as you get closer, and the lanes at the bottom of the card. Change them in Settings, HUD."),
+            Item("turn", "Kreisverkehr" to "Das Icon zeigt den Kreisverkehr, wie er wirklich ist, mit der Nummer deiner Ausfahrt.", "Roundabouts" to "The picture shows the roundabout as it really is, with your exit's number."),
+            Item("route", "Schritte und Überblick" to "Tippe die Karte an: die nächsten Schritte ohne lange Sätze, oder die ganze Strecke nach Straßen.", "Steps and overview" to "Tap the card: the next steps without long sentences, or the whole route by its roads."),
+            Item("place", "Aktuelle Straße" to "Die Pille unter dem Pfeil passt zum Pfeil und zeigt Straßennummern als Schild.", "Road you're on" to "The pill under your arrow matches it and shows road numbers as signs."),
+            Item("palette", "Eigene Schrift auf der Karte" to "Google Sans Flex Rounded ist dabei, eigene Schriften kannst du hochladen.", "Your own font on the map" to "Google Sans Flex Rounded comes with the app, and you can add your own fonts."),
+            Item("star", "Namen auf der Karte" to "Straßen nicht mehr in Großbuchstaben, Orte als Pille, Straßen auf dunklen Karten heller. Alles in den Einstellungen umschaltbar.", "Names on the map" to "Streets no longer in capitals, towns in pills, and lighter roads on dark maps. All of it can be changed in the settings."),
+        )),
         Release("27.12.2026", "Fahrten, Pfeil und Blitzer", "Drives, arrow and cameras", listOf(
             Item("route", "Fahrten" to "Jede Fahrt wird aufgezeichnet. Die letzten 5 kannst du nachträglich speichern, die laufende schon unterwegs in der ausgeklappten unteren Karte. Zu finden auf der Startseite.", "Drives" to "Every drive is recorded. The last 5 can be saved afterwards, the current one already on the way from the opened bottom card. Find them on the home screen."),
             Item("speed", "Tempo auf der Karte" to "Die Strecke in den Farben deines Tempos, mit Verlauf in 10er-Schritten. Tippe einen Balken an, um nur diese Stücke zu sehen, oder alles, was schneller oder langsamer war.", "Speed on the map" to "The road in the colours of your speed, with a chart in steps of 10. Tap a bar to see only those stretches, or everything faster or slower."),

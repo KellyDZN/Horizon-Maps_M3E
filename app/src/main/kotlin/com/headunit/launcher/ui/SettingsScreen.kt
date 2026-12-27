@@ -410,7 +410,7 @@ private fun sectionValue(i: Int, prefs: Prefs, engine: NavEngine): String = when
     }
     1 -> if (engine.tilt3d) "3D" else "2D"
     5 -> if (prefs.s(PreferenceKeys.VEHICLE, "car") == "lorry") L.t("Lorry") else L.t("Car")
-    6 -> when (turnDesign(engine)) { "a" -> "Design A"; "b" -> "Design B"; "d" -> "Design D"; else -> L.t("Original") }
+    6 -> turnDesign(engine).let { if (it == "stock") L.t("Original") else "Design $it" }
     11 -> prefs.s(PreferenceKeys.FUEL_TYPE, "E10")
     15 -> when (prefs.mapDetail()) { "lite" -> L.t("Lite"); "lightest" -> L.t("Lightest"); else -> L.t("Full 3D") }
     17 -> com.headunit.launcher.BuildConfig.VERSION_NAME
@@ -477,10 +477,9 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
             }
             SPercent(L.t("How strong"), L.t("How much of the colour the map takes"), prefs, PreferenceKeys.CAR_TINT_STR, 10, 100, 40)
         }
-        // (karthikeyansr: Mapbox's own lettering is narrow, and hard to read at a glance; these are wider and heavier)
-        if (mapboxMap) SChoice(L.t("Font"), listOf("" to L.t("Standard")) + com.headunit.launcher.MAP_FONTS.map { it to it }, prefs.s(PreferenceKeys.MAP_FONT, ""),
-            L.t("The lettering for road and place names on the map"), wrap = true) { prefs.put(PreferenceKeys.MAP_FONT, it) }
     }
+    // (karthikeyansr: Mapbox's own lettering is narrow, and hard to read at a glance)
+    if (mapboxMap) MapLooks(prefs, engine)
     if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "custom") CustomThemeGroup(prefs, engine)
     if (prefs.mapSource() == "mapbox") SavedThemesGroup(prefs)
     SGroup(L.t("The map")) {
@@ -1678,9 +1677,9 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SDesigns(L.t("Speedometer"), null,
                 listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"),
                 speedStyle(engine), SampleSize(158, 134, 190, 161), { prefs.put(PreferenceKeys.SPEED_STYLE, it) }) { MapGround(); SpeedSample(engine, it) }
-            SDesigns(L.t("Turn card design"), L.t("The next turn, its lanes and the turn list. A, B and D follow the theme's colours"),
-                listOf("stock" to L.t("Original"), "a" to "Design A", "b" to "Design B", "d" to "Design D"),
-                prefs.s(PreferenceKeys.TURN_DESIGN, "a"), SampleSize(290, 176, 400, 243), { prefs.put(PreferenceKeys.TURN_DESIGN, it) }) { MapGround(); Box(Modifier.align(Alignment.TopCenter).padding(10.dp)) { TurnSample(engine, it) } }
+            SDesigns(L.t("Turn card design"), L.t("The next turn, its lanes and the turn list"),
+                listOf("1" to "Design 1", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")),
+                turnDesign(engine), SampleSize(290, 160, 400, 220), { prefs.put(PreferenceKeys.TURN_DESIGN, it) }) { MapGround(); Box(Modifier.align(Alignment.TopCenter).padding(10.dp)) { TurnSample(engine, it) } }
             SDesigns(L.t("Choosing a route"), L.t("The routes with the weather on the way (upright phone)"),
                 listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")),
                 routeLook(engine), SampleSize(238, 386, 400, 649), { prefs.put(PreferenceKeys.ROUTE_LOOK, it) }) { RouteSample(engine, it) }

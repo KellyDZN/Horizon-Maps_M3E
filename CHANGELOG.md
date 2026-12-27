@@ -5,6 +5,13 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Turn card: four new designs, lower and with less text, to pick from under Settings, HUD. Arrows with depth, a ring that fills as the turn gets closer, road numbers as signs, motorway exit numbers on a blue sign, and the lanes along the bottom of the same card. Long street names get the whole width instead of running into what's beside them
+- Roundabouts: the turn card's picture shows the roundabout as it really is, with every exit you pass and your exit's number
+- The list of turns: arrow, road and distance only, on a line down the side. A second page, Overview, shows the whole route by its longer roads
+- The map's font: Google Sans Flex Rounded comes with the app and is the standard, and you can add fonts of your own (.ttf or .otf). They stay on your phone and go into the backup
+- Names on the map: streets as they're really written instead of in capitals, road numbers as signs, towns in pills. Each can be switched back under Settings, Map style
+- The road you're on, under your arrow: a pill made like the arrow, with road numbers as signs in the colours of the road or of the app
+- Roads on dark maps are lighter, in four steps to choose from
 - Drives: every drive is recorded with its road, speeds and minutes. The last five can be saved afterwards, the current one already on the way from the opened trip card, or on arrival. Open them from the home screen or Settings, Places & trips
 - A drive's page: its road on the map in the colours of your speed, a chart in steps of ten to pick out just those speeds or everything faster or slower, where minutes were gained and lost, a timeline to slide along, breaks and stops, and all the figures. Move and zoom the map as usual
 - Your arrow: three shapes, white with a line round it in the colour of the map (three widths), without the blue circle. Pick them from pictures under Settings, Your arrow & route line
