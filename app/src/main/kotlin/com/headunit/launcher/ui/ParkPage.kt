@@ -92,10 +92,10 @@ import kotlinx.coroutines.delay
  * the page once you've parked, and the card once you've arrived.
  */
 
-private val Green = Color(0xFF4FD18B)
-private val Blue = Color(0xFF5B8CFF)
-private val Orange = Color(0xFFFFB547)
-private fun tint(p: ParkSpot) = when (p.kind) { ParkSpot.LOT -> Green; ParkSpot.STREET -> Orange; else -> Blue }
+private val ParkGreen = Color(0xFF4FD18B)
+private val ParkBlue = Color(0xFF5B8CFF)
+private val ParkOrange = Color(0xFFFFB547)
+private fun tint(p: ParkSpot) = when (p.kind) { ParkSpot.LOT -> ParkGreen; ParkSpot.STREET -> ParkOrange; else -> ParkBlue }
 private fun kindWord(p: ParkSpot) = L.t(when (p.kind) { ParkSpot.LOT -> "Car park"; ParkSpot.GARAGE -> "Multi-storey car park"; ParkSpot.UNDERGROUND -> "Underground car park"; else -> "On the street" })
 private fun nameOf(p: ParkSpot) = p.n.place.name.let { if (it.isBlank() || it == "Car park") kindWord(p) else it }
 private fun hex(c: Color) = "#%06X".format(c.toArgb() and 0xFFFFFF)
@@ -113,7 +113,7 @@ private fun DrawScope.car(at: Offset, u: Float, colour: Color, hole: Color) {
 /** What kind of car park, as a coloured tile. */
 @Composable
 private fun ParkTile(kind: Int, s: Dp) {
-    val fill = when (kind) { ParkSpot.LOT -> Green; ParkSpot.STREET -> Orange; else -> Blue }
+    val fill = when (kind) { ParkSpot.LOT -> ParkGreen; ParkSpot.STREET -> ParkOrange; else -> ParkBlue }
     val shape = RoundedCornerShape(s * 0.3f)
     Box(Modifier.size(s).background(fill, shape).border(1.4.dp, lerp(fill, Color.Black, 0.35f), shape), contentAlignment = Alignment.Center) {
         if (kind == ParkSpot.LOT) Words("P", (s.value * 0.56f).sp, Color.White)
@@ -127,7 +127,7 @@ private fun ParkTile(kind: Int, s: Dp) {
 
 /** "Free", "Paid" or the price, with its colour; null when the map doesn't say. */
 @Composable
-private fun fee(p: ParkSpot): Pair<String, Color>? = when (p.paid) { false -> L.t("Free") to Green.read(); true -> p.price.ifEmpty { L.t("Paid") } to Orange.read(); else -> null }
+private fun fee(p: ParkSpot): Pair<String, Color>? = when (p.paid) { false -> L.t("Free") to ParkGreen.read(); true -> p.price.ifEmpty { L.t("Paid") } to ParkOrange.read(); else -> null }
 
 // ------------------------------------------------------------------ the last 500 m
 
@@ -143,11 +143,11 @@ internal fun ArriveHead(engine: NavEngine, t: TurnInfo, design: String) {
     val u = t.maneuver.uppercase(); val side = if (u == "ARRIVE_LEFT") -1 else if (u == "ARRIVE_RIGHT") 1 else 0
     val near = (1 - t.dist / LAST_M).coerceIn(0.0, 1.0).toFloat(); val ring = if (design == "5") 72.dp else 88.dp
     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        TurnField(ring, near, c.accent, lerp(c.tile, c.text, 0.05f), deep) { Icon(Icons.Rounded.Flag, null, tint = Green, modifier = Modifier.size(ring * 0.5f)) }
+        TurnField(ring, near, c.accent, lerp(c.tile, c.text, 0.05f), deep) { Icon(Icons.Rounded.Flag, null, tint = ParkGreen, modifier = Modifier.size(ring * 0.5f)) }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
             Far(Geo.fmtDist(t.dist, engine.imperial), 38.sp, c.text)
             Words(engine.dest?.name.orEmpty(), 18.sp, lerp(c.sub, c.text, if (c.dark) 0.75f else 0.45f), weight = androidx.compose.ui.text.font.FontWeight.Bold)
-            if (side != 0) Words(L.t(if (side < 0) "On the left" else "On the right"), 13.5.sp, Green.read())
+            if (side != 0) Words(L.t(if (side < 0) "On the left" else "On the right"), 13.5.sp, ParkGreen.read())
         }
         RoadPicture(side, near, Modifier.size(92.dp, ring - 6.dp))
     }
@@ -174,7 +174,7 @@ private fun RoadPicture(side: Int, near: Float, modifier: Modifier) {
             drawPath(a, Color.Black.copy(alpha = 0.45f), style = androidx.compose.ui.graphics.drawscope.Stroke(4 * u, join = androidx.compose.ui.graphics.StrokeJoin.Round)); drawPath(a, Color.White)
         }
         Box(Modifier.align(if (side == 0) Alignment.TopCenter else if (side < 0) Alignment.TopStart else Alignment.TopEnd)
-            .padding(horizontal = 5.dp).padding(top = if (side == 0) 5.dp else (14 + at * 24).dp - 9.dp).size(26.dp).background(Green, RoundedCornerShape(8.dp)).border(1.3.dp, lerp(Green, Color.Black, 0.35f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            .padding(horizontal = 5.dp).padding(top = if (side == 0) 5.dp else (14 + at * 24).dp - 9.dp).size(26.dp).background(ParkGreen, RoundedCornerShape(8.dp)).border(1.3.dp, lerp(ParkGreen, Color.Black, 0.35f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Home, null, tint = Color(0xFF06210F), modifier = Modifier.size(18.dp))
         }
     }
@@ -204,7 +204,7 @@ internal fun ParkList(engine: NavEngine) {
                 Canvas(Modifier.width(106.dp).height(14.dp)) {
                     val u = 1.dp.toPx(); val y = size.height / 2; val far = (size.width - 8 * u) * (p.metres / most).toFloat().coerceIn(0.2f, 1f); var x = size.width - 14 * u
                     while (x > size.width - 5 * u - far) { drawCircle(tint(p), 2.1f * u, Offset(x, y)); x -= 6.6f * u }
-                    drawCircle(Green, 5 * u, Offset(size.width - 5 * u, y))
+                    drawCircle(ParkGreen, 5 * u, Offset(size.width - 5 * u, y))
                 }
                 Box(Modifier.width(58.dp), contentAlignment = Alignment.CenterEnd) { Words(L.t("{0} min", p.mins), 16.sp, c.text) }
             }
@@ -276,7 +276,7 @@ internal fun ParkPage(engine: NavEngine) {
     LaunchedEffect(pages.isScrollInProgress) { if (pages.isScrollInProgress) swiped = true else if (swiped) { swiped = false; shown.getOrNull(pages.currentPage)?.let { pick(it) } } }
     // (left open while driving on, it goes away by itself)
     LaunchedEffect(engine.parkSel, only) { while (true) { delay(45_000); if ((engine.fix?.speed ?: 0.0) > 4.0) { engine.closeParks(); break } } }
-    OverMap(engine, { Icon(Icons.Rounded.Flag, null, tint = Color(0xFF06210F), modifier = Modifier.size(26.dp)) }, Green, dest?.name.orEmpty(),
+    OverMap(engine, { Icon(Icons.Rounded.Flag, null, tint = Color(0xFF06210F), modifier = Modifier.size(26.dp)) }, ParkGreen, dest?.name.orEmpty(),
         L.t("Car parks nearby: {0}", all.size), { engine.closeParks() },
         { t, b -> val pts = shown.flatMap { p -> listOf(p.n.place.pos) + p.walk.filterIndexed { i, _ -> i % 4 == 0 } } + listOfNotNull(dest?.pos); if (pts.size > 1) engine.fitDrive(pts, 0.12, t + 0.06, 0.12, b + 0.05) },
         shown.map { it.n }.hashCode() * 31 + shown.count { it.walk.isNotEmpty() }) {
@@ -326,12 +326,12 @@ internal fun ParkedPage(engine: NavEngine, p: NavEngine.Parked) {
     // (the route's own end tidies the map a few seconds after arriving)
     var late by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { delay(4_600); late = 1 }
-    OverMap(engine, { Words("P", 26.sp, Color.White) }, Blue, L.t("Parked"), p.name + (if (p.saved) " · " + L.t("Saved") else ""), { engine.closeParked(false) },
+    OverMap(engine, { Words("P", 26.sp, Color.White) }, ParkBlue, L.t("Parked"), p.name + (if (p.saved) " · " + L.t("Saved") else ""), { engine.closeParked(false) },
         { t, b -> engine.fitDrive(spot.walk.filterIndexed { i, _ -> i % 4 == 0 } + listOf(p.car, p.to.pos), 0.2, t + 0.1, 0.2, b + 0.08) }, spot.walk.size * 2 + late) {
         val c = LocalVw.current
         Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().panel(10.dp, RoundedCornerShape(32.dp), c.surface.copy(alpha = 1f)).pointerInput(Unit) { detectTapGestures { } }.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).background(Green.copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.DirectionsWalk, null, tint = Green.read(), modifier = Modifier.size(32.dp)) }
+                Box(Modifier.size(56.dp).background(ParkGreen.copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.DirectionsWalk, null, tint = ParkGreen.read(), modifier = Modifier.size(32.dp)) }
                 Column(Modifier.padding(start = 13.dp)) {
                     Words(L.t("{0} min walk", spot.mins), 21.sp, c.text)
                     Words(L.t("{0} to {1}", Geo.fmtDist(spot.metres, engine.imperial), p.to.name), 14.5.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -353,7 +353,7 @@ internal fun ArrivedCard(engine: NavEngine, a: ArrivalInfo, modifier: Modifier =
     val c = LocalVw.current; val d = engine.drives; val k = if (engine.imperial) 2.23694 else 3.6
     Column(modifier.widthIn(max = 440.dp).fillMaxWidth().panel(12.dp, RoundedCornerShape(32.dp), c.surface.copy(alpha = 1f)).pointerInput(Unit) { detectTapGestures { } }.padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(62.dp).background(Green, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Flag, null, tint = Color(0xFF06210F), modifier = Modifier.size(34.dp)) }
+            Box(Modifier.size(62.dp).background(ParkGreen, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Flag, null, tint = Color(0xFF06210F), modifier = Modifier.size(34.dp)) }
             Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
                 Words(L.t("You've arrived"), 22.sp, c.text)
                 Words(a.name + (if (a.side.isEmpty()) "" else " · " + L.t(if (a.side == "left") "On the left" else "On the right")), 14.5.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
