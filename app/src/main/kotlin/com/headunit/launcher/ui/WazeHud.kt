@@ -104,10 +104,10 @@ internal fun WazeFace(engine: NavEngine, w: WazeLink.Warning, design: String, pc
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * pct, 1f)) {
         if (design == "2") {
-            val more = indexRoom(engine, w.src, 44.dp)
+            val more = indexRoom(engine, w.src, 44.dp, 0.34f)
             Row(modifier.width(WAZE_PILL_DP.dp + more).height(58.dp).panel(8.dp, RoundedCornerShape(29.dp), c.surface).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                WarnSign(engine, w.kind, w.limit, w.src, 44.dp, c.surface)
+                WarnSign(engine, w.kind, w.limit, w.src, 44.dp, c.surface, small = 0.34f)
                 Column(Modifier.padding(start = 9.dp + more).width(66.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(dist, color = c.text, fontSize = 18.sp, maxLines = 1, softWrap = false, style = style)
                     Box(Modifier.width(60.dp).height(7.dp).clip(CircleShape).background(c.tile)) {
@@ -116,11 +116,11 @@ internal fun WazeFace(engine: NavEngine, w: WazeLink.Warning, design: String, pc
                 }
             }
         } else {
-            val more = indexRoom(engine, w.src, 38.dp)
+            val more = indexRoom(engine, w.src, 38.dp, 0.34f)
             Box(modifier.width(WAZE_PILL_DP.dp + more).height(50.dp).panel(8.dp, RoundedCornerShape(25.dp), c.surface).clip(RoundedCornerShape(25.dp))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(w.frac).background(colour.copy(alpha = 0.42f)))
                 Row(Modifier.align(Alignment.CenterStart).padding(start = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WarnSign(engine, w.kind, w.limit, w.src, 38.dp, c.surface)
+                    WarnSign(engine, w.kind, w.limit, w.src, 38.dp, c.surface, small = 0.34f)
                     Text(dist, color = c.text, fontSize = 20.sp, maxLines = 1, softWrap = false, style = style, modifier = Modifier.padding(start = 9.dp + more))
                 }
             }
