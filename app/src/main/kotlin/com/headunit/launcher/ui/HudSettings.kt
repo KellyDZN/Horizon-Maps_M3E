@@ -33,12 +33,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Crop169
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flare
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -112,7 +114,7 @@ private fun PickRow(icon: ImageVector, title: String, options: List<Triple<Strin
             val on = k == value
             val ground by animateColorAsState(if (on) c.accent else c.accent.copy(alpha = 0f), tween(if (AppLook.anim) 180 else 0), label = "pick")
             val ink = if (on) accentInk(c) else lerp(c.sub, c.text, 0.7f)
-            Row((if (wide) Modifier.weight(1f) else Modifier).height(38.dp).clip(RoundedCornerShape(17.dp)).background(ground).clickable { onPick(k) }.padding(horizontal = 14.dp), Arrangement.Center, Alignment.CenterVertically) {
+            Row((if (wide) Modifier.weight(1f) else Modifier).height(38.dp).clip(RoundedCornerShape(17.dp)).background(ground).clickable { onPick(k) }.padding(horizontal = if (wide) 6.dp else 14.dp), Arrangement.Center, Alignment.CenterVertically) {
                 if (sign != null) Icon(sign, null, tint = ink, modifier = Modifier.padding(end = 6.dp).size(20.dp))
                 Words(label, 14.5.sp, ink, weight = FontWeight.Bold)
             }
@@ -149,6 +151,15 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
             Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.padding(start = 8.dp).size(26.dp))
         }
     }
+    LimitSource(prefs, engine)
+    RowsCard(L.t("Curves on country roads")) {
+        val look = bendStyle(prefs)
+        Stage(150, 400, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 13.dp)) {
+            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(26.dp)) { for (k in listOf("next", "road")) Box(Modifier.graphicsLayer { alpha = if (look == "off" || look == k) 1f else 0.4f; if (look == "off") alpha = 0.4f }) { BendSample(k) } }
+        }
+        PickRow(Icons.Rounded.Route, L.t("Curve display"), listOf(Triple("next", L.t("Next curve"), null), Triple("road", L.t("Course of the road"), null), Triple("off", L.t("Off"), null)), look, under = true) { prefs.put(PreferenceKeys.BEND_HUD, it) }
+        Hint(L.t("The speed is a comfortable one worked out from the road's shape. Signs and the road itself come first"))
+    }
     val own = prefs.s(PreferenceKeys.CARD_SAME, "") == "own"
     var rain by remember { mutableStateOf(false) }
     val form = listOf(Triple("dock", L.t("Docked"), null), Triple("ring", L.t("Round"), null)); val line = listOf(Triple("glow", L.t("Glowing"), null), Triple("fine", L.t("Thin"), null))
@@ -177,9 +188,52 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
         PickRow(Icons.Rounded.Speed, L.t("Speedometer"), ways, prefs.s(PreferenceKeys.SWIPE_SPEED, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_SPEED, it) }
         PickRow(Icons.Rounded.Timer, L.t("Trip values"), ways, prefs.s(PreferenceKeys.SWIPE_TRIP, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_TRIP, it) }
         PickRow(Icons.Rounded.WaterDrop, L.t("Weather"), ways, prefs.s(PreferenceKeys.SWIPE_WX, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_WX, it) }
-        val c = LocalVw.current
-        Text(L.t("Hold a round display and drag it to move it to the other side or swap it with another"), color = c.sub, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 15.dp),
-            style = TextStyle(fontFamily = AppFont, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold))
+        PickRow(Icons.Rounded.Route, L.t("Curve display"), ways, prefs.s(PreferenceKeys.SWIPE_BEND, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_BEND, it) }
+        Hint(L.t("Hold a round display and drag it to move it to the other side or swap it with another"))
+    }
+}
+
+/** A few words under the rows of a card. */
+@Composable
+private fun Hint(text: String) = Text(text, color = LocalVw.current.sub, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 15.dp),
+    style = TextStyle(fontFamily = AppFont, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold))
+
+/** Where the speed limits come from, and all the sources asked at once for the road you're on. */
+@Composable
+private fun LimitSource(prefs: Prefs, engine: NavEngine) {
+    if (!prefs.b(PreferenceKeys.SHOW_LIMITS, true)) return
+    val c = LocalVw.current
+    // (not Mapbox in the Play edition: its lookups there would run on the app's shared Mapbox token on every drive)
+    val shared = com.headunit.launcher.Plus.offered
+    val now = prefs.s(PreferenceKeys.LIMIT_SOURCE, "auto").let { if (shared && it == "mapbox") "auto" else it }
+    val all = listOf("auto" to L.t("Auto"), "mapbox" to "Mapbox", "tomtom" to "TomTom", "osm" to "OSM").filter { !(shared && it.first == "mapbox") }
+    RowsCard(null) {
+        PickRow(Icons.Rounded.Speed, L.t("Speed limit source"), all.map { Triple(it.first, it.second, null) }, now, under = true) { prefs.put(PreferenceKeys.LIMIT_SOURCE, it) }
+        if ((now == "tomtom" && !engine.hasKey) || (now == "mapbox" && !engine.hasMapbox)) Hint(L.t("Needs a key in Settings › Keys & accounts. Until then, {0} is used", L.t("Auto")))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.text.copy(alpha = 0.08f)))
+        Row(Modifier.fillMaxWidth().clickable { engine.checkLimits() }.padding(start = 18.dp, end = 14.dp).heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CompareArrows, null, tint = c.accent.read(), modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                Words(L.t("Compare here"), 16.5.sp, c.text, weight = FontWeight.Bold)
+                val from = engine.limitFrom()
+                if (from.isNotEmpty()) Words(L.t("The sign showing is from {0}", from), 13.5.sp, c.sub, weight = FontWeight.SemiBold)
+            }
+            if (engine.limitChecking) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = c.accent, strokeWidth = 3.dp) else Icon(Icons.Rounded.Refresh, null, tint = c.sub, modifier = Modifier.size(25.dp))
+        }
+        val got = engine.limitChecks
+        if (got.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 13.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (g in got) {
+                val on = g.source == now
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(c.tile).then(if (on) Modifier.border(2.2.dp, c.accent, RoundedCornerShape(18.dp)) else Modifier)
+                    .clickable(enabled = g.source != "route") { prefs.put(PreferenceKeys.LIMIT_SOURCE, g.source) }.padding(top = 11.dp, bottom = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                        if (g.ms > 0) LimitSignFace((g.ms * (if (engine.imperial) 2.23694 else 3.6)).roundToInt(), engine.limitSignStyle, 44.dp) else Words("–", 24.sp, c.sub)
+                    }
+                    Words(when (g.source) { "route" -> L.t("Route"); "mapbox" -> "Mapbox"; "tomtom" -> "TomTom"; else -> "OSM" }, 13.sp, c.text, Modifier.padding(top = 6.dp), FontWeight.Bold)
+                }
+            }
+        }
+        if (now != "osm") Hint(L.t("{0} uses your route's limits, otherwise TomTom when you have a key, then Mapbox, then OpenStreetMap. Pick one to use it with or without a route; where it has no limit for the road, OpenStreetMap fills in", L.t("Auto")))
     }
 }
 

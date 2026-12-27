@@ -204,7 +204,7 @@ private fun tint(secs: Int, even: Color): Color { val g = gainLoss(); return if 
 
 /** The pill along the bottom of a dial: tinted, with a rim of the dial's own colour so the ring stops short of it. */
 @Composable
-private fun FootPill(text: String, ink: Color, size: Float, w: Float, h: Float, modifier: Modifier) {
+internal fun FootPill(text: String, ink: Color, size: Float, w: Float, h: Float, modifier: Modifier) {
     val c = LocalVw.current; val surface = c.surface.copy(alpha = 1f)
     Box(modifier.background(surface, CircleShape).padding(2.8.dp).size(w.dp, h.dp).background(ink.copy(alpha = 0.2f).compositeOver(surface), CircleShape), contentAlignment = Alignment.Center) {
         DialText(text, if (text.length > 7) size * 0.68f else if (text.length > 5) size * 0.8f else size, ink)

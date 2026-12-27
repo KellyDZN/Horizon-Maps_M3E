@@ -5,6 +5,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Curve display on country roads: the next curve in its exact shape with how far it is and a comfortable speed, or the next 500 m of road with each curve in its colour. Swipe to change, hold to move (upright screen)
+- Destination card: for the last 500 m the turn card shows your destination and which side of the road it's on
+- Car parks near your destination unfold under it, with the walk from each. Tap for an overview on the map; once parked, the car is remembered and the walk is ready
+- OpenStreetMap as a speed limit source, read along the whole route, and Compare here to see what each source says about the road you're on
 - Demo drive with a card of its own, from one button in the map menu (no setting needed any more): your own speed or keeping to the limit, winding on and back, pause, dragging along the route, and skipping to the next turn, roundabout, exit, lanes, camera or weather. The average display and the weather run along, and weather can be tried out
 - Lanes from OpenStreetMap at junctions where the route's own service has none
 - Speedometer: two new designs with a bold arc, one with your average inside it. The limit is a plate on the dial, and the next limit a small sign at its corner
@@ -91,6 +95,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Arriving shows a new card at the top with the driving time, average and time to plan, and buttons to remember the car and save the drive (upright screen)
+- Speed limit source is now under Settings, HUD
 - Cards under the turn card: the glowing line also with the round form, and the weather's can look different from the cameras'
 - Weather while navigating: as large as the speedometer and right over it, swiped up and down, with sliders for its size and position
 - Lanes are shown on the turn card only; the lit lane on the road, the close-up picture and the sign over the road are gone

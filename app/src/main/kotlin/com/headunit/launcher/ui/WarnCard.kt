@@ -143,7 +143,7 @@ internal fun rememberDocked(engine: NavEngine): Float {
     if (sample != null) return if (sample.look == "dock") 1f else 0f
     if (LocalSampleDesign.current != null || engine.isCar) return 0f
     val on by remember(engine) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || wayWarning(engine) != null)
-        if (warn) warnForm(engine.prefs, false) == "dock" else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
+        if (warn) warnForm(engine.prefs, false) == "dock" else if (parksUp(engine)) true else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
     val g by animateFloatAsState(if (on) 1f else 0f, if (AppLook.anim) spring(0.9f, 420f) else snap(), label = "dock")
     return g.coerceIn(0f, 1f)
 }
@@ -161,9 +161,12 @@ internal fun WarnCards(engine: NavEngine, canDock: Boolean = true) {
     val wxDock = canDock && warnForm(engine.prefs, true) == "dock"; val wxEdge = warnEdge(engine.prefs, true)
     val way by remember(engine, cards) { derivedStateOf { if (cards) wayWarning(engine) else null } }
     val note by remember(engine, cards) { derivedStateOf { if (cards) notice(engine, way) else null } }
-    val wx = WayWx.now
+    // (car parks near the destination: once there's no warning up, and before the weather)
+    val parks by remember(engine) { derivedStateOf { parksUp(engine) } }
+    val wx = if (parks) null else WayWx.now
     Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, note == null && !(wx != null && wxDock)) }
     Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge, !(wx != null && wxDock)) }
+    if (canDock) Unfold(if (parks && way == null && note == null) "parks" else null, 4.dp) { ParkList(engine) }
     // (with a warning up the weather is only a slim line under it)
     val slim = way != null || note != null
     Unfold(wx, if (wxDock) 4.dp else 8.dp) { if (slim) WxLine(engine, it, wxDock) else WxFace(engine, it, wxDock, wxEdge) }

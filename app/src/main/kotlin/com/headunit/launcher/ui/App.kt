@@ -427,7 +427,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     // (the map draws rain and snow itself now; the screen overlay is kept for fog, and for when the map can't)
                     if (prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong()) && wxCode != null && (wxCode == 45 || wxCode == 48 || !map.drawsWeather)) WeatherFx(wxCode, Modifier.fillMaxSize())
                     // (in the small picture-in-picture window, #301: just the turn and the time left over the map)
-                    if (PipUi.on) PipOverlay(engine) else if (engine.drives.open) DrivesPage(engine) else NavOverlays(engine, onSettings = { settings = true })
+                    if (PipUi.on) PipOverlay(engine) else if (engine.drives.open) DrivesPage(engine) else if (engine.parkedNow != null) engine.parkedNow?.let { ParkedPage(engine, it) } else if (engine.parkOpen) ParkPage(engine) else NavOverlays(engine, onSettings = { settings = true })
                     if (!PipUi.on && prefs.b(PreferenceKeys.PERFORMANCE_METER, false) && engine.perfLine.isNotEmpty()) Text(engine.perfLine, color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                     if (engine.deadReckoning && !PipUi.on) DeadReckoningChip(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))

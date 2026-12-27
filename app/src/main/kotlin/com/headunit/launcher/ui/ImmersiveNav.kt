@@ -867,8 +867,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val mover = remember { HudMover() }
         val circlePx = with(dens) { 104.dp.toPx() } * hudSize
         val gapPx = with(dens) { 8.dp.toPx() }
-        val tripUp = routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walking && engine.walkDone == null && !sheetOpenUp && !coverUp && tripPx > 0 &&
+        val hudsUp = routeSheet && routing && !altFocus && !hudOff && !walking && engine.walkDone == null && !sheetOpenUp && !coverUp && tripPx > 0 &&
             engine.arrival == null && engine.here == null && engine.chain == null && !engine.altListOpen && engine.nearbyKind == null
+        val tripUp = hudsUp && hudStyle != "off"
+        val bendLook = bendStyle(engine.prefs)
+        val bendUp = hudsUp && spots != null && bendLook != "off" && engine.curveShown
         val wxUp = spots != null && engine.prefs.b(PreferenceKeys.WX_HUD, true) && engine.driveWx != null
         val wxPx = circlePx * engine.prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
         // (opened, the trip display is always its own size, however small the round ones are; a little less where there's no room for that)
@@ -882,6 +885,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         fun hudHigh(id: String): Float = when (id) {
             "speed" -> if (speedHPx <= 0 || speedGone) 0f else speedHPx + gapPx + (if (speedFlush(engine)) 0f else circlePx * 0.18f)
             "trip" -> if (!tripUp) 0f else if (tripOpened) with(dens) { tripHudHeight(true).toPx() } * tripOpenSize + gapPx else circlePx + gapPx
+            "bend" -> if (bendUp) circlePx + gapPx else 0f
             else -> if (wxUp) wxPx + gapPx else 0f
         }
         fun stacked(l: List<String>): Float { var y = 0f; for (id in l) y += hudHigh(id); return y }
@@ -1254,6 +1258,18 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     Modifier.liftable(mover, "trip", !tripOpened, { hudTargets("trip") }) { t, _ -> hudDrop("trip", t) })
             }
         }
+        // ---- the next curve, over the average to begin with; there only while one is coming
+        if (hudsUp && spotsNow != null && bendLook != "off") {
+            val onLeft = spotsNow.isLeft("bend")
+            // (no taller than what's left under the turn card and the map's credit)
+            val size = with(dens) { val free = boxH - tripPx - stacked(spotsNow.under("bend")) - (maxOf(turnBottomPx, cardBottomPx) - boxTopPx).coerceAtLeast(0f) - 24.dp.toPx(); minOf(hudSize, free / 104.dp.toPx()) }
+            AnimatedVisibility(bendUp && size >= 0.5f, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd).padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp)
+                .then(raised("bend")).zIndex(if (mover.id == "bend" || mover.other == "bend") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
+                enter = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.7f, 420f), 0.6f) else androidx.compose.animation.EnterTransition.None,
+                exit = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(180), 0.7f) else androidx.compose.animation.ExitTransition.None) {
+                BendHud(engine, bendLook, size.coerceAtLeast(0.5f), Modifier, Modifier.liftable(mover, "bend", true, { hudTargets("bend") }) { t, _ -> hudDrop("bend", t) })
+            }
+        }
         // (for the road name pill along the bottom: how much room the speedometer takes in its corner, #421)
         val speedCorner = if (!previewing && !altFocus && !hudOff && !walkUp && (routeSheet || speedOnCardSide || (speedPos != "top" && speedPos != "middle")))
             maxOf(with(dens) { speedWPx.toDp() }.value.toInt(), hudW) else hudW
@@ -1507,8 +1523,13 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val curArr = engine.arrival
         val lastArr = remember { mutableStateOf(curArr) }
         if (curArr != null) lastArr.value = curArr
+        // (upright, with the new turn cards: a card at the top, where the turn card was)
+        val newArr = narrow && engine.parkLook()
+        AnimatedVisibility(curArr != null && newArr, modifier = Modifier.align(Alignment.TopCenter).zIndex(10f).padding(16.dp),
+            enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(420)) { -it / 2 } + fadeIn(), exit = androidx.compose.animation.slideOutVertically { -it / 2 } + fadeOut()) {
+            lastArr.value?.let { a -> ArrivedCard(engine, a) } }
         AnimatedVisibility(
-            visible = curArr != null,
+            visible = curArr != null && !newArr,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
             enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(520)) { it } + fadeIn(),
             exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(),
@@ -2648,7 +2669,7 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
         if (showFuel) LiveFuelLine(engine, Modifier.padding(start = 22.dp, end = 18.dp, bottom = 10.dp))
         if (showChips) SheetChips(engine)
         // arriving: the side of the road, and car parks near the destination (tap one to go there instead)
-        if (arriving) {
+        if (arriving && !engine.parkLook()) {
             val side = remember(engine.route) { engine.destSide() }
             val parks = engine.parkingNear
             if (side.isNotEmpty() || parks.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 12.dp),

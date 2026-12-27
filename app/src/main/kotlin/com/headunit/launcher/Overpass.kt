@@ -11,7 +11,9 @@ data class Nearby(val place: Place, val dist: Double, val extra: String, val pri
                   /** A charger's id for TomTom's live availability (empty when not known). */
                   val chargeId: String = "",
                   /** Live availability for a charger: "8 of 12 free", "No live info", or empty while not asked. */
-                  val free: String = "")
+                  val free: String = "",
+                  /** A car park along the kerb: "street". */
+                  val park: String = "")
 
 /** A fuel price the local way: "139.9p" in the UK, "€1.789" in the euro countries. [price] is in pence or cents a litre. */
 fun fmtFuelPrice(price: Double, unit: String): String = when (unit) {
@@ -352,6 +354,19 @@ object Overpass {
     } catch (e: Exception) { lastError = e.message ?: e.javaClass.simpleName; null }
 
     /** Limits given as a zone ("DE:urban", "FR:rural", "DE:zone30"): the usual urban limit is 50 km/h almost everywhere in Europe. */
+    /** The limit on the signs of a road with [t] as its tags, [back]: driven against the way it's drawn. Null when none is mapped (or there is none). */
+    fun posted(t: Map<String, String>, back: Boolean, country: String): Double? = parseSpeed(t[if (back) "maxspeed:backward" else "maxspeed:forward"].orEmpty(), country)
+        ?: parseSpeed(t["maxspeed"].orEmpty(), country) ?: parseSpeed(t["maxspeed:type"].orEmpty(), country) ?: parseSpeed(t["source:maxspeed"].orEmpty(), country)
+        ?: zoneSpeed((t["maxspeed"].orEmpty()).ifBlank { t["zone:maxspeed"].orEmpty().ifBlank { t["source:maxspeed"].orEmpty() } }, country)
+        ?: if (country == "DE" && t["maxspeed"] == "none" && t["highway"].orEmpty().let { !it.startsWith("motorway") && !it.startsWith("trunk") }) 100.0 / 3.6 else null
+
+    /** The roads in an answer, with their tags and shape. */
+    fun ways(els: org.json.JSONArray): List<OsmLanes.Way> = (0 until els.length()).mapNotNull { i ->
+        val e = els.getJSONObject(i); val t = e.optJSONObject("tags"); val g = e.optJSONArray("geometry")
+        if (t == null || g == null) null
+        else OsmLanes.Way((0 until g.length()).mapNotNull { n -> g.optJSONObject(n)?.let { o -> LL(o.getDouble("lat"), o.getDouble("lon")) } }, t.keys().asSequence().associateWith { k -> t.optString(k) })
+    }
+
     private fun zoneSpeed(v: String, country: String): Double? {
         val t = v.trim().lowercase()
         if (!t.contains(':')) return null
@@ -663,6 +678,8 @@ object Overpass {
             else e.optJSONObject("center")?.let { LL(it.getDouble("lat"), it.getDouble("lon")) } ?: continue
             val label = kindLabel(kind)
             val name = tags.optString("name").ifBlank { tags.optString("brand") }.ifBlank { tags.optString("operator") }.ifBlank { label }
+            // (a private car park isn't one you can use)
+            if (kind == "parking" && tags.optString("access") in setOf("private", "no", "permit")) continue
             val extra = ArrayList<String>()
             when (kind) {
                 "fuel", "fuel_e85", "fuel_lpg" -> {
@@ -718,7 +735,8 @@ object Overpass {
                     tags.optString("operator").takeIf { it.isNotBlank() && it != name }?.let { extra += it }
                 }
             }
-            out += Nearby(Place(name, tags.optString("addr:street"), pos), Geo.dist(c, pos), extra.joinToString(" · "))
+            out += Nearby(Place(name, tags.optString("addr:street"), pos), Geo.dist(c, pos), extra.joinToString(" · "),
+                park = if (kind == "parking" && tags.optString("parking") in setOf("street_side", "lane", "on_kerb", "half_on_kerb")) "street" else "")
         }
         return out
     }

@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 12
+    const val NUMBER = 13
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Kurven, Parkplätze, Tempolimits", "Curves, car parks, speed limits", listOf(
+            Item("speed", "Quelle der Tempolimits" to "Unter Einstellungen, HUD: Auto, Mapbox, TomTom oder OpenStreetMap. Hier vergleichen zeigt, was jede Quelle für die Straße sagt, auf der du gerade bist.", "Speed limit source" to "Under Settings, HUD: Auto, Mapbox, TomTom or OpenStreetMap. Compare here shows what each source says about the road you're on."),
+            Item("turn", "Kurvenanzeige" to "Auf Landstraßen sitzt über der Average HUD die nächste Kurve in ihrer genauen Form, mit Entfernung und angenehmem Tempo. Wischen wechselt zum Straßenverlauf der nächsten 500 m. Gedrückt halten verschiebt sie.", "Curve display" to "On country roads the next curve sits over the average display in its exact shape, with its distance and a comfortable speed. Swipe for the next 500 m of road. Hold to move it."),
+            Item("arrow", "Zielkarte" to "Auf den letzten 500 m zeigt die Navikarte dein Ziel und auf welcher Straßenseite es liegt.", "Destination card" to "For the last 500 m the turn card shows your destination and which side of the road it's on."),
+            Item("place", "Parkplätze" to "Kurz vor dem Ziel klappen die nächsten drei auf. Ein Tipp öffnet die Übersicht mit allen Fußwegen auf der Karte. Nach dem Parken ist das Auto gemerkt und der Fußweg liegt bereit. Nach oben wischen blendet die Liste aus.", "Car parks" to "The nearest three unfold shortly before you arrive. A tap opens the overview with every walk on the map. Once parked, the car is remembered and the walk is ready. Swipe the list up to put it away."),
+            Item("star", "Angekommen" to "Neue Karte mit Fahrzeit, Schnitt und Zeit zum Plan. Auto merken und Fahrt sichern mit einem Tipp.", "Arrived" to "A new card with the driving time, average and time to plan. Remember the car and save the drive with one tap."),
+        )),
         Release("27.12.2026", "Neue Demofahrt, ruhige Spuren", "New demo drive, steady lanes", listOf(
             Item("star", "Demofahrt" to "Ein Knopf im Menü beim Kompass. Tempo selbst regeln oder ans Limit halten, vor und zurück spulen, Pause, und bis zur nächsten Abbiegung, zum Kreisverkehr, Blitzer oder Wetter springen. Average HUD und Wetter laufen mit, Regen, Glätte, Schnee und Gewitter lassen sich testen.", "Demo drive" to "One button in the menu by the compass. Set the speed yourself or keep to the limit, wind on and back, pause, and skip to the next turn, roundabout, camera or weather. The average and the weather run along, and rain, ice, snow and thunderstorms can be tried out."),
             Item("fix", "Spuranzeige flackerte" to "An Kreuzungen, die du geradeaus überquerst, ging die Spuranzeige ständig an und aus. Sie bleibt jetzt ruhig stehen.", "Lanes flickered" to "At junctions you cross straight on, the lanes kept coming and going. They stay put now."),

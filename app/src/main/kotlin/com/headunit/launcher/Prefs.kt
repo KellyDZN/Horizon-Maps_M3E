@@ -297,6 +297,9 @@ internal object PreferenceKeys {
     const val SWIPE_SPEED = "swipespeed"
     const val SWIPE_TRIP = "swipetrip"
     const val SWIPE_WX = "swipewx"
+    const val SWIPE_BEND = "swipebend"
+    /** The curve display: "next", "road" or "off". */
+    const val BEND_HUD = "bendhud"
     /** Where the round displays are, from the bottom up: "speed,wx|trip" (left|right); empty: worked out from the other settings. */
     const val HUD_SPOTS = "hudspots"
     const val MUSIC_SIDE = "musicside"

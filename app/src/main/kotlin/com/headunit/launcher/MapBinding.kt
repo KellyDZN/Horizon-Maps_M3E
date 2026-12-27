@@ -3328,6 +3328,18 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-drive-l", "dl-drive-pts").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).symbolSortKey(Expression.get("z")))
         pushDriveMarks(); if (driveOpen) { aside.clear(); standAside(true) }
+        // car parks near the destination, while their overview is open: the walk from each as dots, and the drive to the one picked
+        parkImgs.clear()
+        addS(st, GeoJsonSource.Builder("dl-parks").featureCollection(parkFeats()).tolerance(0.2).build())
+        addS(st, GeoJsonSource.Builder("dl-parks-pts").featureCollection(empty()).build())
+        val byFoot = Expression.eq(Expression.get("k"), Expression.literal("walk")); val byCar = Expression.eq(Expression.get("k"), Expression.literal("drive"))
+        addL(st, LineLayer("dl-parks-drive-case", "dl-parks").filter(byCar).lineColor(landInk()).lineWidth(12.0).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
+        addL(st, LineLayer("dl-parks-drive", "dl-parks").filter(byCar).lineColor(Expression.toColor(Expression.get("c"))).lineWidth(8.0).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
+        addL(st, LineLayer("dl-parks-bed", "dl-parks").filter(byFoot).lineColor(landInk()).lineOpacity(0.85).lineWidth(9.5).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
+        addL(st, LineLayer("dl-parks-walk", "dl-parks").filter(byFoot).lineColor(Expression.toColor(Expression.get("c"))).lineWidth(5.5).lineDasharray(listOf(0.0, 1.75)).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
+        addL(st, SymbolLayer("dl-parks-l", "dl-parks-pts").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).symbolSortKey(Expression.get("z")))
+        pushParkMarks(); if (parkRouteOff) { routeAside.clear(); hideRoute(true) }
         // the spot you tapped or held on the map (while its card is open): the destination's red pin, a little smaller
         addImg(st, "dl-tap-pin", pin(PinArt.TAP))
         addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin")
@@ -4475,6 +4487,95 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             }))
         } catch (e: Exception) { }
     }
+    // ---- the overview of car parks near the destination (ui/ParkPage.kt) ----
+    /** The walk from a car park, dotted, or ([drive]) the way there by car. */
+    class ParkLine(val colour: String, val pts: List<LL>, val drive: Boolean = false)
+    /** A car park's sign: [kind] as in [ParkSpot], [state] 0, 1 the one picked, 2 grey beside it; [text] its minutes. */
+    data class ParkMark(val pos: LL, val kind: Int, val state: Int, val text: String)
+    private var parkLines: List<ParkLine> = emptyList()
+    private var parkMarks: List<ParkMark> = emptyList()
+    private val parkImgs = HashSet<String>()
+    private var parkRouteOff = false
+    private val routeAside = HashMap<String, String>()
+    /** A sign tapped. */
+    var onParkTap: ((Int) -> Unit)? = null
+
+    /** [alone]: the way to the car park picked is on the map, so your route's own line stands aside. */
+    fun setParks(lines: List<ParkLine>, marks: List<ParkMark>, alone: Boolean) = main0.post {
+        parkLines = lines; parkMarks = marks
+        try { src("dl-parks")?.featureCollection(parkFeats()) } catch (e: Exception) { }
+        pushParkMarks()
+        if (alone != parkRouteOff) { parkRouteOff = alone; hideRoute(alone) }
+    }
+    private fun hideRoute(on: Boolean) {
+        val st = style ?: return
+        for (id in listOf("dl-route-shadow", "dl-route-glow", "dl-route-casing", "dl-route-line", "dl-route-xray", "dl-turn-soft", "dl-turn-case", "dl-turn-line", "dl-turn-head")) try {
+            if (!st.styleLayerExists(id)) continue
+            if (on) { if (id !in routeAside) { routeAside[id] = st.getStyleLayerProperty(id, "visibility").value.contents as? String ?: "visible"; st.setStyleLayerProperty(id, "visibility", Value.valueOf("none")) } }
+            else routeAside[id]?.let { st.setStyleLayerProperty(id, "visibility", Value.valueOf(it)) }
+        } catch (e: Throwable) { }
+        if (!on) routeAside.clear()
+    }
+    private fun parkFeats(): FeatureCollection =
+        FeatureCollection.fromFeatures(parkLines.filter { it.pts.size > 1 }.map { l -> line(l.pts).also { it.addStringProperty("c", l.colour); it.addStringProperty("k", if (l.drive) "drive" else "walk") } })
+    private fun pushParkMarks() {
+        val st = style ?: return
+        val s = src("dl-parks-pts") ?: return
+        try {
+            s.featureCollection(FeatureCollection.fromFeatures(parkMarks.map { m ->
+                val k = "dl-park-${m.kind}-${m.state}-${m.text}"
+                if (parkImgs.add(k)) addImg(st, k, parkSign(m))
+                Feature.fromGeometry(Point.fromLngLat(m.pos.lon, m.pos.lat)).also { it.addStringProperty("img", k); it.addNumberProperty("z", when (m.state) { 1 -> 9; 2 -> 0; else -> 5 }) }
+            }))
+        } catch (e: Exception) { }
+    }
+    private fun parkAt(sp: android.graphics.PointF): Int? {
+        if (onParkTap == null || parkMarks.isEmpty()) return null
+        val r = 34 * mapView.resources.displayMetrics.density; val px = pixels(parkMarks.map { it.pos })
+        if (px.size != parkMarks.size) return null
+        val i = px.indices.minByOrNull { Math.hypot(px[it].x - sp.x, px[it].y - sp.y) } ?: return null
+        return i.takeIf { Math.hypot(px[i].x - sp.x, px[i].y - sp.y) < r }
+    }
+    /** The sign, with its minutes in a pill under it; the sign itself is in the middle, on its place. */
+    private fun parkSign(m: ParkMark): Bitmap {
+        val dm = ctx.resources.displayMetrics; val d = dm.density
+        val fill = when (m.kind) { ParkSpot.LOT, ParkSpot.FLAG -> 0xFF4FD18B; ParkSpot.STREET -> 0xFFFFB547; else -> 0xFF5B8CFF }.toInt(); val land = android.graphics.Color.parseColor(landInk())
+        val half = if (m.state == 1) 23f else 17.5f; val h = (half + 32f) * 2; val w = 84f
+        val b = Bitmap.createBitmap((w * d).toInt(), (h * d).toInt(), Bitmap.Config.ARGB_8888); b.density = dm.densityDpi
+        val c = Canvas(b); c.scale(d, d); c.translate(w / 2, h / 2)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG); val k = half / 17.5f
+        val body = if (m.state == 2) SignArt.mix(fill, land, 0.55f) else fill
+        fun box(r: Float, colour: Int) { p.color = colour; c.drawRoundRect(-r, -r, r, r, r * 0.62f, r * 0.62f, p) }
+        if (m.kind == ParkSpot.FLAG) {
+            p.color = land; c.drawCircle(0f, 0f, 21f, p); p.color = fill; c.drawCircle(0f, 0f, 17.5f, p); p.color = 0xFF06210F.toInt()
+            c.drawRoundRect(-6.4f, -8.5f, -3.9f, 9f, 1.2f, 1.2f, p); c.drawPath(Path().apply { moveTo(-5f, -8.5f); lineTo(8f, -8.5f); lineTo(5f, -4.2f); lineTo(8f, 0.2f); lineTo(-5f, 0.2f); close() }, p)
+            return b
+        }
+        if (m.state == 1) { box(half + 6.5f, land); box(half + 5f, fill) }
+        box(half + 2.5f, land); box(half, SignArt.mix(body, 0xFF000000.toInt(), 0.35f)); box(half - 1.4f * k, body)
+        val ink = if (m.state == 2) SignArt.mix(0xFFFFFFFF.toInt(), land, 0.35f) else 0xFFFFFFFF.toInt()
+        /** A car from the front, in [colour] with its windscreen and lamps in [hole]. */
+        fun car(z: Float, y: Float, colour: Int, hole: Int) {
+            c.save(); c.translate(0f, y); c.scale(z, z); p.color = colour
+            c.drawPath(Path().apply { moveTo(-7f, 0f); lineTo(-4.8f, -6.2f); quadTo(-4.4f, -7f, -3.4f, -7f); lineTo(3.4f, -7f); quadTo(4.4f, -7f, 4.8f, -6.2f); lineTo(7f, 0f); close() }, p)
+            c.drawRoundRect(-8f, -1.4f, 8f, 5f, 1.8f, 1.8f, p); c.drawRoundRect(-8f, 2f, -4.6f, 7.2f, 1.2f, 1.2f, p); c.drawRoundRect(4.6f, 2f, 8f, 7.2f, 1.2f, 1.2f, p)
+            p.color = hole; c.drawPath(Path().apply { moveTo(-5.3f, -1.3f); lineTo(-3.7f, -5.2f); lineTo(3.7f, -5.2f); lineTo(5.3f, -1.3f); close() }, p)
+            c.drawCircle(-4.6f, 1.7f, 1.25f, p); c.drawCircle(4.6f, 1.7f, 1.25f, p); c.restore()
+        }
+        when (m.kind) {
+            ParkSpot.LOT -> { p.typeface = android.graphics.Typeface.create(signFace, android.graphics.Typeface.BOLD); p.textSize = 22f * k; p.color = ink; p.textAlign = Paint.Align.CENTER; c.drawText("P", 0f, -(p.ascent() + p.descent()) / 2, p); p.textAlign = Paint.Align.LEFT }
+            ParkSpot.STREET -> car(1.15f * k, -0.4f * k, ink, body)
+            else -> { p.color = ink; c.drawRoundRect(-9.5f * k, -9.5f * k, 9.5f * k, 9.5f * k, 2.6f * k, 2.6f * k, p); car(0.86f * k, 0.6f * k, body, ink) }
+        }
+        if (m.text.isNotEmpty() && m.state != 2) {
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = signFace; textSize = 13.5f; color = if (!nightStyle) SignArt.mix(fill, 0xFF000000.toInt(), 0.45f) else fill }
+            val tw = tp.measureText(m.text); val y = half + 19f
+            p.color = land; c.drawRoundRect(-tw / 2 - 9f, y - 11.5f, tw / 2 + 9f, y + 11.5f, 11.5f, 11.5f, p)
+            c.drawText(m.text, -tw / 2, y - (tp.ascent() + tp.descent()) / 2, tp)
+        }
+        return b
+    }
+
     private fun driveMark(k: String): Bitmap {
         val dm = ctx.resources.displayMetrics; val d = dm.density
         if (k.startsWith("stand:") || k.startsWith("rest:") || k.startsWith("gain:")) return drivePill(k, d, dm.densityDpi)
@@ -6873,6 +6974,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     fun tapAt(sp: android.graphics.PointF): Boolean {
         chainAt(sp)?.let { i -> onChainTap?.invoke(i); return true }
+        parkAt(sp)?.let { i -> onParkTap?.invoke(i); return true }
         // a tap during the route fly-through skips straight to the overview
         flyDone?.let { d -> flyDone = null; flyToken++; try { mapView.camera.cancelAllAnimators() } catch (e: Throwable) { }; d(); return true }
         // a number-plate camera: say what it is

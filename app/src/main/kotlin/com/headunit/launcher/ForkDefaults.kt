@@ -50,6 +50,8 @@ internal object ForkDefaults {
         PreferenceKeys.SWIPE_SPEED to "v",
         PreferenceKeys.SWIPE_TRIP to "v",
         PreferenceKeys.SWIPE_WX to "v",
+        PreferenceKeys.SWIPE_BEND to "v",
+        PreferenceKeys.BEND_HUD to "next",
         PreferenceKeys.MUSIC_SIDE to "left",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }

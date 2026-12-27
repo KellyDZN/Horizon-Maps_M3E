@@ -2305,13 +2305,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 try {
                     val line = OsmLanes.thin(r.pts, r.cum, from, to)
                     if (line.size < 2) emptyList() else {
-                        val els = Overpass.query(OsmLanes.query(line), 8000, 20000, 2)
-                        val ways = (0 until els.length()).mapNotNull { i ->
-                            val e = els.getJSONObject(i); val t = e.optJSONObject("tags"); val g = e.optJSONArray("geometry")
-                            if (t == null || g == null) null
-                            else OsmLanes.Way((0 until g.length()).mapNotNull { n -> g.optJSONObject(n)?.let { o -> LL(o.getDouble("lat"), o.getDouble("lon")) } }, t.keys().asSequence().associateWith { k -> t.optString(k) })
-                        }
-                        OsmLanes.sections(ways, r.pts, r.cum, steps, from, to)
+                        OsmLanes.sections(Overpass.ways(Overpass.query(OsmLanes.query(line), 8000, 20000, 2)), r.pts, r.cum, steps, from, to)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
             }
@@ -2323,6 +2317,102 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             laneAll = OsmLanes.fill(r.lanes, laneOsm)
         }
     }
+
+    // ---- the limits along the route from OpenStreetMap, when that's the source picked: ten kilometres at a time, a while ahead
+    private var osmLimFor: Route? = null
+    private var osmLims: List<LimitSec> = emptyList()
+    private var osmLimFrom = 0.0
+    private var osmLimTo = 0.0
+    private var osmLimNext = 0L
+    private var osmLimJob: Job? = null
+
+    private fun tickOsmLimits(r: Route, progress: Double) {
+        if (limitPick() != "osm") { if (osmLimFor != null) { osmLimFor = null; osmLims = emptyList(); osmLimJob?.cancel(); osmLimJob = null }; return }
+        // (jumped back in a demo, before what was asked for: from there again)
+        if (osmLimFor !== r || progress < osmLimFrom - 100.0) { osmLimFor = r; osmLims = emptyList(); osmLimFrom = progress; osmLimTo = progress; osmLimNext = 0L; osmLimJob?.cancel(); osmLimJob = null }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (osmLimTo < progress) osmLimTo = progress
+        if (osmLimJob?.isActive == true || now < osmLimNext || progress + 4_000.0 < osmLimTo || osmLimTo >= r.len - 50.0 || walk != null || r.cum.size != r.pts.size || !limitsOn() || !online()) return
+        osmLimNext = now + 5_000L
+        val from = max(0.0, osmLimTo - 100.0); val to = min(r.len, osmLimTo + 10_000.0)
+        osmLimJob = scope.launch {
+            val got = withContext(Dispatchers.IO) {
+                try {
+                    val line = OsmLanes.thin(r.pts, r.cum, from, to)
+                    if (line.size < 2) emptyList() else {
+                        val land = Overpass.countryAt(line[line.size / 2]).ifBlank { detectedCountry }
+                        OsmLimits.sections(Overpass.ways(Overpass.query(OsmLimits.query(line), 8000, 25000, 2)), r.pts, r.cum, from, to) { t, back -> Overpass.posted(t, back, land) }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            }
+            if (osmLimFor !== r) return@launch
+            if (got == null) { osmLimNext = android.os.SystemClock.elapsedRealtime() + 45_000L; return@launch }
+            osmLimTo = to; osmLims = OsmLimits.add(osmLims, got, from)
+        }
+    }
+
+    // ---- the curves ahead, for the curve display (ui/BendHud.kt)
+    /** The curve you're in or coming to, [dist] metres away (0 in it), and how far along the route you are. */
+    class CurveAhead(val curve: Curves.Curve, val dist: Double, val at: Double)
+    var curveAhead by mutableStateOf<CurveAhead?>(null)
+        private set
+    /** Whether the display is up: on a country road with a curve in the next kilometre. */
+    var curveShown by mutableStateOf(false)
+        private set
+    @Volatile var course: Curves.Course? = null
+        private set
+    private var courseFor: Route? = null
+
+    private fun dropCurves() { if (curveShown) curveShown = false; if (curveAhead != null) curveAhead = null; course = null; courseFor = null }
+
+    private fun tickCurves(r: Route, progress: Double) {
+        if (isCar || walk != null || prefs.s(PreferenceKeys.BEND_HUD, "next") == "off") { if (courseFor != null) dropCurves(); return }
+        if (courseFor !== r) {
+            courseFor = r; course = null
+            scope.launch { val c = withContext(Dispatchers.Default) { try { Curves.of(r) } catch (e: Exception) { null } }; if (courseFor === r) course = c }
+        }
+        val c = course ?: return
+        // (silent in towns and on motorways)
+        val part = r.parts.firstOrNull { progress >= it.from && progress < it.to }
+        val open = if (part != null) part.kind == RoadPart.LAND else (limitAt(r, progress) ?: speedLimit)?.let { it > 16.0 && it < 31.0 } ?: r.parts.isEmpty()
+        val n = Curves.next(c.curves, progress); val dist = if (n == null) 1e9 else max(0.0, n.start - progress)
+        val show = open && dist < (if (curveShown) 1_100.0 else 900.0)
+        if (show != curveShown) curveShown = show
+        if (!show || n == null) return
+        val was = curveAhead
+        if (was == null || was.curve !== n || abs(was.at - progress) >= 3.0) curveAhead = CurveAhead(n, dist, progress)
+    }
+
+    /** What each source says about the road you're on: its limit (m/s), 0 when it has none, and whether it could be asked. */
+    class LimitCheck(val source: String, val ms: Double, val asked: Boolean)
+    var limitChecks by mutableStateOf<List<LimitCheck>>(emptyList())
+        private set
+    var limitChecking by mutableStateOf(false)
+        private set
+    /** Settings, HUD: all the sources asked once for where you are. */
+    fun checkLimits() {
+        val f = fix
+        if (limitChecking) return
+        if (f == null) { toast(L.t("Waiting for GPS"), 2500); return }
+        limitChecking = true
+        val r = route; val at = curProgress; val trail = synchronized(mbTrail) { mbTrail.toList() }.let { if (it.lastOrNull()?.let { l -> Geo.dist(l, f.pos) < 5.0 } == true) it else it + f.pos }
+        val hd = if (f.speed > 2.0) f.heading else -1.0
+        scope.launch {
+            try {
+                limitChecks = withContext(Dispatchers.IO) {
+                    listOf(
+                        LimitCheck("route", r?.let { x -> x.limits.firstOrNull { at >= it.off && at < it.end }?.ms } ?: 0.0, r != null),
+                        LimitCheck("mapbox", if (hasMapbox && !Plus.offered && trail.size >= 2) try { MapboxRest.speedLimit(mbToken, trail.takeLast(5)) ?: 0.0 } catch (e: Exception) { 0.0 } else 0.0, hasMapbox && !Plus.offered && trail.size >= 2),
+                        LimitCheck("tomtom", if (hasKey) try { TomTomRest.speedLimit(apiKey, f.pos, hd)?.ms ?: 0.0 } catch (e: Exception) { 0.0 } else 0.0, hasKey),
+                        LimitCheck("osm", (try { Overpass.speedLimit(f.pos, hd, Overpass.countryAt(f.pos).ifBlank { detectedCountry }) } catch (e: Exception) { null })?.takeIf { !it.estimated && it.ms > 0 }?.ms ?: 0.0, true),
+                    )
+                }
+            } finally { limitChecking = false }
+        }
+    }
+    /** Where the limit showing comes from: "TomTom", "Mapbox", "OpenStreetMap", or empty. */
+    fun limitFrom(): String = if (speedLimit == null) "" else if (routeLimitShown) (if (limitPick() == "osm") "OpenStreetMap" else when (route?.from) { "tomtom" -> "TomTom"; "mapbox" -> "Mapbox"; else -> "" })
+        else if (limSrc == "TomTom" || limSrc == "Mapbox") limSrc else "OpenStreetMap"
 
     /** Looks up the towns at [points] that aren't known yet. */
     suspend fun nameRoutePoints(points: List<RouteWeather.Point>) {
@@ -2760,10 +2850,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val out = ArrayList<Nearby>()
                 // (one car park mapped by both: the named one, not both)
                 for (n in all.filter { !unnamed(it) } + all.filter { unnamed(it) }) if (out.none { o -> Geo.dist(o.place.pos, n.place.pos) < 40.0 }) out += n
-                out.sortedWith(compareBy<Nearby>({ unnamed(it) }, { it.dist })).take(3)
+                out.sortedWith(compareBy<Nearby>({ unnamed(it) }, { it.dist })).take(6)
             }
             if (route === r && dest === d) {
-                parkingNear = list
+                parkingNear = list.take(3)
+                if (parkLook()) { parks = list.map { ParkSpot.of(it) }; walkFromParks(3) }
                 // nothing found: let the next check have another go (after the pause above), a few times at most
                 if (list.isEmpty() && parkingTries < 3 && parkingFor === r) parkingFor = null
             }
@@ -2773,12 +2864,101 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Drives to a car park from the list instead (you walk the last bit). */
     fun parkAt(n: Nearby, startNow: Boolean = true) {
         val d = dest
-        parkingNear = emptyList()
+        parkingNear = emptyList(); val spot = parks.firstOrNull { it.n == n }; dropParks()
         val park = Place(n.place.name, "Car park" + (if (d != null) " near ${d.name}" else ""), n.place.pos)
         startRoute(park, startNow = startNow)
         parkingFor = route
         // once you've parked there, the arrival card offers the walk on to where you were really going
-        walkOn = d; walkOnPark = park.pos
+        walkOn = d; walkOnPark = park.pos; walkOnSpot = spot
+    }
+    /** The car park being driven to, with the walk from it. */
+    private var walkOnSpot: ParkSpot? = null
+
+    // ---- the car parks near the destination, with the walk from each, and their overview (ui/ParkPage.kt)
+    var parks by mutableStateOf<List<ParkSpot>>(emptyList())
+        private set
+    /** The overview is up, with this one picked (its place in [parks]); -1: none yet. */
+    var parkOpen by mutableStateOf(false)
+        private set
+    var parkSel by mutableIntStateOf(-1)
+    /** The ways there by car worked out so far. */
+    val parkDrives = androidx.compose.runtime.mutableStateMapOf<LL, List<LL>>()
+    private var parkWalkJob: Job? = null
+    private var parkDriveJob: Job? = null
+
+    /** The new cards for arriving and parking: on an upright phone, unless the original turn card is picked. */
+    fun parkLook(): Boolean = !isCar && prefs.s(PreferenceKeys.TURN_DESIGN, "3") != "stock" &&
+        ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+
+    /** The walks from the first [n] car parks, one after the other; the straight line stands in for those that aren't known. */
+    private fun walkFromParks(n: Int) {
+        val d = dest ?: return
+        parkWalkJob?.cancel()
+        parkWalkJob = scope.launch {
+            for (i in 0 until min(n, parks.size)) {
+                val p = parks.getOrNull(i) ?: break
+                if (p.walk.isNotEmpty()) continue
+                val w = withContext(Dispatchers.IO) { try { if (online()) findWalkRoute(p.n.place.pos, d.pos, false) else null } catch (e: Exception) { null } } ?: continue
+                // (a way round the whole block that can't be right: the estimate stays)
+                if (w.len < p.n.dist * 6 + 300) parks = parks.map { if (it.n == p.n) it.with(w) else it }
+            }
+        }
+    }
+
+    fun openParks(i: Int = -1) {
+        if (parks.isEmpty()) return
+        parkSel = i.coerceAtMost(parks.size - 1); parkOpen = true; recentreToken++
+        walkFromParks(parks.size)
+    }
+    fun closeParks() {
+        if (!parkOpen) return
+        parkOpen = false; parkDriveJob?.cancel(); map.setParks(emptyList(), emptyList(), false)
+        if (route != null) recenter()
+    }
+    private fun dropParks() {
+        parkWalkJob?.cancel(); parkDriveJob?.cancel(); parkDrives.clear(); parks = emptyList()
+        if (parkOpen) { parkOpen = false; map.setParks(emptyList(), emptyList(), false); if (route != null) recenter() }
+    }
+    /** The way to a car park by car, once it has been looked at for a moment. */
+    fun driveToPark(p: ParkSpot) {
+        parkDriveJob?.cancel()
+        val at = p.n.place.pos; val f = fix ?: return
+        if (at in parkDrives || !online()) return
+        parkDriveJob = scope.launch {
+            delay(600)
+            val r = withContext(Dispatchers.IO) { try { netRoutes(f.pos, at, false, headingDeg = if (f.speed > 2.0) f.heading else -1.0, quick = true).firstOrNull() } catch (e: Exception) { null } }
+            if (r != null && parkOpen) parkDrives[at] = r.pts
+        }
+    }
+
+    /** Parked: the car park's name, where the car is, and the walk to where you were going. */
+    class Parked(val name: String, val car: LL, val to: Place, val spot: ParkSpot, val saved: Boolean)
+    var parkedNow by mutableStateOf<Parked?>(null)
+        private set
+
+    /** At the car park picked on the way: the car is remembered and the walk is laid out, in place of the arrival card. */
+    private fun parkedThere(at: Place?): Boolean {
+        val to = walkOn ?: return false; val spot = walkOnPark ?: return false
+        if (!parkLook() || at == null || Geo.dist(at.pos, spot) > 200.0) return false
+        val car = fix?.pos ?: at.pos; val real = simMode == 0
+        val p = walkOnSpot?.takeIf { it.n.place.pos == spot } ?: ParkSpot.of(Nearby(at, Geo.dist(spot, to.pos), ""))
+        if (real) keepCar(car)
+        val now = Parked(at.name, car, to, p, real)
+        parkedNow = now; walkOn = null; walkOnSpot = null; following = false; recentreToken++
+        if (p.walk.isEmpty()) scope.launch {
+            val w = withContext(Dispatchers.IO) { try { findWalkRoute(car, to.pos, false) } catch (e: Exception) { null } }
+            if (w != null && parkedNow === now) parkedNow = Parked(now.name, car, to, p.with(w), real)
+        }
+        // (left alone, it goes away by itself)
+        scope.launch { delay(5 * 60_000L); if (parkedNow?.to === to) closeParked(false) }
+        return true
+    }
+    /** Remembers where the car stands. */
+    fun keepCar(at: LL? = fix?.pos) { if (at != null) prefs.put(PreferenceKeys.PARKED_SPOT, String.format(java.util.Locale.US, "%.6f,%.6f,%d", at.lat, at.lon, System.currentTimeMillis())) }
+    fun closeParked(go: Boolean) {
+        val p = parkedNow ?: return
+        parkedNow = null; map.setParks(emptyList(), emptyList(), false)
+        if (go) walkTo(p.to.pos, p.to.name) else if (fix != null) recenter() else following = true
     }
 
     /** Where you were really going when you chose a car park on the way (null: no walk to offer), and that car park's spot. */
@@ -2993,7 +3173,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         jamSig = 0; map.showJams(emptyList())
         map.setRoute(emptyList(), emptyList())
         map.setTunnels(emptyList())
-        sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList())
+        sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList()); dropCurves()
     }
 
     /** Stops the walk (the End button, a new destination, or getting there). */
@@ -4434,6 +4614,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (a drive somewhere ends any walk you're on, and a new destination starts on Drive: a re-plan of the same trip keeps
         // Walk or Cycle, so it never switches back to driving and starts the countdown by itself)
         endWalk(); walkDone = null; if (!keepVia) resetTripMode()
+        if (parkedNow != null) closeParked(false)
         if (!keepVia) plainEndFor = null
         // a GPX track picked from the search (on the car screen, say): drive it rather than to its start
         if (to.web.startsWith("gpx:")) { driveTrack(to.web.removePrefix("gpx:")); return }
@@ -4662,7 +4843,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private val sharpWarned = HashSet<Int>()
 
     /** The posted limit (m/s) at [off] metres along [r], when the route came with limits. */
-    private fun limitAt(r: Route, off: Double): Double? = r.limits.firstOrNull { off >= it.off && off < it.end }?.ms
+    private fun limitAt(r: Route, off: Double): Double? = limitsOf(r).firstOrNull { off >= it.off && off < it.end }?.ms
 
     /** Whether a bend is worth a warning: its comfortable speed is well under the limit there (or under 50 mph when that's not known). */
     private fun bendMatters(r: Route, b: Bends.Bend, lim: Double?): Boolean {
@@ -4919,7 +5100,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         routes = emptyList(); active = 0; dest = null; turn = null; eta = null; lastIdx = 0; previewing = false; routeFrac = 0f; onRoad = ""
         try { refreshRoad() } catch (e: Exception) { }
         departMin = 0; departAtMs = 0L
-        fuelSuggestion = null; parkingNear = emptyList(); parkingFor = null
+        fuelSuggestion = null; parkingNear = emptyList(); dropParks(); parkingFor = null
         turnArrowKey = -1; map.setTurnArrow(emptyList())
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
@@ -4927,7 +5108,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         rawServices = emptyList(); servicesFor = null; rawHz = emptyList(); rawAvg = emptyList(); hzWinRoute = null; hzWinEnd = -1.0; avgWinRoute = null; avgWinEnd = -1.0; avgCacheFor = null
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         jamSig = 0; map.showJams(emptyList())
-        sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList())
+        sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList()); dropCurves()
         map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); map.setRouteShift(emptyList());
         map.highlightDestination(null)
         stopSim()
@@ -4988,7 +5169,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun scheduleRecentre(ms: Long) {
         if (route == null || previewing) return
         val t = ++recentreToken
-        scope.launch { delay(ms); if (t == recentreToken && !following && route != null && !previewing && chain == null && hereState == null) recenter() }
+        scope.launch { delay(ms); if (t == recentreToken && !following && route != null && !previewing && chain == null && !parkOpen && parkedNow == null && hereState == null) recenter() }
     }
 
     /** Shows the rest of the route on screen, then goes back to following the car after a few seconds. */
@@ -5086,8 +5267,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (never in the Play edition, where Mapbox is the app's shared token)
         "mapbox" -> if (hasMapbox && !Plus.offered) "mapbox" else "auto"
         "tomtom" -> if (hasKey) "tomtom" else "auto"
+        "osm" -> "osm"
         else -> "auto"
     }
+    /** The limits along [r] to go by: its own, or OpenStreetMap's once they're here and that's the source picked. */
+    private fun limitsOf(r: Route): List<LimitSec> = if (osmLimFor === r && osmLims.isNotEmpty() && limitPick() == "osm") osmLims else r.limits
 
     /** The limits that came with route [r] are used: on Auto, or when they're from the source picked (an offline route has no other). */
     private fun routeLimitsWanted(r: Route): Boolean { val pick = limitPick(); return pick == "auto" || r.from.isBlank() || r.from == pick }
@@ -5106,6 +5290,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // already has a limit; TomTom or Mapbox are asked only where it has none
         if (routeHere || !online() || (Plus.offered && osm != null)) return osm
         val pick = limitPick()
+        if (pick == "osm") return osm
         if (pick == "mapbox" || !hasKey || ttDown()) {
             // Mapbox picked as the source, or no TomTom key (or TomTom not working right now) but a Mapbox token: Mapbox matches your
             // last few positions to its roads and gives that road's limit
@@ -5177,12 +5362,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (!limitsOn()) return
         // another source picked in Settings than the route's: the road lookup shows the limit, and the route's next-limit sign is
         // left off so the two never disagree
-        if (!routeLimitsWanted(r)) {
+        val fromOsm = limitPick() == "osm" && osmLimFor === r && osmLims.isNotEmpty()
+        if (!fromOsm && !routeLimitsWanted(r)) {
             clearRouteLimitIfNeeded()
             if (nextLimit != null) { nextLimit = null; map.setSpeedChange(null, null) }
             return
         }
-        val secs = r.limits
+        val secs = if (fromOsm) osmLims else r.limits
         if (secs.isEmpty()) { clearRouteLimitIfNeeded(); return }
         // a few metres ahead, to make up for the GPS being about a second behind. On the car screen more: the car's position comes
         // every second or two and the picture is a moment late reaching the screen, so the new limit showed well after the sign (timblr1989, #494)
@@ -5218,7 +5404,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         showNextLimit(r, at, nx)
         routeLimitAt = System.currentTimeMillis(); routeLimitShown = true
         pendHits = 0; pendLimit = -2.0
-        if (speedLimit != hit.ms || limitEstimated) { speedLimit = hit.ms; limitEstimated = false; noteLimit(hit.ms, "the route (" + r.from.ifBlank { "offline" } + ")", false) }
+        if (speedLimit != hit.ms || limitEstimated) { speedLimit = hit.ms; limitEstimated = false; noteLimit(hit.ms, if (fromOsm) "OpenStreetMap along the route" else "the route (" + r.from.ifBlank { "offline" } + ")", false) }
         checkLimitChange(hit.ms, false)
         limitOkAt = routeLimitAt; limitOkPos = p.pos
     }
@@ -8859,7 +9045,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             try { checkTraffic(r) } catch (e: Exception) { }
         }
 
-        if (!light && !shadow() && !previewing) try { tickLanes(r, progress) } catch (e: Exception) { }
+        if (!light && !shadow() && !previewing) {
+            try { tickLanes(r, progress) } catch (e: Exception) { }
+            try { tickOsmLimits(r, progress) } catch (e: Exception) { }
+            try { tickCurves(r, progress) } catch (e: Exception) { }
+        }
         val laneList = lanesOf(r)
         if (!light && !shadow()) try { routeExtrasTick(r, progress) } catch (e: Exception) { android.util.Log.w("NavEngine", "route extras failed", e) }
         // (the filtered step list is kept per route: it was made afresh four times a second, garbage on a slow head unit)
@@ -9039,7 +9229,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val secsT = (System.currentTimeMillis() - navStartMs) / 1000.0
                 val dd = max(0.0, tripDist - navStartDist)
                 val sideA = try { arrivalSide(r, r.steps.lastOrNull()?.maneuver ?: "") } catch (e: Exception) { "" }
-                val a = ArrivalInfo(dest, dest?.name ?: "Destination", dd, secsT, if (secsT > 0) dd / secsT else 0.0, sideA, if (liveFuelOn()) fuelCostOf(dd) else null)
+                val a = ArrivalInfo(dest, dest?.name ?: "Destination", dd, secsT, if (secsT > 0) dd / secsT else 0.0, sideA, if (liveFuelOn()) fuelCostOf(dd) else null, tripValues.takeIf { it.started }?.let { it.gainedSecs - it.lostSecs })
                 try { finishDriven(dest?.name ?: L.t("Destination")) } catch (e: Exception) { }
                 if (simMode == 0) try { drives.finish() } catch (e: Exception) { }
                 // how long it really took, for next time ([JourneyTimes]; offline routes, real drives only)
@@ -9049,10 +9239,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     scope.launch(Dispatchers.IO) { try { JourneyTimes.record(ctx, tf, td, st, b, secsT) } catch (e: Exception) { } }
                 }
                 tripBase = 0.0
-                arrival = a
                 navStartMs = 0L
-                arrivalMoment(a)
-                scope.launch { delay(20_000); if (arrival === a) dismissArrival() }
+                if (!parkedThere(dest)) {
+                    arrival = a
+                    arrivalMoment(a)
+                    scope.launch { delay(if (parkLook()) 45_000 else 20_000); if (arrival === a) dismissArrival() }
+                }
             }
             arriveFlash = true
             scope.launch { delay(7000); arriveFlash = false }

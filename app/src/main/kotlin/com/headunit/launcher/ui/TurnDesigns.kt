@@ -231,7 +231,7 @@ internal fun DesignTurnCard(engine: NavEngine, t: TurnInfo, design: String, slim
                 Spacer(Modifier.weight(0.1f))
                 RoadLine(engine, remember(t.street, t.ref, t.sign) { RoadSigns.line(t.street, t.ref, t.sign) }, 16.sp, nameInk(c), Modifier.weight(1f, fill = false).padding(start = 8.dp))
             }
-        } else Column(Modifier.fillMaxWidth().panel(10.dp, corners(30f), surface).then(open)) { Head(engine, t, design, c, false) }
+        } else Column(Modifier.fillMaxWidth().panel(10.dp, corners(30f), surface).then(open)) { if (LocalSampleDesign.current == null && arriving(engine, t)) ArriveHead(engine, t, design) else Head(engine, t, design, c, false) }
         WarnCards(engine)
         }
         if (footer != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(footerFill)) { footer() }

@@ -15,8 +15,8 @@ import kotlin.math.sqrt
  * just "carry on") aren't bends: there the guidance already says to turn.
  */
 object Bends {
-    /** One bend: from [start] to [end] metres along the route, tightest at [apex]; [mps] is a comfortable speed through it; [right] which way it goes. */
-    class Bend(val start: Double, val end: Double, val apex: Double, val mps: Double, val pts: List<LL>, val right: Boolean)
+    /** One bend: from [start] to [end] metres along the route, tightest at [apex]; [mps] is a comfortable speed through it; [right] which way it goes, [turn] by how much in all (degrees). */
+    class Bend(val start: Double, val end: Double, val apex: Double, val mps: Double, val pts: List<LL>, val right: Boolean, val turn: Double = 0.0)
 
     private const val STEP = 8.0
     private const val WIN = 60.0
@@ -24,9 +24,10 @@ object Bends {
     private const val MIN_TURN = 40.0
     private const val LAT_ACC = 3.0
 
-    fun find(r: Route): List<Bend> = try { findInner(r) } catch (e: Exception) { emptyList() }
+    /** [maxR]: the widest radius that counts, [minTurn]: the least it turns; the curve display takes gentler ones too. */
+    fun find(r: Route, maxR: Double = MAX_R, minTurn: Double = MIN_TURN): List<Bend> = try { findInner(r, maxR, minTurn) } catch (e: Exception) { emptyList() }
 
-    private fun findInner(r: Route): List<Bend> {
+    private fun findInner(r: Route, maxR: Double, minTurn: Double): List<Bend> {
         if (r.pts.size < 3 || r.len < 200.0) return emptyList()
         val n = (r.len / STEP).toInt()
         if (n < 10 || n > 250_000) return emptyList()
@@ -52,11 +53,11 @@ object Bends {
         val out = ArrayList<Bend>()
         var i = 0
         while (i <= n) {
-            if (rad[i] >= MAX_R) { i++; continue }
+            if (rad[i] >= maxR) { i++; continue }
             val sign = if (turn[i] >= 0) 1 else -1
             var j = i
             var minR = rad[i]; var apex = i
-            while (j + 1 <= n && rad[j + 1] < MAX_R && (if (turn[j + 1] >= 0) 1 else -1) == sign) {
+            while (j + 1 <= n && rad[j + 1] < maxR && (if (turn[j + 1] >= 0) 1 else -1) == sign) {
                 j++
                 if (rad[j] < minR) { minR = rad[j]; apex = j }
             }
@@ -64,13 +65,13 @@ object Bends {
             val end = min(r.len, (j + half) * STEP - STEP * half / 2)
             val total = abs(diff(head[max(0, i - half)], head[min(n, j + half)]))
             val nearTurn = junctions.any { it > start - 35.0 && it < end + 35.0 }
-            if (total >= MIN_TURN && !nearTurn && end - start >= 15.0) {
+            if (total >= minTurn && !nearTurn && end - start >= 15.0) {
                 val mps = sqrt(LAT_ACC * minR)
                 val pts = ArrayList<LL>()
                 var d = start
                 while (d < end) { pts += at(r, d); d += 5.0 }
                 pts += at(r, end)
-                out += Bend(start, end, apex * STEP, mps, pts, sign > 0)
+                out += Bend(start, end, apex * STEP, mps, pts, sign > 0, total)
             }
             i = j + 1
         }
