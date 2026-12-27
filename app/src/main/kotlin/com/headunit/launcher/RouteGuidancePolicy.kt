@@ -14,14 +14,14 @@ object RouteGuidancePolicy {
 
     /**
      * Lanes for the turn at [turnOff] that end some way before it: where a motorway splits, they're often given at the start of the
-     * slip road, up to [reach] metres ahead of the turn itself. Only when the lanes to use lead to the turn's own side.
+     * slip road, up to [reach] metres ahead of the turn itself (OpenStreetMap's have been checked for it, and may be further). Only when the lanes to use lead to the turn's own side.
      */
     fun early(lanes: List<LaneSec>, progress: Double, turnOff: Double, maneuver: String, reach: Double): LaneSec? {
         val m = maneuver.uppercase()
         val side = if ("LEFT" in m) "LEFT" else if ("RIGHT" in m) "RIGHT" else return null
         return lanes.filter { s ->
             val use = s.lanes.mapNotNull { it.follow }
-            s.end > progress + 5 && s.end > turnOff - reach && s.end < turnOff + 60 && use.isNotEmpty() && use.size < s.lanes.size && use.all { side in it }
+            s.end > progress + 5 && s.end > turnOff - (if (s.osm) 1500.0 else reach) && s.end < turnOff + 60 && use.isNotEmpty() && use.size < s.lanes.size && use.all { side in it }
         }.maxByOrNull { it.end }
     }
 
@@ -30,6 +30,6 @@ object RouteGuidancePolicy {
         val any = s.lanes.any { it.follow != null }
         val use = s.lanes.count { if (any) it.follow != null else "STRAIGHT" in it.dirs }
         s.lanes.size >= 2 && s.end > progress + 8 && s.end - progress < from && s.end < turnOff - 120 &&
-            use in 1 until s.lanes.size && s.lanes.any { l -> l.dirs.any { it != "STRAIGHT" } }
+            (!s.osm || s.lanes.any { it.follow == "STRAIGHT" }) && use in 1 until s.lanes.size && s.lanes.any { l -> l.dirs.any { it != "STRAIGHT" } }
     }.minByOrNull { it.end }
 }

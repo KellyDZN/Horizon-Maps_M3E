@@ -18,7 +18,7 @@ object ForkNews {
     val all: List<Release> by lazy { listOf(
         Release("27.12.2026", "Spuren ohne Flackern", "Lanes without flicker", listOf(
             Item("fix", "Spuranzeige flackerte" to "An Kreuzungen, die du geradeaus überquerst, ging die Spuranzeige ständig an und aus. Sie bleibt jetzt ruhig stehen.", "Lanes flickered" to "At junctions you cross straight on, the lanes kept coming and going. They stay put now."),
-            Item("turn", "Mehr Spuren" to "Auch Spuren an Ausfahrten und Kreuzen unterwegs und an Autobahnteilungen, an denen sie schon vor dem Abzweig enden. Auf Autobahnen erscheinen sie früher.", "More lanes" to "Also the lanes at exits and junctions along the way and where a motorway splits, when they end before the turn itself. On motorways they show earlier."),
+            Item("turn", "Mehr Spuren" to "Auch Spuren an Ausfahrten und Kreuzen unterwegs und an Autobahnteilungen, an denen sie schon vor dem Abzweig enden. Auf Autobahnen erscheinen sie früher. Fehlen sie beim Routendienst, kommen sie aus OpenStreetMap.", "More lanes" to "Also the lanes at exits and junctions along the way and where a motorway splits, when they end before the turn itself. On motorways they show earlier. Where the route service has none, they come from OpenStreetMap."),
             Item("speed", "Tempolimit bleibt stehen" to "Bei kurzen Lücken in den Kartendaten verschwindet das Limit nicht mehr.", "The limit stays" to "Short gaps in the map data no longer make the limit disappear."),
         )),
         Release("27.12.2026", "Neue HUDs zum Verschieben", "New displays you can move", listOf(
