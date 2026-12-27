@@ -651,6 +651,7 @@ internal fun ArrivalCard(engine: NavEngine, a: ArrivalInfo, modifier: Modifier =
                 Text(L.t("Go"), color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
+        if (!car) EndedDrive(engine)
         // the way you drove, kept as one of your routes (#321): named on the phone; on the car screen (no typing) with the name it suggests
         engine.finishedDrive?.let { d ->
             var naming by remember { mutableStateOf(false) }

@@ -79,6 +79,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var statsRoute: Route? = null
     private val rides by lazy { RideStore(ctx.filesDir) }
     private var rideSavedAt = 0L
+    /** Every drive with its road, speeds and minutes, for the drives' pages. */
+    val drives by lazy { Drives(ctx, scope, this) }
+    fun townOf(p: LL): String = if (hasMapbox && !Net.offline) MapboxRest.townAt(mbToken, p) else ""
+    /** From a drive's page back to where you are. */
+    fun leaveDrives() { here = null; if (route == null) { if (fix != null) recenter() else following = true } }
+    /** A drive's road fitted into the part of the map its page leaves clear (the edges as parts of the screen). */
+    fun fitDrive(pts: List<LL>, l: Double, t: Double, r: Double, b: Double) { following = false; map.fitFrac(pts, l, t, r, b) }
     private var rideWasRunning = false
 
     /** The Pause button of the opened trip display. */
@@ -203,6 +210,26 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var limitOkPos: LL? = null
     private var limitFails = 0
     var cameraDist by mutableStateOf<Int?>(null)
+    /** The same camera's place and how far it is, for the warning over the speedometer ([WazeLink]). */
+    var camAhead: Pair<LL, Double>? = null
+        private set
+
+    /** Which of the app's own sources know a camera at [p]: see [WarnArt]. */
+    internal fun cameraSources(p: LL): String {
+        val osm = camerasOn() && cameras.any { abs(it.lat - p.lat) < 0.002 && Geo.dist(it, p) < WazeLink.SAME_M }
+        val drivers = sharedNear.any { (it.type == "mobile_camera" || it.type == "police") && abs(it.lat - p.lat) < 0.002 && Geo.dist(LL(it.lat, it.lon), p) < WazeLink.SAME_M }
+        return (if (osm) "o" else "") + (if (drivers) "c" else "")
+    }
+
+    /** A limit (m/s) as it's shown on a sign, 0 when there is none. */
+    internal fun shownLimit(ms: Double?): Int = ms?.let { (Math.round(it * (if (imperial) 2.23694 else 3.6) / 5.0) * 5).toInt() } ?: 0
+
+    /** The route's speed limit at [p] in the units shown, 0 when it isn't known. */
+    internal fun limitAt(p: LL): Int {
+        val r = route ?: return 0
+        val off = routeCams.firstOrNull { it.first === p }?.second ?: return 0
+        return r.limits.firstOrNull { off >= it.off && off < it.end }?.let { (Math.round(it.ms * (if (imperial) 2.23694 else 3.6) / 5.0) * 5).toInt() } ?: 0
+    }
     /** The camera ahead checks traffic lights rather than speed (GitHub #529). */
     var cameraRed by mutableStateOf(false)
     var incidentAhead by mutableStateOf<IncidentAhead?>(null)
@@ -1201,6 +1228,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // holding on a place you've just tapped on the map goes there by its name (a shop, a station...), anywhere else to a dropped pin
         // (while you're driving a route, holding adds the place as a stop on the way instead of replacing where you're going)
         map.onLongPress = press@{ p ->
+            if (drives.open) return@press
             pickSpot?.let { it(Place("", "", p)); return@press }
             val t = tappedPoi
             val place = if (t != null && Geo.dist(t.second, p) < 60.0 && android.os.SystemClock.uptimeMillis() - tappedAt < 120_000L) { tappedPoi = null; Place(t.first, "", t.second) }
@@ -1209,11 +1237,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (prefs.b(PreferenceKeys.WHATS_HERE, true)) showHere(place)
             else if (route != null && !previewing && dest != null) addStop(place) else startRoute(place)
         }
+        map.camInfo = { c -> limitAt(c) to cameraSources(c).ifEmpty { "o" } }
         map.onBearing = { b -> if (abs(angDiff(compassDeg, b)) >= 1.5) compassDeg = b }
         map.onAlprTap = { who -> toast(L.t("Number-plate camera") + (if (who.isNotBlank()) " · $who" else ""), 3500) }
         map.onReportTap = { p -> reportAt(p)?.let { r -> showReportCard(r) } }
         // a shop or business tapped on the map: its preview card (it used to only say to hold on it)
         map.onPoiTap = tap@{ name, p, kind ->
+            if (drives.open) return@tap
             pickSpot?.let { it(Place(name, "", p)); return@tap }
             // (one of the app's own fuel / charger / car park icons can sit on the map's own label for the same place, and both
             // report the tap: the card opens once)
@@ -2098,6 +2128,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, l.elapsedRealtimeNanos, System.currentTimeMillis())
         if ((rideWasRunning && !tripValues.running) || (tripValues.running && System.currentTimeMillis() - rideSavedAt > 30_000L)) saveRide()
         rideWasRunning = tripValues.running
+        try { drives.fix(cur, speed, if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, System.currentTimeMillis()) } catch (e: Exception) { android.util.Log.w("NavEngine", "drives", e) }
         if (prev != null && speed > 0.8) {
             val d = Geo.dist(prev, cur)
             if (d in 3.0..200.0) { tripDist += d; tripMoving += 1.0 }
@@ -5215,7 +5246,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         try { checkAlpr(p) } catch (e: Exception) { }
         try { checkLorry() } catch (e: Exception) { }
         noteCameraBan()
-        if (!camerasOn()) { cameraDist = null; if (cameras.isNotEmpty()) { cameras = emptyList(); map.setCameras(emptyList()) }; camPos = null; return }
+        if (!camerasOn()) { cameraDist = null; camAhead = null; if (cameras.isNotEmpty()) { cameras = emptyList(); map.setCameras(emptyList()) }; camPos = null; return }
         val cp = camPos
         if (now - camAt > 120000 && (cp == null || Geo.dist(cp, p.pos) > 2500)) {
             camAt = now; camPos = p.pos
@@ -5263,6 +5294,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         }
         cameraDist = if (best != null) bestD.toInt() else null
+        camAhead = best?.let { it to bestD }
         val red = best != null && Overpass.isRedLight(best)
         if (cameraRed != red) cameraRed = red
         if (best != null) {
@@ -8727,6 +8759,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             dest?.pos?.let { to ->
                 if (via.size != statsStops) { statsStops = via.size; routeStats.stopsChanged() }
                 if (!previewing && simMode == 0 && !busy) tripValues = routeStats.eta(to, nowMs, secs, rem, r !== statsRoute) { left -> plannedLeft(r, slowerTiming, left) }.also { statsRoute = r }
+                if (!previewing && simMode == 0 && !busy) try { drives.eta(r, rem, nowMs) { left -> plannedLeft(r, slowerTiming, left) } } catch (e: Exception) { }
             }
             val arrive = Clock.hm(nowMs + (secs * 1000).toLong())
             eta = EtaInfo(arrive, rem, secs, delayMin)
@@ -8916,6 +8949,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val sideA = try { arrivalSide(r, r.steps.lastOrNull()?.maneuver ?: "") } catch (e: Exception) { "" }
                 val a = ArrivalInfo(dest, dest?.name ?: "Destination", dd, secsT, if (secsT > 0) dd / secsT else 0.0, sideA, if (liveFuelOn()) fuelCostOf(dd) else null)
                 try { finishDriven(dest?.name ?: L.t("Destination")) } catch (e: Exception) { }
+                if (simMode == 0) try { drives.finish() } catch (e: Exception) { }
                 // how long it really took, for next time ([JourneyTimes]; offline routes, real drives only)
                 val tf = tripFrom; val td = dest?.pos
                 if (tripBase > 0 && tf != null && td != null && simMode == 0 && (isCar || !RouteSync.carConnected())) {
@@ -10043,8 +10077,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun updateBar(r: Route, progress: Double, pl: Placed?) {
         // (with the bar switched off too: the trip card's road and list show them as well)
         val ev = ArrayList<BarEvent>()
-        if (incFor === r) for ((inc, off, label) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat), label, inc.delaySec / 60, span = spanOf(inc))
-        if (camerasOn() && camsRoute === r) for ((_, off) in routeCams) ev += BarEvent(off, "camera")
+        if (incFor === r) for ((inc, off, label) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat), label, inc.delaySec / 60, span = spanOf(inc), src = if (inc.id.startsWith("mb-")) "m" else if (inc.id.startsWith("dgt-")) "" else "t")
+        if (camerasOn() && camsRoute === r) for ((c, off) in routeCams) ev += BarEvent(off, "camera", src = cameraSources(c).ifEmpty { "o" })
         if (pl != null) {
             for (a in pl.avg) ev += BarEvent(a.start, "avg", limit = a.def.limit)
             if (prefs.b(PreferenceKeys.RAILFORD, true)) for (h in pl.hz) if (h.poi.kind == "rail" || h.poi.kind == "ford") ev += BarEvent(h.off, h.poi.kind)
@@ -10055,7 +10089,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         val shown = ev.filter { it.off >= progress - 30.0 && it.off <= r.len }
         var bs = shown.size
-        for (e in shown) bs = bs * 31 + e.off.toInt() / 50 + e.kind.hashCode() + e.name.hashCode() + e.delayMin
+        for (e in shown) bs = bs * 31 + e.off.toInt() / 50 + e.kind.hashCode() + e.name.hashCode() + e.delayMin + e.src.hashCode()
         if (bs != barSig) { barSig = bs; barEvents = shown }
     }
 

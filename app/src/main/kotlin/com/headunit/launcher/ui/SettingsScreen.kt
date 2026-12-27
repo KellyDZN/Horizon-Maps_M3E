@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -650,8 +652,39 @@ SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
 
 // ------------------------------------------------------------------ Your arrow & route line
 
+/** Your arrow on a bit of map, in the colours the map has now. */
+@Composable
+private fun ArrowSample(engine: NavEngine, shape: String, edge: String) {
+    val land = engine.map.landInk()
+    val pic = remember(shape, edge, land) { com.headunit.launcher.ArrowArt.picture(shape, edge.toFloatOrNull() ?: 15f, land, 330).asImageBitmap() }
+    val ground = androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(land))
+    val route = LocalVw.current.accent
+    val road = if (ground.luminance() < 0.4f) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.13f) else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.12f)
+    Box(Modifier.fillMaxSize().background(ground), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height; val u = 1.dp.toPx()
+            fun line(color: androidx.compose.ui.graphics.Color, wide: Float, vararg p: Pair<Float, Float>) = drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(p[0].first * w, p[0].second * h); for (q in p.drop(1)) lineTo(q.first * w, q.second * h) }, color,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(wide * u, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            line(road, 9f, -0.05f to 0.42f, 1.05f to 0.36f); line(road, 9f, 0.5f to 0.78f, 1.05f to 0.8f)
+            line(route, 17f, 0.5f to 1.1f, 0.5f to 0.36f, 0.8f to 0.18f, 0.82f to -0.1f)
+        }
+        androidx.compose.foundation.Image(pic, null, Modifier.size(118.dp))
+    }
+}
+
 @Composable
 private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
+    CompositionLocalProvider(LocalFork provides true) {
+        SGroup("M3E Maps") {
+            val on = prefs.locatorStyle() == "m3e"
+            val shape = prefs.s(PreferenceKeys.ARROW_SHAPE, "a"); val edge = prefs.s(PreferenceKeys.ARROW_EDGE, "15")
+            val room = SampleSize(126, 126, 150, 150)
+            SDesigns(L.t("Arrow shape"), null, listOf("a" to L.t("Classic"), "b" to L.t("Round"), "c" to L.t("Two halves")), if (on) shape else "", room,
+                { prefs.put(PreferenceKeys.ARROW_SHAPE, it); prefs.put(PreferenceKeys.LOCATOR, "m3e") }) { ArrowSample(engine, it, edge) }
+            SDesigns(L.t("Line round the arrow"), null, listOf("8" to L.t("Thin"), "15" to L.t("Medium"), "23" to L.t("Thick")), if (on) edge else "", room,
+                { prefs.put(PreferenceKeys.ARROW_EDGE, it); prefs.put(PreferenceKeys.LOCATOR, "m3e") }) { ArrowSample(engine, shape, it) }
+        }
+    }
     SGroup(L.t("Your arrow"), footer = L.t("Real 3D model: drawn in the map itself, lit and shadowed like the buildings (Full 3D only; otherwise the picture of the same shape is used). The 3D arrow and car are pictures of 3D shapes. The flat arrow is the lightest to draw on a slow unit.")) {
         val loc = prefs.locatorStyle()
         val ctx = LocalContext.current
@@ -1317,6 +1350,9 @@ private fun TripsGroup(engine: NavEngine) {
     naming?.let { (t, suggested) ->
         SaveMyRouteDialog(suggested, onSave = { n -> naming = null; engine.saveTripRoute(t, n) { refresh++ } }, onClose = { naming = null })
     }
+    CompositionLocalProvider(LocalFork provides true) { SGroup("M3E Maps") {
+        SItem(L.t("Drives"), L.t("Speed") + " · " + L.t("Minutes") + " · " + L.t("Timeline") + " · " + L.t("Stats")) { SButton(L.t("Open"), primary = true) { engine.drives.show(null) } }
+    } }
     SGroup(L.t("Trip log")) {
         if (shown.isEmpty()) SNote(L.t("No trips yet. Every drive is recorded here when you park."))
         else SItem("${shown.size} trips", Geo.fmtDist(shown.sumOf { it.dist }, engine.imperial) + L.t(" in all")) { SButton(L.t("Clear"), danger = true) { engine.trips.clear(); shown = emptyList() } }
@@ -1623,7 +1659,7 @@ private fun ForkTheme(prefs: Prefs) {
 }
 
 /** A camera 300 m ahead, to show the Waze designs with. */
-private val wazeSample = com.headunit.launcher.WazeLink.Warning(com.headunit.launcher.WazeLink.CAMERA, 300, 0.62f)
+private val wazeSample = com.headunit.launcher.WazeLink.Warning(com.headunit.launcher.WazeLink.CAMERA, 300, 0.62f, "wo", 70)
 
 /** The settings of the screen while navigating that this version added. */
 @Composable
@@ -1663,8 +1699,16 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
             SDesigns(L.t("Waze alerts"), L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country"),
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"),
-                prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(172, 100, 172, 100), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
+                prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(186, 104, 186, 104), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
+            val sign = prefs.s(PreferenceKeys.CAM_LOOK, "1"); val index = prefs.s(PreferenceKeys.INDEX_LOOK, "pill")
+            SDesigns(L.t("Warning signs"), null,
+                listOf("1" to "Design 1", "3" to "Design 3", "6" to "Design 6"), sign, SampleSize(126, 116, 126, 116), { prefs.put(PreferenceKeys.CAM_LOOK, it) }) { MapGround(false); WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, 70, "", 66.dp, LocalVw.current.bg, look = it) }
+            SToggle(prefs, L.t("Show who a warning comes from"), PreferenceKeys.SHOW_SOURCE, true)
+            if (prefs.b(PreferenceKeys.SHOW_SOURCE, true)) SDesigns(L.t("Source"), null, listOf("pill" to L.t("Dark"), "coins" to L.t("Coins")), index, SampleSize(172, 116, 172, 116), { prefs.put(PreferenceKeys.INDEX_LOOK, it) }) {
+                MapGround(false); WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, 70, "woc", 58.dp, LocalVw.current.bg, Modifier.padding(top = 14.dp).offset(x = (-24).dp), look = sign, index = it) }
             if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
+                val waze = engine.waze
+                if (waze.lastAt > 0L) SItem(L.t("Last from Waze"), waze.lastTitle + " · " + com.headunit.launcher.Clock.hm(waze.lastAt))
                 SItem(if (engine.waze.connected) L.t("Waze is connected") else L.t("Nothing from Waze yet"),
                     if (engine.waze.connected) L.t("Warnings nearby: {0}", engine.waze.received) else null)
                 SItem(L.t("Show a test warning"), L.t("A camera 300 m ahead, for 20 seconds. Go back to the map to see it"), onClick = { engine.waze.test() })

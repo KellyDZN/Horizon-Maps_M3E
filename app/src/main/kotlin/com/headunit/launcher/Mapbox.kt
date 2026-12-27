@@ -705,7 +705,9 @@ object MapboxRest {
                             val cls = jx.optJSONObject("mapbox_streets_v8")?.optString("class") ?: ""
                             val cl = jx.optJSONArray("classes")
                             val gi = jx.optInt("geometry_index", -1)
-                            roadNodes += FunRoutes.Node(if (gi >= 0 && legPtStart + gi < cum.size) cum[legPtStart + gi] else (off + share * ii) * k, cls,
+                            // (with live traffic Mapbox leaves the class out: the road's number and name stand in for it)
+                            roadNodes += FunRoutes.Node(if (gi >= 0 && legPtStart + gi < cum.size) cum[legPtStart + gi] else (off + share * ii) * k,
+                                cls.ifEmpty { FunRoutes.guess(s.optString("ref"), s.optString("name")) },
                                 cls.startsWith("motorway") || (cl != null && (0 until cl.length()).any { cl.optString(it) == "motorway" }),
                                 if (jx.has("is_urban")) jx.optBoolean("is_urban") else null)
                             if (cls.isEmpty()) continue

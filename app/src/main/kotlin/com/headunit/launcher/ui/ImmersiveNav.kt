@@ -1177,7 +1177,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 y = if (below) speedTopPx + speedHPx + (18 * pct).dp.roundToPx() else (boxH - speedTopPx).toInt() + (36 * pct).dp.roundToPx()
             }
             WazePill(engine, Modifier.align(if (below) androidx.compose.ui.AbsoluteAlignment.TopLeft else androidx.compose.ui.AbsoluteAlignment.BottomLeft)
-                .absoluteOffset { androidx.compose.ui.unit.IntOffset(x.coerceAtLeast(0), if (below) y else -y) }.then(withSheet))
+                .absoluteOffset { androidx.compose.ui.unit.IntOffset(x.coerceAtLeast(0), if (below) y else -y) }.then(withSheet), left = !onLeft)
         }
         // ---- a stretch that can be driven another way, just before its turn-off: under the turn card
         if (routing && !previewing && !hudOff && !engine.isCar) PieceOffer(engine, Modifier.align(Alignment.TopCenter).zIndex(6f)
@@ -1483,6 +1483,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         else if (stopsUp)
             StopsPanel(engine, Modifier.align(side(Alignment.TopStart)).zIndex(6f).padding(16.dp).width(420.dp).heightIn(max = maxHeight - 32.dp),
                 onClose = { engine.stopsEditor = false })
+        // the phone's location is switched off: a card above what's along the bottom
+        val lctx = androidx.compose.ui.platform.LocalContext.current
+        if (!previewing && !pageShown) LocationCard(Modifier.align(Alignment.BottomCenter).zIndex(5f).padding(start = 14.dp, end = 14.dp, bottom = if (narrow && tripPx > 0) minOf(tripH + 10.dp, (screenH - 200.dp).coerceAtLeast(16.dp)) else 16.dp)) {
+            openSystemSettings(lctx, android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        }
         // the search page, over everything else on the home screen
         if (pageShown) Box(Modifier.matchParentSize().zIndex(7f)) {
             SearchPage(engine, pageLook, q, { q = it; if (it.isEmpty()) engine.endSearch() }, pageUp, pageFade, pageGo, pageType, typingLocked, focus, { barY }, voice,

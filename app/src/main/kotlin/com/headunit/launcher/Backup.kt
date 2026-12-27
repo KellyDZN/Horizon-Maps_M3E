@@ -22,17 +22,17 @@ object Backup {
     private fun fileList(ctx: Context): List<Pair<String, File>> {
         val d = ctx.filesDir
         fun all(dir: String, end: String) = (File(d, dir).listFiles { f -> f.isFile && f.name.endsWith(end) } ?: emptyArray()).map { "$dir/${it.name}" to it }
-        return all("contacts", ".jpg") + all("triproutes", ".json") + all("triproutes", ".saved") +
+        return all("contacts", ".jpg") + all("triproutes", ".json") + all("triproutes", ".saved") + all("drives", ".json") + all("drives", ".pts") +
             listOf("rides.json", "locator.png").map { it to File(d, it) }.filter { it.second.isFile } + listOfNotNull(OwnModel.file(ctx)?.let { it.name to it })
     }
     // (only names this app makes itself: a file from elsewhere can't put anything anywhere else)
-    private val fileName = Regex("^(contacts/[0-9]{1,20}\\.jpg|triproutes/[0-9]{1,20}\\.(json|saved)|rides\\.json|locator\\.png|own_model_[0-9]{1,20}\\.glb)$")
+    private val fileName = Regex("^(contacts/[0-9]{1,20}\\.jpg|triproutes/[0-9]{1,20}\\.(json|saved)|drives/[0-9]{1,20}\\.(json|pts)|rides\\.json|locator\\.png|own_model_[0-9]{1,20}\\.glb)$")
 
     /** How many there are of each thing in the backup, for its page. (Off the main thread.) */
     class Contents(val photos: Int, val drives: Int, val tracks: Int, val arrow: Int)
     fun contents(ctx: Context): Contents {
         fun n(dir: String, end: String) = File(ctx.filesDir, dir).listFiles { f -> f.name.endsWith(end) }?.size ?: 0
-        return Contents(n("contacts", ".jpg"), RideStore(ctx.filesDir).all().size, n("gpx", ".json") + n("myroutes", ".json"),
+        return Contents(n("contacts", ".jpg"), n("drives", ".json"), n("gpx", ".json") + n("myroutes", ".json"),
             (if (File(ctx.filesDir, "locator.png").isFile) 1 else 0) + (if (OwnModel.file(ctx) != null) 1 else 0))
     }
 

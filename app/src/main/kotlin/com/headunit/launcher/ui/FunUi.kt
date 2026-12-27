@@ -275,6 +275,8 @@ internal fun PieceCards(engine: NavEngine) {
     // (they stay while they fold away)
     val kept = remember { mutableStateOf<PieceSet?>(null) }
     if (set != null && set.list.isNotEmpty()) kept.value = set
+    // (looked for and found nothing: said, so it isn't taken for a fault)
+    Reveal(set != null && set.list.isEmpty()) { Words(L.t("No other way worth it for a part of this route"), 13.sp, LocalVw.current.sub, Modifier.padding(horizontal = 16.dp)) }
     Reveal(set != null && set.list.isNotEmpty()) {
         val s = kept.value ?: return@Reveal
         val c = LocalVw.current

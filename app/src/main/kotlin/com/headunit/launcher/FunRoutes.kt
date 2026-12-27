@@ -27,6 +27,16 @@ object FunRoutes {
 
     private fun smallRoad(cls: String) = cls.startsWith("tertiary") || cls == "street" || cls == "street_limited" || cls == "service" || cls == "track"
 
+    private val big = Regex("^(B|N|RN|SS|DN|DK|A|E|I|US|M)[ -]?\\d", RegexOption.IGNORE_CASE)
+    private val small = Regex("^(K|C|D|CR|SP|GC|VC)[ -]?\\d", RegexOption.IGNORE_CASE)
+
+    /** The class of a road from its number and name, for a route that comes without one. */
+    fun guess(ref: String, name: String): String {
+        val r = ref.substringBefore(';').trim()
+        return if (big.containsMatchIn(r)) "primary" else if (small.containsMatchIn(r)) "tertiary" else if (r.isNotEmpty()) "secondary"
+            else if (name.isNotBlank()) "street" else "tertiary"
+    }
+
     /** The stretches of a route [len] metres long, from its junctions and its speed limits. Empty when the kind of road isn't known. */
     fun parts(len: Double, nodes: List<Node>, limits: List<LimitSec>): List<RoadPart> {
         if (len <= 0.0 || nodes.none { it.cls.isNotEmpty() || it.motorway }) return emptyList()

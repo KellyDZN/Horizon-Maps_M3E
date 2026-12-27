@@ -27,6 +27,12 @@ internal object ForkDefaults {
         PreferenceKeys.MAP_COLOURS to "custom",
         PreferenceKeys.FUN_ROUTES to "false",
         PreferenceKeys.ROUTE_EDGE to "dark",
+        PreferenceKeys.LOCATOR to "m3e",
+        PreferenceKeys.ARROW_SHAPE to "a",
+        PreferenceKeys.ARROW_EDGE to "15",
+        PreferenceKeys.CAM_LOOK to "1",
+        PreferenceKeys.SHOW_SOURCE to "true",
+        PreferenceKeys.INDEX_LOOK to "pill",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
 

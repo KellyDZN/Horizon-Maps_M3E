@@ -350,6 +350,7 @@ class MainActivity : ComponentActivity() {
                 else if (engine.prefs.b(PreferenceKeys.BG_SPEED_ALERT, false)) NavService.start(applicationContext, "Speed alert on")
             }
         }
+        locationCheck()
         // the phone's location switch is off: ask once per start whether to turn it on (GitHub #520)
         if (!locOffAsked && hasLocation()) window.decorView.postDelayed({ askLocationOn() }, 1500L)
         // the daily automatic backup, if it's on and due (a minute in, once the start's heavy work is done; its own thread)
@@ -357,27 +358,26 @@ class MainActivity : ComponentActivity() {
     }
 
     private var locOffAsked = false
-    private var locOffDialog: android.app.AlertDialog? = null
+    // (the switch is Android's own: the card goes as soon as it's on, also when that's done from the quick settings)
+    private var locWatch: android.content.BroadcastReceiver? = null
+    private fun locationOn() = try { androidx.core.location.LocationManagerCompat.isLocationEnabled(getSystemService(LOCATION_SERVICE) as android.location.LocationManager) } catch (e: Throwable) { true }
 
     private fun askLocationOn() {
         if (locOffAsked || isFinishing || isDestroyed || !::engine.isInitialized) return
-        val on = try { androidx.core.location.LocationManagerCompat.isLocationEnabled(getSystemService(LOCATION_SERVICE) as android.location.LocationManager) } catch (e: Throwable) { true }
-        if (on || guiding()) return
+        if (locationOn() || guiding()) return
         locOffAsked = true
-        try {
-            locOffDialog = android.app.AlertDialog.Builder(this)
-                .setTitle(L.t("Location is off"))
-                .setMessage(L.t("Turn on your phone's location so Horizon Nav can show where you are and plan routes from here."))
-                .setPositiveButton(L.t("Open settings")) { _, _ -> try { startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (e: Throwable) { } }
-                .setNegativeButton(L.t("Not now"), null)
-                .show()
+        com.headunit.launcher.ui.LocationAsk.up = true
+        if (locWatch == null) try {
+            val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: android.content.Intent) { locationCheck() } }
+            androidx.core.content.ContextCompat.registerReceiver(this, r, android.content.IntentFilter(android.location.LocationManager.MODE_CHANGED_ACTION), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+            locWatch = r
         } catch (e: Throwable) { }
     }
 
-    override fun onPause() {
-        try { locOffDialog?.dismiss() } catch (e: Throwable) { }
-        locOffDialog = null
-        super.onPause()
+    private fun locationCheck() {
+        if (!com.headunit.launcher.ui.LocationAsk.up || !locationOn()) return
+        com.headunit.launcher.ui.LocationAsk.up = false
+        if (hasLocation() && ::engine.isInitialized) engine.startLocation()
     }
 
     override fun onStart() {
@@ -397,6 +397,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        locWatch?.let { try { unregisterReceiver(it) } catch (e: Throwable) { } }
+        locWatch = null
         super.onDestroy()
         if (!::engine.isInitialized) return
         if (!RouteSync.carConnected()) NavService.stop(applicationContext)

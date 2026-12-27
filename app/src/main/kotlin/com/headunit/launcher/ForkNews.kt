@@ -1,0 +1,52 @@
+package com.headunit.launcher
+
+/**
+ * What's new in this version of the app, newest first, for the page that opens once after an update and from Settings. It is this
+ * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
+ */
+object ForkNews {
+    const val NUMBER = 6
+
+    /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
+    class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
+        val title: String get() = if (german) de.first else en.first
+        val text: String get() = if (german) de.second else en.second
+    }
+    class Release(val day: String, private val de: String, private val en: String, val items: List<Item>) { val title: String get() = if (german) de else en }
+    private val german: Boolean get() = L.lang == "de"
+
+    val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Fahrten, Pfeil und Blitzer", "Drives, arrow and cameras", listOf(
+            Item("route", "Fahrten" to "Jede Fahrt wird aufgezeichnet. Die letzten 5 kannst du nachträglich speichern, die laufende schon unterwegs in der ausgeklappten unteren Karte. Zu finden auf der Startseite.", "Drives" to "Every drive is recorded. The last 5 can be saved afterwards, the current one already on the way from the opened bottom card. Find them on the home screen."),
+            Item("speed", "Tempo auf der Karte" to "Die Strecke in den Farben deines Tempos, mit Verlauf in 10er-Schritten. Tippe einen Balken an, um nur diese Stücke zu sehen, oder alles, was schneller oder langsamer war.", "Speed on the map" to "The road in the colours of your speed, with a chart in steps of 10. Tap a bar to see only those stretches, or everything faster or slower."),
+            Item("clock", "Minuten, Verlauf und Stats" to "Wo du Zeit rausgeholt oder verloren hast, wo du in welcher Minute warst, Pausen, Halte und alle Werte.", "Minutes, timeline and stats" to "Where you gained or lost time, where you were at which minute, breaks, stops and all figures."),
+            Item("arrow", "Neuer Pfeil" to "Der blaue Kreis ist weg. Drei Formen und drei Randstärken in der Farbe der Karte, mit Vorschau in den Einstellungen.", "New arrow" to "The blue circle is gone. Three shapes and three widths of its line in the map's colour, with a preview in the settings."),
+            Item("camera", "Blitzer mit Quelle" to "Neue Icons ohne Weiß. Die kleine Index-Pille zeigt, woher die Meldung kommt. Kennen mehrere Dienste denselben Blitzer, stehen sie nebeneinander.", "Cameras say who knows them" to "New signs without white. The small index shows who a warning comes from; several services that know the same camera stand side by side."),
+            Item("waze", "DeWaze" to "Die App hört jetzt auf beide Wege, über die DeWaze Meldungen teilt, und zeigt eigene Blitzer in derselben Pille über dem Tacho.", "DeWaze" to "The app now listens to both ways a patched Waze shares its warnings, and shows its own cameras in the same pill over the speedometer."),
+            Item("fix", "Teilstücke und Fahrspaß" to "Beides wurde auf Strecken ohne Autobahn nie angezeigt. Das ist behoben.", "Stretches and driving fun" to "Neither ever showed on routes without a motorway. That is fixed."),
+            Item("place", "Standort-Karte" to "Statt des alten Systemfensters eine Karte im Design der App. Sie verschwindet, sobald der Standort an ist.", "Location card" to "A card in the app's own design instead of the old system window. It goes as soon as location is on."),
+            Item("backup", "Backup" to "Deine Fahrten samt Strecken und alle neuen Einstellungen sind dabei.", "Backup" to "Takes your drives with their roads and all new settings along."),
+        )),
+        Release("26.12.2026", "M3E Maps", "M3E Maps", listOf(
+            Item("star", "Neuer Name und neues Icon" to "Aus dem Fork wurde M3E Maps, mit dem Horizont im Ring.", "New name and icon" to "The fork became M3E Maps, with the horizon in a ring."),
+            Item("route", "Teilstücke tauschen" to "Andere Wege nur für den Anfang, die Mitte oder das Ende der Route. Experimentell.", "Swap stretches" to "Other ways for just the start, the middle or the end of a route. Experimental."),
+            Item("hills", "Schöne Landstraßen" to "Fahrspaß-Punkte für jede Route und auf Wunsch die schönste zuerst. Experimentell.", "Scenic country roads" to "Driving-fun points for every route and, if you like, the nicest one first. Experimental."),
+            Item("palette", "App- und Kartenfarben" to "Vierzehn Farben für App und Karte und ein Creator für eigene. Die Route hat die Farbe der App.", "App and map colours" to "Fourteen colours for the app and the map, and a creator for your own. The route has the app's colour."),
+            Item("backup", "Backup-Seite" to "Alles in eine Datei und zurück, dazu das Standard-Design auf Knopfdruck.", "Backup page" to "Everything into one file and back, and the standard design at the tap of a button."),
+            Item("search", "Suchseite, Routenauswahl und Einstellungen" to "Neu gestaltet, mit Designs zum Durchwischen.", "Search page, route choice and settings" to "Redesigned, with designs to swipe through."),
+        )),
+        Release("25.12.2026", "Navigation im neuen Kleid", "Navigation, dressed anew", listOf(
+            Item("turn", "Abbiegekarten, Tacho und untere Karte" to "Mehrere Designs, per Wischen oder in den Einstellungen gewechselt.", "Turn cards, speedometer and bottom card" to "Several designs, changed with a swipe or in the settings."),
+            Item("music", "Musik-Player" to "Cover-Knopf unter der Abbiegekarte und eine ganze Seite in der unteren Karte.", "Music player" to "A cover button under the turn card and a page of its own in the bottom card."),
+            Item("waze", "Waze-Meldungen" to "Blitzer, Baustellen und Gefahren von einem gepatchten Waze auf demselben Handy.", "Waze warnings" to "Cameras, roadworks and hazards from a patched Waze on the same phone."),
+            Item("place", "Startseite und Zwischenstopps" to "Orte, Kontakte, Wetter und Tanken, Parken und WC in einer Karte.", "Home screen and stops" to "Places, contacts, weather and fuel, parking and toilets in one sheet."),
+        )),
+        Release("24.12.2026", "Fahrtwerte", "Trip values", listOf(
+            Item("speed", "Average HUD" to "Schnitt, Höchsttempo und gewonnene Minuten pro Route.", "Trip values" to "Average, top speed and minutes gained on each route."),
+            Item("palette", "AMOLED und Material You" to "Schwarzes Theme und die Farben deines Handys.", "AMOLED and Material You" to "A black theme and your phone's own colours."),
+        )),
+        Release("23.12.2026", "Der Anfang", "The beginning", listOf(
+            Item("star", "M3 Expressive" to "Runde Schrift Google Sans Flex, neues Design und Icon.", "M3 Expressive" to "The rounded Google Sans Flex font, a new design and icon."),
+        )),
+    ) }
+}

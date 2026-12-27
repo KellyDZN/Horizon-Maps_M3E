@@ -78,7 +78,9 @@ class ServiceAhead(val name: String, val dist: Double, val fuel: String, val pos
 /** A marker on the route bar: what it is and how far along the route. */
 class BarEvent(val off: Double, val kind: String, val name: String = "", val delayMin: Int = 0, val limit: Double? = null,
                /** How long the stretch is (metres), 0 when not known. */
-               val span: Double = 0.0)
+               val span: Double = 0.0,
+               /** Who it comes from, see [WarnArt]; empty: not said. */
+               val src: String = "")
 
 object RouteExtras {
     /** Points along the route between two distances, about every [step] metres (used as an Overpass "around" line). */

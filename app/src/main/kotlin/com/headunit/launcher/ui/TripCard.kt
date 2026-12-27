@@ -300,7 +300,7 @@ private fun MaxPill(engine: NavEngine) {
 
 // ---------------------------------------------------------------- what's ahead: shared by the bar, the road and the list
 
-private class Ahead(val off: Double, val kind: String, val waze: Int?, val name: String, val delayMin: Int, val limit: Double?, val span: Double = 0.0) {
+private class Ahead(val off: Double, val kind: String, val waze: Int?, val name: String, val delayMin: Int, val limit: Double?, val span: Double = 0.0, var src: String = "") {
     val icon: ImageVector get() = if (waze != null) wazeIcon(waze) else barIcon(kind)
     val color: Color get() = if (waze != null) wazeColour(waze) else when (kind) {
         // (like the plain route bar's colours, but deep enough for a white symbol)
@@ -311,7 +311,7 @@ private class Ahead(val off: Double, val kind: String, val waze: Int?, val name:
         else -> barColor(kind)
     }
     fun title(): String = when (kind) {
-        "camera" -> L.t("Speed camera"); "avg" -> L.t("Average speed check"); "works" -> L.t("Roadworks"); "closed" -> L.t("Road closed")
+        "camera" -> if (name == "mobile") L.t("Mobile camera") else L.t("Speed camera"); "avg" -> L.t("Average speed check"); "works" -> L.t("Roadworks"); "closed" -> L.t("Road closed")
         "accident" -> L.t("Accident"); "jam" -> L.t("Traffic jam"); "rail" -> L.t("Level crossing"); "ford" -> L.t("Ford")
         "services" -> name.ifBlank { L.t("Services") }; "stop" -> name.ifBlank { L.t("Stops") }
         "incident" -> if (name.isBlank()) L.t("Hazard") else L.t(name)
@@ -326,9 +326,11 @@ private fun aheadOf(r: Route, waze: List<BarEvent>, own: List<BarEvent>): List<A
         val w = if (e.kind.startsWith("waze")) e.kind.removePrefix("waze").toIntOrNull() else null
         val kind = when (w) { null -> e.kind; WazeLink.CAMERA -> "camera"; WazeLink.WORKS -> "works"; WazeLink.HAZARD -> "incident"; else -> "jam" }
         // (the same thing from two sources is shown once)
-        if (out.any { it.kind == kind && kotlin.math.abs(it.off - e.off) < 300.0 }) continue
+        val src = e.src.ifEmpty { if (w != null) "w" else "" }
+        val same = out.firstOrNull { it.kind == kind && kotlin.math.abs(it.off - e.off) < (if (kind == "camera") 150.0 else 300.0) }
+        if (same != null) { same.src = com.headunit.launcher.WarnArt.join(same.src, src); continue }
         val limit = e.limit ?: if (kind == "camera" || kind == "works") r.limits.firstOrNull { e.off >= it.off && e.off < it.end }?.ms else null
-        out += Ahead(e.off, kind, w, e.name, e.delayMin, limit, e.span)
+        out += Ahead(e.off, kind, w, e.name, e.delayMin, limit, e.span, src)
     }
     return out
 }
@@ -346,7 +348,7 @@ private class Slot(val x: Dp, val what: Ahead)
 /** The slim route bar: driven, traffic, a round symbol for each warning and a green flag at the end. */
 @Composable
 private fun CardBar(engine: NavEngine) {
-    if (LocalSampleDesign.current != null) { SampleBar(); return }
+    if (LocalSampleDesign.current != null) { SampleBar(engine); return }
     val r = engine.route ?: return
     if (!engine.showRouteBar) return
     val c = LocalVw.current
@@ -354,15 +356,17 @@ private fun CardBar(engine: NavEngine) {
     val all = rememberAhead(engine, r)
     val dot = 26.dp
     val high = 32.dp
+    val sourced = engine.prefs.b(PreferenceKeys.SHOW_SOURCE, true)
     val bar = 16.dp
     BoxWithConstraints(Modifier.fillMaxWidth().height(high)) {
         val w = maxWidth
         val frac = (engine.barProgress / len).coerceIn(0.0, 1.0).toFloat()
         // (in steps of a third of a dp: the symbols aren't placed anew with every position)
         val step = (w.value * frac * 3).toInt()
-        val slots = remember(all, w, step) {
+        val slots = remember(all, w, step, sourced) {
             val out = ArrayList<Slot>()
-            val each = dot + 4.dp
+            // (a sign with several sources needs room for them)
+            val each = dot + 4.dp + (if (sourced && all.any { it.src.length > 1 }) 10.dp else 0.dp)
             val low = (w * frac).coerceAtLeast(0.dp)
             val last = maxOf(0.dp, w - dot - each)
             for (e in all) {
@@ -401,20 +405,12 @@ private fun CardBar(engine: NavEngine) {
             }
         }
         mark(w - dot, Good, Icons.Rounded.Flag)
-        for (s in slots) mark(s.x, s.what.color, s.what.icon)
-        for (s in slots) if (s.what.waze != null) WazeMark(Modifier.offset(x = s.x + dot - 9.dp, y = 0.dp))
+        for (s in slots) if (s.what.kind != "camera") mark(s.x, s.what.color, s.what.icon)
+        for (s in slots) if (s.what.kind == "camera") WarnSign(engine, WazeLink.CAMERA, engine.shownLimit(s.what.limit), s.what.src, 31.dp, solid, Modifier.offset(x = s.x - 2.5.dp, y = 0.5.dp), small = 0.42f)
+            else SourceIndex(engine, s.what.src, 31.dp, solid, Modifier.offset(x = s.x - 2.5.dp, y = 0.5.dp), small = 0.42f)
         // you
         Box(Modifier.offset(x = (w * frac - 6.dp).coerceIn((-2).dp, maxOf(0.dp, w - 10.dp)), y = 1.dp).size(12.dp, high - 2.dp)
             .background(solid, CircleShape).padding(2.dp).background(if (c.dark) Color.White else c.text, CircleShape))
-    }
-}
-
-/** The small "W" on a warning from Waze. */
-@Composable
-private fun WazeMark(modifier: Modifier) {
-    Box(modifier.size(12.dp).background(Color.White, CircleShape).padding(1.5.dp).background(Color(0xFF33CCFF), CircleShape), contentAlignment = Alignment.Center) {
-        Text("W", color = Color(0xFF06364A), maxLines = 1, style = TextStyle(fontSize = 6.5.sp, fontWeight = FontWeight.Black, lineHeight = 7.sp,
-            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
     }
 }
 
@@ -441,7 +437,7 @@ internal fun TripPages(engine: NavEngine, height: Dp, onTouch: () -> Unit, close
                         1 -> HudStops(engine, height, onTouch, close)
                         else -> EventsPage(engine, rememberComing(engine), eventsLook(engine), height, onTouch) { e ->
                             close()
-                            val text = listOf(e.title.let { if (it.length > 24) it.take(23) + "…" else it }, e.note.substringBefore(" · Waze").takeIf { it != "Waze" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+                            val text = listOf(e.title.let { if (it.length > 24) it.take(23) + "…" else it }, e.note).filter { it.isNotEmpty() }.joinToString(" · ")
                             engine.showAhead(e.off, e.span, text, e.kind, androidx.compose.ui.graphics.lerp(e.color, Color.White, 0.22f).toArgb(), 0xFF14162A.toInt())
                         }
                     }
@@ -449,7 +445,7 @@ internal fun TripPages(engine: NavEngine, height: Dp, onTouch: () -> Unit, close
             }
             // which page this is; a tap on a dot goes there
             val names = listOf(L.t("Music player"), L.t("Stops"), L.t("What's ahead"))
-            Row(Modifier.fillMaxWidth().height(30.dp), Arrangement.Center, Alignment.CenterVertically) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Row(Modifier.fillMaxWidth().height(36.dp), Arrangement.Center, Alignment.CenterVertically) {
                 for (i in 0 until PAGES) {
                     val w by animateDpAsState(if (i == page) 24.dp else 8.dp, if (AppLook.anim) spring(0.55f, 400f) else snap(), label = "dot")
                     val ink by androidx.compose.animation.animateColorAsState(if (i == page) c.accent else c.sub.copy(alpha = 0.45f), tween(if (AppLook.anim) 200 else 0), label = "ink")
@@ -459,6 +455,7 @@ internal fun TripPages(engine: NavEngine, height: Dp, onTouch: () -> Unit, close
                     }
                 }
             }
+            KeepDrive(engine, Modifier.align(Alignment.CenterEnd)) }
         }
     }
 }
@@ -482,8 +479,8 @@ private fun rememberComing(engine: NavEngine): List<Coming> {
             // (the pieces' times give the share, the arrival time the total: both then say the same)
             val share = if (sums != null && whole > 1.0) (reach(a.off) - reach(at)) / whole else (a.off - at) / rest
             val limit = a.limit?.let { "${(Math.round(it * (if (imperial) 2.23694 else 3.6) / 5.0) * 5)}" + (if (imperial) " mph" else " km/h") }
-            val note = listOfNotNull(if (a.span >= 150.0) L.t("{0} long", Geo.fmtDist(a.span, imperial)) else null, limit, if (a.waze != null) "Waze" else null).joinToString(" · ")
-            Coming("${a.kind}${Math.round(a.off)}", a.icon, a.color, a.title(), note, a.delayMin, a.off - at, if (left < 0) -1.0 else left * share.coerceIn(0.0, 1.0), a.kind, a.waze != null, a.off, a.span)
+            val note = listOfNotNull(if (a.span >= 150.0) L.t("{0} long", Geo.fmtDist(a.span, imperial)) else null, limit).joinToString(" · ")
+            Coming("${a.kind}${Math.round(a.off)}", a.icon, a.color, a.title(), note, a.delayMin, a.off - at, if (left < 0) -1.0 else left * share.coerceIn(0.0, 1.0), a.kind, a.waze != null, a.off, a.span, a.src, engine.shownLimit(a.limit))
         }.distinctBy { it.id }
     }
 }
@@ -492,7 +489,7 @@ private fun rememberComing(engine: NavEngine): List<Coming> {
 
 /** The route bar of an example trip: a third driven, a queue, two warnings and the flag. */
 @Composable
-private fun SampleBar() {
+private fun SampleBar(engine: NavEngine) {
     val c = LocalVw.current
     val solid = c.surface.copy(alpha = 1f)
     BoxWithConstraints(Modifier.fillMaxWidth().height(32.dp)) {
@@ -510,7 +507,7 @@ private fun SampleBar() {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
         mark(w - 26.dp, Good, Icons.Rounded.Flag)
-        mark(w * 0.66f, wazeColour(WazeLink.CAMERA), wazeIcon(WazeLink.CAMERA))
+        WarnSign(engine, WazeLink.CAMERA, 70, "wo", 31.dp, solid, Modifier.offset(x = w * 0.66f - 2.5.dp, y = 0.5.dp), small = 0.42f)
         Box(Modifier.offset(x = w * 0.3f - 6.dp, y = 1.dp).size(12.dp, 30.dp).background(solid, CircleShape).padding(2.dp).background(if (c.dark) Color.White else c.text, CircleShape))
     }
 }

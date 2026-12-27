@@ -436,6 +436,11 @@ internal fun Quick(engine: NavEngine, home: Boolean, folded: Boolean, kinds: Boo
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Tab(BoldGlyphs.mark, L.t("Places"), L.t("{0} saved", spots.count { it.place != null }), picked == "places", Modifier.weight(1f)) { toggle("places") }
                     Tab(BoldGlyphs.people, L.t("Contacts"), L.t("{0} saved", people.size), picked == "contacts", Modifier.weight(1f)) { toggle("contacts") }
+                    // the drives you've made: a page of their own
+                    if (home) MorphBox(quiet(), 18.dp, Modifier.size(62.dp), { engine.drives.show(null) }) { p ->
+                        val c = LocalVw.current
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-2).dp)) { Icon(BoldGlyphs.route, null, tint = c.accent, modifier = Modifier.size(26.dp).turning(p)); Words(L.t("Drives"), 11.5.sp, c.text) }
+                    }
                 }
             }
             AnimatedContent(tab, Modifier.fillMaxWidth(), transitionSpec = {

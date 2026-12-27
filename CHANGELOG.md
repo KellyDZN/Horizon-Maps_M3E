@@ -5,6 +5,11 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Drives: every drive is recorded with its road, speeds and minutes. The last five can be saved afterwards, the current one already on the way from the opened trip card, or on arrival. Open them from the home screen or Settings, Places & trips
+- A drive's page: its road on the map in the colours of your speed, a chart in steps of ten to pick out just those speeds or everything faster or slower, where minutes were gained and lost, a timeline to slide along, breaks and stops, and all the figures. Move and zoom the map as usual
+- Your arrow: three shapes, white with a line round it in the colour of the map (three widths), without the blue circle. Pick them from pictures under Settings, Your arrow & route line
+- Warnings say who they come from: a small index on the sign for Waze, OpenStreetMap, other drivers, TomTom and Mapbox. Several that know the same camera stand side by side on one sign. As a dark pill or as coins, or off
+- What's new: a page of this version's own changes, once after an update and from Settings
 - This version is now called M3E Maps and has a new icon: a road to the horizon in a ring
 - Swap stretches (experimental): other ways for just a part of the route, near its start, in its middle and near its end, dotted on the map and as cards under the routes. Tap one and only that part changes; several can be combined. While driving, it asks shortly before the turn-off
 - Original route planning: a switch under Settings, Routes that brings back the original app's own routes and suggestions, without scenic roads and stretches
@@ -67,6 +72,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- New signs for speed cameras without white, in three designs, one of them with the speed limit in it
+- Location is off: a card in the app's own design with a button to the switch, instead of a system window; it goes as soon as location is on
+- Backup takes your recorded drives along
 - The route has the same colour as the app, with all fourteen colours and your own, and a thin darker edge instead of the white one. A lighter edge can be picked under Settings, Your arrow & route line
 - Your arrow and the road name under it are white with every colour. On a red or orange route, slow traffic is yellow and queues are a deeper red so they still stand out
 - New standard design: Dark Blue with the matching map, trip bar 5, trip values 3, speedometer 2, places found 3 and Map detail Lite. It applies to everything you never changed yourself
@@ -118,6 +126,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Swap stretches and driving fun never showed on routes without a motorway
+- Waze alerts: also understands the second way a patched Waze shares its warnings, and the app's own cameras show in the pill over the speedometer
 - Waiting at a junction, the map and your arrow no longer swing round into the road you're about to take: they stay as you're standing and turn when you do (Settings, Screen & sizes, Map waits at junctions)
 - Back gesture on a route: it closed the app while music was showing
 - Fog at night: the haze lay so thickly over the map that every set of map colours looked the same grey. Now it's only a thin haze at the top

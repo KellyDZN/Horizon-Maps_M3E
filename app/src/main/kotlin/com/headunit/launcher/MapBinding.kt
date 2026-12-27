@@ -538,6 +538,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         else if (buildingsTinted) { buildingsTinted = false; if (isMapboxStyle(wantedStyle)) { loadedStyle = null; setStyleUrl(baseStyle()) } }
         applyLights()
         applyCustom()
+        inkMaybeChanged()
         // the hill shading has its own day and night shades
         if (hillsOn) style?.let { installHills(it) }
     }
@@ -575,6 +576,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
         if (reload) { if (isMapboxStyle(wantedStyle) && style != null) { loadedStyle = null; setStyleUrl(baseStyle()) } }
         else applyCustom()
+        inkMaybeChanged()
     }
 
     private fun applyCustom() {
@@ -831,6 +833,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 style = st
                 if (url.contains("/assets/styles/")) { ttFieldOrig.clear(); ttFillOrig.clear(); tomTomLabels(st, L.locale) }
                 try { install(st) } catch (e: Throwable) { android.util.Log.w("MapBinding", "install failed", e) }
+                inkMaybeChanged()
                 onStyleLoaded?.invoke()
             }
         } catch (e: Throwable) { onError?.invoke(e.message ?: "Map failed to load") }
@@ -1147,9 +1150,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** The same locator picture the map uses (for the current map colours), for drawing it small elsewhere. Points up. */
     fun locatorBitmap(): Bitmap {
-        val key = theme + (if (richRoute) "-h" else "")
+        val m3e = if (prefs.locatorStyle() == "m3e") prefs.locatorSpec().second else ""
+        val key = theme + (if (richRoute) "-h" else "") + m3e
         locatorCache?.let { if (it.first == key) return it.second }
-        val b = if (richRoute) arrowBitmapHorizon() else if (theme == "immersive") arrowBitmapImmersive() else arrowBitmap()
+        val b = if (m3e.isNotEmpty()) ArrowArt.picture(m3e.substringBefore('|'), 9f, "#10141F") else if (richRoute) arrowBitmapHorizon() else if (theme == "immersive") arrowBitmapImmersive() else arrowBitmap()
         locatorCache = key to b
         return b
     }
@@ -3235,7 +3239,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // speed cameras, roadworks and closures on the route
         for ((kind, nm) in hazardNames.withIndex()) addImg(st, nm, hazardBitmap(kind))
         for (b in 1..10) addImg(st, "dl-hzb-$b", badgeBitmap(b))
-        addImg(st, "dl-hz-camrl", cameraBitmap(true))
         // every speed camera around you, route or not: a small camera badge on the road (the route's own ones sit on top, bigger)
         // number-plate (ALPR) cameras such as Flock's, when switched on: a purple eye badge, so it's never taken for a speed camera
         addImg(st, "dl-alpr", alprBitmap())
@@ -3257,9 +3260,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // never added, so neither the speed limit sign on the route nor the lorry signs ever showed)
             .iconSize(sized("dl-lim") { limSizeExpr() }))
         pushLimits()
+        camImgs.clear(); imgW["dl-hz-cam"] = SIGN_PX.toFloat()
         addS(st, GeoJsonSource.Builder("dl-cams").featureCollection(empty()).build())
         addL(st, SymbolLayer("dl-cams", "dl-cams")
-            .iconImage(Expression.switchCase(Expression.eq(Expression.get("rl"), lit(1)), Expression.literal("dl-hz-camrl"), Expression.literal("dl-hz-cam")))
+            .iconImage(Expression.get("img"))
             .iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
             .iconSize(sized("dl-cams") { camsSize() }).minZoom(12.0))
@@ -3275,8 +3279,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconSize(sized("dl-hazards-badge") { signSize("dl-hz-work", SIGN_HAZ, perFeature = true) }).minZoom(12.0))
         wazeImgs.clear()
         addS(st, GeoJsonSource.Builder("dl-waze").featureCollection(empty()).build())
-        addL(st, SymbolLayer("dl-waze", "dl-waze").iconImage(Expression.get("img")).iconAnchor(IconAnchor.BOTTOM).iconAllowOverlap(true).iconIgnorePlacement(true)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(zoomed(1.0, 11 to 0.6, 16 to 1.0)).minZoom(11.0))
+        addL(st, SymbolLayer("dl-waze", "dl-waze").iconImage(Expression.get("img")).iconAnchor(IconAnchor.CENTER).iconAllowOverlap(true).iconIgnorePlacement(true)
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(sized("dl-waze") { camsSize() }).minZoom(11.0))
         pushWaze()
         // where you parked (on the phone, after Android Auto disconnects)
         addImg(st, "dl-car-pin", parkedBitmap())
@@ -3370,6 +3374,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).symbolSortKey(Expression.get("z"))
             .iconSize(zoomed(1.0, 9 to 0.75, 13 to 0.9, 16 to 1.0)))
         pushJams()
+        // a recorded drive, while its page is open: its road in the speeds' colours, and what happened on it
+        driveImgs.clear()
+        addS(st, GeoJsonSource.Builder("dl-drive").featureCollection(driveFeats()).tolerance(0.2).build())
+        addS(st, GeoJsonSource.Builder("dl-drive-pts").featureCollection(empty()).build())
+        addL(st, LineLayer("dl-drive-case", "dl-drive").lineColor(landInk()).lineWidth(11.0).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
+        addL(st, LineLayer("dl-drive-line", "dl-drive").lineColor(Expression.toColor(Expression.get("c"))).lineWidth(6.5).lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineEmissiveStrength(1.0))
+        addL(st, SymbolLayer("dl-drive-l", "dl-drive-pts").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).symbolSortKey(Expression.get("z")))
+        pushDriveMarks()
         // the spot you tapped or held on the map (while its card is open): the destination's red pin, a little smaller
         addImg(st, "dl-tap-pin", tapPinBitmap())
         addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin").iconAnchor(IconAnchor.BOTTOM)
@@ -3920,6 +3933,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private val SIGN_LIMIT = 56.0
     private val SIGN_LORRY = 42.0
     private val SIGN_CAM = 40.0
+    /** Pixels across the camera sign and its like in their pictures. */
+    private val SIGN_PX = 150
     // (the report and incident pins: 34 was too small to notice while driving, so half as big again)
     private val SIGN_HAZ = 50.0
     private val SIGN_SMALL = 28.0
@@ -4377,7 +4392,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     private fun pushCams() {
         val s = src("dl-cams") ?: return
-        try { s.featureCollection(FeatureCollection.fromFeatures(cams.map { c -> Feature.fromGeometry(Point.fromLngLat(c.lon, c.lat)).also { f -> if (Overpass.isRedLight(c)) f.addNumberProperty("rl", 1) } })) } catch (e: Exception) { }
+        val st = style ?: return
+        // (one that Waze has too is drawn with Waze's)
+        val theirs = wazePins.filter { it.kind == WazeLink.CAMERA }
+        try { s.featureCollection(FeatureCollection.fromFeatures(cams.filter { c -> theirs.none { Math.abs(it.pos.lat - c.lat) < 0.002 && Geo.dist(it.pos, c) < WazeLink.SAME_M } }.map { c ->
+            val (limit, src) = camInfo?.invoke(c) ?: (0 to "o"); val red = Overpass.isRedLight(c)
+            val img = "dl-cam-$limit-$src-$red"
+            if (camImgs.add(img)) addImg(st, img, warnBitmap(WazeLink.CAMERA, limit, src, red))
+            Feature.fromGeometry(Point.fromLngLat(c.lon, c.lat)).also { f -> f.addStringProperty("img", img) }
+        })) } catch (e: Exception) { }
         // the 3D cameras face you (turned towards where you are now), standing at the left kerb
         val m = src("dl-cams-m") ?: return
         try {
@@ -4464,82 +4487,81 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      */
     fun setHazards(list: List<Pair<LL, Int>>) { hazards = list; pushHazards() }
 
+    // ---- a recorded drive (ui/DrivesPage.kt) ----
+    private var driveLines: List<Pair<String, List<LL>>> = emptyList()
+    private var driveMarks: List<Pair<LL, String>> = emptyList()
+    private val driveImgs = HashSet<String>()
+
+    /** [lines]: stretches of the road, each in its colour (#RRGGBB). [marks]: start, end, stand, rest, and dot for the place picked. Empty: gone. */
+    fun setDrive(lines: List<Pair<String, List<LL>>>, marks: List<Pair<LL, String>>) = main0.post {
+        val same = driveLines === lines
+        driveLines = lines; driveMarks = marks
+        if (!same) try { src("dl-drive")?.featureCollection(driveFeats()) } catch (e: Exception) { }
+        pushDriveMarks()
+    }
+    private fun driveFeats(): FeatureCollection =
+        FeatureCollection.fromFeatures(driveLines.filter { it.second.size > 1 }.map { (c, p) -> line(p).also { it.addStringProperty("c", c) } })
+    private fun pushDriveMarks() {
+        val st = style ?: return
+        val s = src("dl-drive-pts") ?: return
+        try {
+            s.featureCollection(FeatureCollection.fromFeatures(driveMarks.mapIndexed { i, (p, k) ->
+                if (driveImgs.add(k)) addImg(st, "dl-drive-$k", driveMark(k))
+                Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("img", "dl-drive-$k"); it.addNumberProperty("z", if (k == "dot") 99 else i) }
+            }))
+        } catch (e: Exception) { }
+    }
+    private fun driveMark(k: String): Bitmap {
+        val dm = ctx.resources.displayMetrics; val d = dm.density
+        val b = Bitmap.createBitmap((34 * d).toInt(), (34 * d).toInt(), Bitmap.Config.ARGB_8888)
+        b.density = dm.densityDpi
+        val c = Canvas(b); c.scale(d, d); c.translate(17f, 17f)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val r = when (k) { "start" -> 6f; "dot" -> 9f; else -> 11.5f }
+        p.color = android.graphics.Color.parseColor(landInk()); c.drawCircle(0f, 0f, r + 4f, p)
+        p.color = when (k) { "end" -> 0xFF4FD18B; "stand" -> 0xFFFFB14A; "rest" -> 0xFFC9B6FF; else -> 0xFFFFFFFF }.toInt(); c.drawCircle(0f, 0f, r, p)
+        p.color = 0xFF14162A.toInt()
+        when (k) {
+            "end" -> { c.drawRect(-4.6f, -6f, -2.8f, 6.4f, p); c.drawPath(Path().apply { moveTo(-3.4f, -6f); lineTo(5.6f, -6f); lineTo(3.4f, -2.9f); lineTo(5.6f, 0.2f); lineTo(-3.4f, 0.2f); close() }, p) }
+            "stand" -> { c.drawRoundRect(-3.6f, -7f, 3.6f, 7f, 2.4f, 2.4f, p); p.color = 0xFFFFB14A.toInt(); for (y in -1..1) c.drawCircle(0f, y * 4.3f, 1.5f, p) }
+            "rest" -> { c.drawRoundRect(-5.6f, -4.6f, 3f, 4.4f, 2.2f, 2.2f, p); c.drawRect(-6.2f, 5.4f, 4.4f, 7f, p); p.style = Paint.Style.STROKE; p.strokeWidth = 1.7f; c.drawCircle(3.4f, -1.2f, 2.5f, p) }
+        }
+        return b
+    }
+
     // ---- alerts from Waze (see WazeLink): a round pin per alert, coloured by its kind ----
     private var wazePins: List<WazeLink.Pin> = emptyList()
     private val wazeImgs = HashSet<String>()
-    fun setWaze(list: List<WazeLink.Pin>) { wazePins = list; pushWaze() }
+    fun setWaze(list: List<WazeLink.Pin>) { wazePins = list; pushWaze(); pushCams() }
     private fun pushWaze() {
         val s = src("dl-waze") ?: return
         val st = style ?: return
         s.featureCollection(FeatureCollection.fromFeatures(wazePins.map { p ->
-            val img = "dl-waze-${p.kind}-${p.limit}"
-            if (wazeImgs.add(img)) addImg(st, img, wazeBitmap(p.kind, p.limit))
+            val img = "dl-waze-${p.kind}-${p.limit}-${p.src}"
+            if (wazeImgs.add(img)) addImg(st, img, warnBitmap(p.kind, p.limit, p.src))
             Feature.fromGeometry(Point.fromLngLat(p.pos.lon, p.pos.lat)).also { it.addStringProperty("img", img) }
         }))
     }
-    private fun wazeBitmap(kind: Int, limit: Int): Bitmap {
-        val dm = ctx.resources.displayMetrics
-        val d = dm.density
-        val body = if (limit > 0) 66f else 36f
-        val b = Bitmap.createBitmap(((body + 10f) * d).toInt(), (52f * d).toInt(), Bitmap.Config.ARGB_8888)
-        b.density = dm.densityDpi
-        val c = android.graphics.Canvas(b)
-        c.scale(d, d)
-        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        val colour = intArrayOf(0xFFFF5D5D.toInt(), 0xFFE8771A.toInt(), 0xFFC79500.toInt(), 0xFF8E5BD8.toInt())[kind.coerceIn(0, 3)]
-        val white = android.graphics.Color.WHITE
-        // the tail, the white rim and the coloured body (the image is as wide on both sides, so the tail is on the spot)
-        val mid = (body + 10f) / 2f
-        fill.color = white
-        val tail = android.graphics.Path().apply { moveTo(mid - 8f, 40f); lineTo(mid + 8f, 40f); lineTo(mid, 52f); close() }
-        c.drawPath(tail, fill)
-        c.drawRoundRect(5f, 8f, 5f + body, 44f, 18f, 18f, fill)
-        fill.color = colour
-        c.drawRoundRect(7.5f, 10.5f, 2.5f + body, 41.5f, 15.5f, 15.5f, fill)
-        if (limit > 0) {
-            fill.color = 0xFFE0283A.toInt(); c.drawCircle(body - 11f, 26f, 14f, fill)
-            fill.color = white; c.drawCircle(body - 11f, 26f, 10.5f, fill)
-            text.color = 0xFF111111.toInt(); text.textSize = if (limit >= 100) 9.5f else 12f
-            c.drawText(limit.toString(), body - 11f, 26f + text.textSize * 0.36f, text)
-        }
-        // the symbol, on a 24 by 24 grid
-        c.save()
-        c.translate((if (limit > 0) 22f else 23f) - 13.2f, 26f - 13.2f)
-        c.scale(1.1f, 1.1f)
-        val u = 1f
-        fill.color = white
-        fun box(l: Float, t: Float, r: Float, bt: Float) = c.drawRoundRect(l * u, t * u, r * u, bt * u, u, u, fill)
-        fun triangle(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float) {
-            val path = android.graphics.Path()
-            path.moveTo(ax * u, ay * u); path.lineTo(bx * u, by * u); path.lineTo(cx * u, cy * u); path.close()
-            c.drawPath(path, fill)
-        }
-        when (kind) {
-            WazeLink.CAMERA -> {
-                box(6f, 9f, 18f, 17f); box(9.5f, 7f, 14.5f, 10f)
-                fill.color = colour; c.drawCircle(12 * u, 13 * u, 2.8f * u, fill)
-                fill.color = android.graphics.Color.WHITE; c.drawCircle(12 * u, 13 * u, 1.4f * u, fill)
-            }
-            WazeLink.WORKS -> {
-                triangle(12f, 5f, 16.5f, 16f, 7.5f, 16f); box(6f, 16f, 18f, 18f)
-                fill.color = colour; box(8f, 11f, 16f, 12.6f)
-            }
-            WazeLink.HAZARD -> {
-                triangle(12f, 5f, 19f, 17.5f, 5f, 17.5f)
-                fill.color = colour; box(11.1f, 9.5f, 12.9f, 13.8f); box(11.1f, 14.8f, 12.9f, 16.5f)
-            }
-            else -> { box(6f, 7f, 18f, 9.2f); box(6f, 11f, 18f, 13.2f); box(6f, 15f, 18f, 17.2f) }
-        }
-        c.restore()
-        // "W": this one came from Waze
-        fill.color = white; c.drawCircle(body + 1f, 10f, 9f, fill)
-        fill.color = 0xFF33CCFF.toInt(); c.drawCircle(body + 1f, 10f, 7.5f, fill)
-        text.color = 0xFF06364A.toInt(); text.textSize = 10f
-        c.drawText("W", body + 1f, 13.6f, text)
-        return b
+    /** The signs' and the index's look, or the ground under them, has changed: all of them are drawn again. */
+    fun warnArtChanged() { main0.post { wazeImgs.clear(); camImgs.clear(); style?.let { addImg(it, "dl-hz-cam", cameraBitmap()) }; imgW["dl-hz-cam"] = SIGN_PX.toFloat(); pushWaze(); pushCams() } }
+    private val camImgs = HashSet<String>()
+    /** A camera's speed limit (0: not known) and the app's own sources that know it, asked of the engine. */
+    var camInfo: ((LL) -> Pair<Int, String>)? = null
+    private fun signLook() = prefs.s(PreferenceKeys.CAM_LOOK, "1")
+    private fun warnBitmap(kind: Int, limit: Int, src: String, red: Boolean = false): Bitmap =
+        WarnArt.bitmap(kind, signLook(), limit, if (prefs.b(PreferenceKeys.SHOW_SOURCE, true)) src else "", prefs.s(PreferenceKeys.INDEX_LOOK, "pill"),
+            android.graphics.Color.parseColor(landInk()), SIGN_PX, red).also { it.density = android.util.DisplayMetrics.DENSITY_DEFAULT }
+
+    /** The colour of the map's ground now: round the signs on it and round your arrow. */
+    fun landInk(): String = customSpec()?.colours?.get("land")?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        ?: if (satellite) "#1B2A1E" else if (lightPreset == "night" || lightPreset == "dusk") (if (colours == "horizon" || colours == "twilight") hzLand() else "#1B2130") else "#ECEBE6"
+    private var landWas = ""
+    private fun inkMaybeChanged() {
+        val now = landInk()
+        if (now == landWas) return
+        landWas = now
+        warnArtChanged()
+        if (locatorStyle == "m3e") main0.post { spriteName = null; spriteBmps.clear(); pushModel(true) }
     }
 
     // ---- the speed camera badge's size (Settings > Map look > On your route > Speed camera size): 50% to 350% ----
@@ -4547,15 +4569,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setCameraSize(pct: Int) {
         val v = pct.coerceIn(50, 350) / 100.0
         if (v == camScale) return
-        val before = camDetail()
         camScale = v
         val st = style ?: return
-        if (camDetail() != before) { addImg(st, "dl-hz-cam", cameraBitmap()); addImg(st, "dl-hz-camrl", cameraBitmap(true)) }
-        try { if (st.styleLayerExists("dl-cams")) (layer("dl-cams") as? SymbolLayer)?.iconSize(camsSize()) } catch (e: Throwable) { }
+        try { for (id in listOf("dl-cams", "dl-waze")) if (st.styleLayerExists(id)) (layer(id) as? SymbolLayer)?.iconSize(camsSize()) } catch (e: Throwable) { }
         pushHazards()
     }
-    /** How many times over the camera badge is drawn: twice over (for sharpness) once it's set above 150%. */
-    private fun camDetail() = if (camScale > 1.5) 2 else 1
     /** Every camera around you: the badge's size by zoom, times the setting. */
     // (the camera badge a little bigger than the other signs, as it always was, times its size setting)
     private fun camsSize(): Expression = signSize("dl-hz-cam", SIGN_CAM * camScale)
@@ -4587,46 +4605,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         s.featureCollection(FeatureCollection.fromFeatures(fs))
     }
     /** Round badge with a simple glyph: camera on white with a red ring, amber warning triangle, red no-entry. */
-    /**
-     * The speed camera badge: a solid red disc with a thick white ring, a thin dark rim round the outside and a white camera, so it
-     * stands out on any map colour, day or night. Drawn larger than the other badges (it shows bigger on the map).
-     */
-    private fun cameraBitmap(redLight: Boolean = false): Bitmap {
-        val n = 136
-        // drawn with extra pixels when the size setting makes it big (the same size on the map, but sharp rather than blurry)
-        val k = camDetail()
-        val bmp = Bitmap.createBitmap(n * k, n * k, Bitmap.Config.ARGB_8888)
-        if (k > 1) bmp.density = bmp.density * k
-        val c = Canvas(bmp)
-        c.scale(k.toFloat(), k.toFloat())
-        val cx = n / 2f
-        fun p(col: Int, st: Paint.Style = Paint.Style.FILL, w: Float = 0f) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = st; strokeWidth = w }
-        // a soft shadow under it
-        c.drawCircle(cx, cx + 4f, 60f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000; maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
-        c.drawCircle(cx, cx, 60f, p(0xFF1A1A1A.toInt()))           // dark rim
-        c.drawCircle(cx, cx, 57f, p(0xFFFFFFFF.toInt()))           // white ring
-        // the red face, a touch lighter at the top
-        c.drawCircle(cx, cx, 46f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(0f, cx - 46f, 0f, cx + 46f, 0xFFFF3B3B.toInt(), 0xFFD0101E.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        })
-        // white camera: body, viewfinder bump, lens with a red centre
-        val white = p(0xFFFFFFFF.toInt())
-        c.drawRoundRect(android.graphics.RectF(cx - 27f, cx - 13f, cx + 27f, cx + 21f), 7f, 7f, white)
-        c.drawRoundRect(android.graphics.RectF(cx - 11f, cx - 23f, cx + 11f, cx - 11f), 4f, 4f, white)
-        c.drawCircle(cx, cx + 4f, 12f, p(0xFFD0101E.toInt()))
-        c.drawCircle(cx, cx + 4f, 6.5f, white)
-        if (redLight) {
-            // a small traffic light overlapping the camera's lower right, so a red-light camera can be told from a speed camera
-            val box = android.graphics.RectF(cx + 12f, cx - 2f, cx + 44f, cx + 56f)
-            c.drawRoundRect(android.graphics.RectF(box).apply { inset(-3f, -3f) }, 11f, 11f, p(0xFFFFFFFF.toInt()))
-            c.drawRoundRect(box, 9f, 9f, p(0xFF1A1A1A.toInt()))
-            val lx = box.centerX()
-            c.drawCircle(lx, box.top + 11f, 7f, p(0xFFFF3B30.toInt()))
-            c.drawCircle(lx, box.centerY(), 7f, p(0xFF6B5A12.toInt()))
-            c.drawCircle(lx, box.bottom - 11f, 7f, p(0xFF14502A.toInt()))
-        }
-        return bmp
-    }
+    /** A camera on its own (a report's, or the settings'): the same sign as every other, without an index. */
+    private fun cameraBitmap(): Bitmap = warnBitmap(WazeLink.CAMERA, 0, "")
 
     /** A report's corner badge on a 96 px see-through square (the icons' size): 1 a green tick, 2-9 a count, 10 "9+". */
     private fun badgeBitmap(b: Int): Bitmap {
@@ -5179,7 +5159,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // your own picture, but none saved (or it was deleted): the 3D arrow
         val noPic = styleName == "custom" && !java.io.File(ctx.filesDir, "locator.png").exists()
         // (your own model has no picture of its own: where it can't be drawn, the car picture stands in)
-        locatorStyle = when { wantModel -> if (modelShape == "own") "car" else modelShape; noPic -> "arrow"; else -> styleName }
+        locatorStyle = when { styleName == "m3e" -> "m3e"; wantModel -> if (modelShape == "own") "car" else modelShape; noPic -> "arrow"; else -> styleName }
         locatorColor = when { wantModel -> modelColour; noPic -> "#F2F2F6"; else -> color }
         if (style == null) return
         // the model's layers are put in (or taken out, or recoloured) with the rest of the app's layers
@@ -5614,6 +5594,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // rotates perfectly smoothly instead of clicking from one picture to the next
         // your own picture: "<version>|<turns with you 1/0>|<circle 1/0>"
         val custom = locatorStyle == "custom"
+        // (this app's own shapes: the line round them is the colour of the ground)
+        val m3e = locatorStyle == "m3e"
+        val land = if (m3e) landInk() else ""
         val cOpts = if (custom) locatorColor.split('|') else emptyList()
         val cTurns = cOpts.getOrNull(1) != "0"
         val cCircle = cOpts.getOrNull(2) == "1"
@@ -5621,7 +5604,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val upright = custom && !cTurns
         val yawB = if (upright) 0L else (Math.round(rel / 8.0) * 8) % 360
         val pitB = if (upright) 0L else Math.round(cam.pitch / 5.0) * 5
-        val key = "spr-$locatorStyle-${if (locatorStyle == "car") carModel else ""}-${locatorColor.removePrefix("#")}-$yawB-$pitB"
+        val key = "spr-$locatorStyle-${if (locatorStyle == "car") carModel else ""}-${locatorColor.removePrefix("#")}$land-$yawB-$pitB"
         if (key != spriteName || force) {
             val have = spriteBmps[key]
             if (have != null) {
@@ -5633,7 +5616,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val car = locatorStyle == "car"; val col = locatorColor
                 Thread {
                     val bmp = try {
-                        if (custom) customImage(cOpts.getOrNull(0) ?: "", cClear)?.let { renderCustom(it, yawB.toDouble(), pitB.toDouble(), !upright, cCircle) }
+                        if (m3e) renderCustom(ArrowArt.picture(col.substringBefore('|'), col.substringAfter('|', "15").toFloatOrNull() ?: 15f, land), yawB.toDouble(), pitB.toDouble(), true, false, plain = true)
+                        else if (custom) customImage(cOpts.getOrNull(0) ?: "", cClear)?.let { renderCustom(it, yawB.toDouble(), pitB.toDouble(), !upright, cCircle) }
                         else if (car) renderSprite(carParts(col), 300.0 / 4.4 * 0.6, yawB.toDouble(), pitB.toDouble(), true)
                         else renderSprite(arrowParts(col), 300.0 * 0.42, yawB.toDouble(), pitB.toDouble(), false)
                     } catch (e: Throwable) { null }
@@ -5707,11 +5691,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * Your picture as the locator: the same size as the 3D arrow; when it turns with you it is also laid flat on the road
      * (squashed by the tilt, like the arrow), otherwise it stands upright facing you.
      */
-    private fun renderCustom(base: Bitmap, yaw: Double, pitch: Double, lie: Boolean, circle: Boolean): Bitmap {
+    private fun renderCustom(base: Bitmap, yaw: Double, pitch: Double, lie: Boolean, circle: Boolean, plain: Boolean = false): Bitmap {
         val w = 300
         val bmp = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val side = 190f
+        val side = if (plain) 262f else 190f
         val src = if (circle) {
             // cut to a circle with a thin white edge, for photos and square logos
             val n = minOf(base.width, base.height)
@@ -5736,10 +5720,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         m.postTranslate(w / 2f, w / 2f)
         // a soft shadow under it so it stands out on any map colour
         val sh = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000; maskFilter = android.graphics.BlurMaskFilter(14f, android.graphics.BlurMaskFilter.Blur.NORMAL) }
-        val shadow = src.extractAlpha()
-        c.save(); c.translate(0f, 6f); c.drawBitmap(shadow, m, sh); c.restore()
+        val shadow = if (plain) null else src.extractAlpha()
+        if (shadow != null) { c.save(); c.translate(0f, 6f); c.drawBitmap(shadow, m, sh); c.restore() }
         c.drawBitmap(src, m, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        shadow.recycle()
+        shadow?.recycle()
         if (src !== base) src.recycle()
         return bmp
     }

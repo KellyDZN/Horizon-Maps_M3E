@@ -317,6 +317,17 @@ internal object PreferenceKeys {
     const val FUN_SMALL = "fun_small"
     const val FUN_LONG = "fun_long"
     const val FUN_POINTS = "fun_points"
+    /** Your arrow in this app's own shapes (LOCATOR "m3e"): a, b or c, and how wide the line round it is. */
+    const val ARROW_SHAPE = "arrowshape"
+    const val ARROW_EDGE = "arrowedge"
+    /** The signs of cameras and other warnings (1, 3, 6), whether they say who they come from, and how (pill, coins). */
+    const val CAM_LOOK = "camlook"
+    const val SHOW_SOURCE = "showsource"
+    const val INDEX_LOOK = "indexlook"
+    /** The new arrow was put in place of the one before it once. */
+    const val ARROW_MOVED = "arrowmoved"
+    /** The number of the newest list of changes seen ([ForkNews]). */
+    const val NEWS_SEEN = "forknews"
     /** The original app's own route planning and suggestions: no scenic roads, no stretches to swap. */
     const val CLASSIC_ROUTES = "classic_routes"
     /** Stretches to swap: on, how many minutes longer each may be, how many, only nicer ones, and while driving. */
@@ -859,6 +870,7 @@ fun Prefs.locatorSpec(): Pair<String, String> {
                 // your own model: its turn and which copy of the file
                 (if (shape == "own") "|" + s(PreferenceKeys.MODEL_TURN, "0") + "|" + s(PreferenceKeys.OWN_MODEL, "").substringBefore('|') else ""))
         }
+        "m3e" -> loc to (s(PreferenceKeys.ARROW_SHAPE, "a") + "|" + s(PreferenceKeys.ARROW_EDGE, "15"))
         "car" -> loc to s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")
         else -> loc to s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6")
     }
@@ -879,7 +891,7 @@ fun Prefs.mapDetail(): String = s(PreferenceKeys.MAP_DETAIL, if (b(PreferenceKey
 
 /** Your arrow: the real 3D model on a strong device, the 3D arrow (a picture of a 3D shape) on a weaker one, until you choose. */
 // (the Horizon theme starts with the flat arrow, drawn as the big blue one in Mapbox's demo; a locator you've picked is kept)
-fun Prefs.locatorStyle(): String = s(PreferenceKeys.LOCATOR, if (DeviceClass.strong()) "model" else "arrow")
+fun Prefs.locatorStyle(): String = s(PreferenceKeys.LOCATOR, "m3e")
 
 
 /** Whether Mapbox's HD roads are wanted: the setting, or by itself only in the UK (elsewhere they could hide the ordinary streets). */

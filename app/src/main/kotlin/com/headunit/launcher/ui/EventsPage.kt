@@ -71,7 +71,10 @@ import com.headunit.launcher.PreferenceKeys
 internal fun eventsLook(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.EVENTS_LOOK, "b")
 
 /** One thing ahead as shown: [dist] metres and [secs] seconds away, [note] what else is known, [delay] minutes lost. */
-internal class Coming(val id: String, val icon: ImageVector, val color: Color, val title: String, val note: String, val delay: Int, val dist: Double, val secs: Double, val kind: String, val waze: Boolean, val off: Double = 0.0, val span: Double = 0.0)
+internal class Coming(val id: String, val icon: ImageVector, val color: Color, val title: String, val note: String, val delay: Int, val dist: Double, val secs: Double, val kind: String, val waze: Boolean, val off: Double = 0.0, val span: Double = 0.0, val src: String = "", val limit: Int = 0) {
+    /** [note], and who says so. */
+    fun says(engine: NavEngine) = (listOf(note) + if (engine.prefs.b(com.headunit.launcher.PreferenceKeys.SHOW_SOURCE, true)) src.map { com.headunit.launcher.WarnArt.name(it).replace("OpenStreetMap", if (src.length > 1) "OSM" else "OpenStreetMap") } else emptyList()).filter { it.isNotEmpty() }.joinToString(" · ")
+}
 
 /** The page's colours are for white signs on dark: brighter here, where the sign itself has the colour. */
 private fun Color.bright() = lerp(this, Color.White, 0.22f)
@@ -110,6 +113,9 @@ private fun Clear(height: Dp) {
         Words(L.t("No warnings ahead"), 19.sp, c.text, Modifier.rise(1))
     }
 }
+
+@Composable
+private fun room(engine: NavEngine, e: Coming) = (indexRoom(engine, e.src, 45.dp, 0.38f) - 4.dp).coerceAtLeast(0.dp)
 
 @Composable
 private fun late(): Color = if (LocalVw.current.surface.luminance() > 0.5f) Color(0xFFB26A00) else Color(0xFFFFB74D)
@@ -159,8 +165,10 @@ private fun EventRow(engine: NavEngine, e: Coming, i: Int, n: Int, tap: () -> Un
     val c = LocalVw.current
     val top = if (i == 0) 26.dp else 8.dp; val low = if (i == n - 1) 26.dp else 8.dp
     Row(modifier.fillMaxWidth().height(62.dp).tapped(tap).background(c.tile, RoundedCornerShape(top, top, low, low)).padding(start = 9.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(45.dp).background(e.color.copy(alpha = 0.24f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f))), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = e.color.bright().read(), modifier = Modifier.size(26.dp)) }
-        What(e, 16.5f, Modifier.weight(1f).padding(horizontal = 12.dp))
+        if (e.kind == "camera") WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, e.limit, e.src, 45.dp, c.tile.compositeOver(c.surface.copy(alpha = 1f)), small = 0.38f)
+        else Box(contentAlignment = Alignment.Center) { Box(Modifier.size(45.dp).background(e.color.copy(alpha = 0.24f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f))), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = e.color.bright().read(), modifier = Modifier.size(26.dp)) }
+            SourceIndex(engine, e.src, 45.dp, c.tile.compositeOver(c.surface.copy(alpha = 1f)), small = 0.38f) }
+        What(engine, e, 16.5f, Modifier.weight(1f).padding(start = 12.dp + room(engine, e), end = 12.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy((-3).dp)) {
             Words(Geo.fmtDist(e.dist, engine.imperial), 17.sp, c.text)
             val s = soon(e.secs); if (s.isNotEmpty()) Words(s, 12.5.sp, c.sub, weight = FontWeight.Bold)
@@ -169,11 +177,12 @@ private fun EventRow(engine: NavEngine, e: Coming, i: Int, n: Int, tap: () -> Un
 }
 
 @Composable
-private fun What(e: Coming, size: Float, modifier: Modifier) {
+private fun What(engine: NavEngine, e: Coming, size: Float, modifier: Modifier) {
+    val note = e.says(engine)
     val c = LocalVw.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy((-3).dp)) {
         Row { Words(e.title, size.sp, c.text, Modifier.weight(1f, fill = false)); if (e.delay > 0) Words(L.t("+{0} min", e.delay), 13.sp, late(), Modifier.padding(start = 6.dp).align(Alignment.CenterVertically)) }
-        if (e.note.isNotEmpty()) Words(e.note, 12.5.sp, c.sub, weight = FontWeight.Bold)
+        if (note.isNotEmpty()) Words(note, 12.5.sp, c.sub, weight = FontWeight.Bold)
     }
 }
 
@@ -191,11 +200,14 @@ private fun Next(engine: NavEngine, e: Coming, tap: () -> Unit, modifier: Modifi
     val tint = e.color.bright()
     Column(modifier.fillMaxWidth().tapped(tap).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(e.color.copy(alpha = 0.46f).compositeOver(solid), e.color.copy(alpha = 0.18f).compositeOver(solid)))).padding(15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(58.dp).graphicsLayer { val s = beat.value.coerceAtLeast(1f); scaleX = s; scaleY = s }.background(tint, CircleShape), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = Color(0xFF14162A), modifier = Modifier.size(34.dp)) }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
+            if (e.kind == "camera") WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, e.limit, e.src, 58.dp, solid, Modifier.graphicsLayer { val s = beat.value.coerceAtLeast(1f); scaleX = s; scaleY = s }, small = 0.38f)
+            else Box(contentAlignment = Alignment.Center) { Box(Modifier.size(58.dp).graphicsLayer { val s = beat.value.coerceAtLeast(1f); scaleX = s; scaleY = s }.background(tint, CircleShape), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = Color(0xFF14162A), modifier = Modifier.size(34.dp)) }
+                SourceIndex(engine, e.src, 58.dp, solid, small = 0.38f) }
+            Column(Modifier.weight(1f).padding(start = 12.dp + room(engine, e), end = 12.dp), verticalArrangement = Arrangement.spacedBy((-3).dp)) {
                 Words(L.t("Next up"), 12.5.sp, tint.read())
                 Words(e.title, 21.sp, c.text)
-                if (e.note.isNotEmpty()) Words(e.note, 13.sp, c.text.copy(alpha = 0.78f), weight = FontWeight.Bold)
+                val note = e.says(engine)
+                if (note.isNotEmpty()) Words(note, 13.sp, c.text.copy(alpha = 0.78f), weight = FontWeight.Bold)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy((-3).dp)) {
                 Words(Geo.fmtDist(e.dist, engine.imperial), 25.sp, c.text)
@@ -225,9 +237,11 @@ private fun RoadRow(engine: NavEngine, e: Coming, i: Int, n: Int, tap: () -> Uni
             if (i > 0) drawLine(c.accent, Offset(x, 0f), Offset(x, mid), w)
             if (i < n - 1) drawLine(road, Offset(x, mid), Offset(x, size.height), w)
         }, contentAlignment = Alignment.Center) {
-            Box(Modifier.rise(i).size(48.dp).background(c.tile.compositeOver(c.surface.copy(alpha = 1f)), CircleShape).padding(4.dp).background(e.color.bright(), CircleShape), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = Color(0xFF14162A), modifier = Modifier.size(23.dp)) }
+            if (e.kind == "camera") WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, e.limit, e.src, 46.dp, c.tile.compositeOver(c.surface.copy(alpha = 1f)), Modifier.rise(i), small = 0.38f)
+            else Box(contentAlignment = Alignment.Center) { Box(Modifier.rise(i).size(48.dp).background(c.tile.compositeOver(c.surface.copy(alpha = 1f)), CircleShape).padding(4.dp).background(e.color.bright(), CircleShape), contentAlignment = Alignment.Center) { Icon(e.icon, null, tint = Color(0xFF14162A), modifier = Modifier.size(23.dp)) }
+                SourceIndex(engine, e.src, 46.dp, c.tile.compositeOver(c.surface.copy(alpha = 1f)), small = 0.38f) }
         }
-        What(e, 16.5f, Modifier.weight(1f).padding(horizontal = 11.dp).rise(i))
+        What(engine, e, 16.5f, Modifier.weight(1f).padding(start = 11.dp + room(engine, e), end = 11.dp).rise(i))
         if (e.secs >= 0) Words(Geo.fmtDur(maxOf(60.0, e.secs)), 13.sp, c.sub, weight = FontWeight.Bold)
     }
 }
@@ -238,9 +252,9 @@ private fun RoadRow(engine: NavEngine, e: Coming, i: Int, n: Int, tap: () -> Uni
 internal fun EventsSample(engine: NavEngine, look: String) {
     val list = remember(L.locale, engine.imperial) {
         val u = if (engine.imperial) "40 mph" else "60 km/h"
-        listOf(Coming("1", Icons.Rounded.Construction, Color(0xFFE8771A), L.t("Roadworks"), Geo.fmtDist(1100.0, engine.imperial) + " · " + u, 2, 2400.0, 180.0, "works", false),
-            Coming("2", Icons.Rounded.Traffic, Color(0xFFE5484D), L.t("Traffic jam"), Geo.fmtDist(1800.0, engine.imperial), 7, 6800.0, 480.0, "jam", false),
-            Coming("3", Icons.Rounded.PhotoCamera, Color(0xFFE5484D), L.t("Speed camera"), u, 0, 9100.0, 840.0, "camera", false),
+        listOf(Coming("1", Icons.Rounded.Construction, Color(0xFFE8771A), L.t("Roadworks"), Geo.fmtDist(1100.0, engine.imperial) + " · " + u, 2, 2400.0, 180.0, "works", false, src = "m"),
+            Coming("2", Icons.Rounded.Traffic, Color(0xFFE5484D), L.t("Traffic jam"), Geo.fmtDist(1800.0, engine.imperial), 7, 6800.0, 480.0, "jam", false, src = "wt"),
+            Coming("3", Icons.Rounded.PhotoCamera, Color(0xFFE5484D), L.t("Speed camera"), u, 0, 9100.0, 840.0, "camera", false, src = "wo", limit = 70),
             Coming("4", Icons.Rounded.LocalPolice, Color(0xFF4C8DFF), L.t("Police"), "", 0, 13_000.0, 1080.0, "incident", false))
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalVw provides deepVw(LocalVw.current), LocalSampleDesign provides look) {

@@ -80,4 +80,13 @@ class FunRoutesTest {
         assertEquals(3, s.count { it.first == RoadPart.TOWN })
         assertEquals(1f, s.sumOf { it.second.toDouble() }.toFloat(), 0.001f)
     }
+
+    /** With live traffic Mapbox names no road classes: numbers, names and limits have to be enough. */
+    @Test fun roadsWithoutAClass() {
+        assertEquals("primary", FunRoutes.guess("B 463", "")); assertEquals("secondary", FunRoutes.guess("L 353", "Nagolder Straße"))
+        assertEquals("tertiary", FunRoutes.guess("K 4307", "")); assertEquals("street", FunRoutes.guess("", "Hauptstraße"))
+        val nodes = listOf(FunRoutes.Node(0.0, FunRoutes.guess("", "Hauptstraße"), false, null), FunRoutes.Node(1000.0, FunRoutes.guess("L 353", ""), false, null))
+        val parts = FunRoutes.parts(9000.0, nodes, listOf(LimitSec(0.0, 1000.0, 50 / 3.6), LimitSec(1000.0, 9000.0, 100 / 3.6)))
+        assertEquals(listOf(RoadPart.TOWN, RoadPart.LAND), parts.map { it.kind })
+    }
 }

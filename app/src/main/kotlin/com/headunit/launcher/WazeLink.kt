@@ -18,16 +18,19 @@ import kotlin.math.cos
 import kotlin.math.hypot
 
 /**
- * Alerts from a Waze on the same phone, patched with "Share alerts with Maps" (github.com/bearinmindcat/morphe-patches). That
- * Waze broadcasts the alerts it is about to warn about and answers a request for them; nothing goes over the internet. Any app
- * could send such a broadcast, so what arrives is checked and only ever drawn and beeped.
+ * Alerts from a Waze on the same phone, patched with "Share alerts with Maps" (github.com/bearinmindcat/morphe-patches) or
+ * "Broadcast navigation data" (the Dutch App Patches, docs/navigation-broadcasts.md there). That Waze broadcasts the alerts it is
+ * about to warn about and answers a request for them; nothing goes over the internet. The second one also carries the cameras that
+ * Waze's patch warns about by itself. Any app could send such a broadcast, so what arrives is checked and only ever drawn and beeped.
+ * The app's own cameras join in, so each camera is one sign and one warning, whoever it comes from; Waze's word goes first.
  */
 class WazeLink(private val ctx: Context, private val engine: NavEngine) {
-    class Alert(val id: String, val kind: Int, val pos: LL, val warnAt: Double)
+    /** [src]: who it comes from, see [WarnArt]. [dist]: how far Waze says it is (-1: it doesn't). */
+    class Alert(val id: String, val kind: Int, val pos: LL, val warnAt: Double, val src: String = "w", val mobile: Boolean = false, val dist: Int = -1, val limit: Int = 0)
     /** An alert on the map; [limit] is the speed limit there in the units shown (0: not known, or not a camera). */
-    data class Pin(val pos: LL, val kind: Int, val limit: Int)
+    data class Pin(val pos: LL, val kind: Int, val limit: Int, val src: String)
     /** The alert ahead: its kind, how far in metres, and how much of the warning distance is already covered (0 to 1). */
-    data class Warning(val kind: Int, val dist: Int, val frac: Float)
+    data class Warning(val kind: Int, val dist: Int, val frac: Float, val src: String = "w", val limit: Int = 0)
 
     /** Waze has answered or sent something in the last 45 seconds. */
     var connected by mutableStateOf(false)
@@ -42,6 +45,17 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
     var received by mutableStateOf(0)
         private set
 
+    /** The last warning that came from Waze, for the settings: what it was and when (0: none yet). */
+    var lastTitle by mutableStateOf("")
+        private set
+    var lastAt by mutableStateOf(0L)
+        private set
+
+    // what each of the two broadcasts said last; [alerts] is both, each thing once
+    private var bridge: List<Alert> = emptyList()
+    private var state: List<Alert> = emptyList()
+    private var stateAt = 0L
+    private var wazeApp = "com.waze"
     private var alerts: List<Alert> = emptyList()
     // alerts Waze has let go of but which are still ahead, and since when: it drops one as soon as its own warning ends, often
     // well before the car gets there. Kept until passed, for three minutes at most
@@ -70,7 +84,9 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         if (use && now - askedAt >= ASK_MS) ask(now)
         val live = heardAt > 0L && now - heardAt < LIVE_MS
         if (live != connected) connected = live
-        if (heardAt > 0L && now - heardAt > DROP_MS && alerts.isNotEmpty()) alerts = emptyList()
+        if (heardAt > 0L && now - heardAt > DROP_MS && alerts.isNotEmpty()) { bridge = emptyList(); state = emptyList(); alerts = emptyList() }
+        // (the second broadcast says every five seconds what holds: once it stops, what it said doesn't any more)
+        if (state.isNotEmpty() && now - stateAt > STATE_MS) { state = emptyList(); mix(now) }
         kept.values.removeAll { (a, since) -> now - since > KEEP_MS || passed(a) }
         val wanted = (alerts + kept.values.map { it.first }).filter { on(it.kind) }
         place(wanted)
@@ -83,26 +99,27 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         if (offsets.size > 600) offsets.clear()
         val events = ArrayList<BarEvent>()
         val pins = wanted.map { a ->
-            var limit = 0
+            var limit = a.limit
+            val src = if (a.kind == CAMERA) WarnArt.join(a.src, engine.cameraSources(a.pos)) else a.src
             if (route != null) {
                 val off = offsets.getOrPut(a.id) { offsetOn(route, a.pos) }
                 if (off >= 0) {
-                    events.add(BarEvent(off, "waze${a.kind}"))
+                    events.add(BarEvent(off, "waze${a.kind}", if (a.mobile) "mobile" else "", src = src))
                     // Waze sends no limit: it's the route's own speed limit data at that spot, where there is any
                     if (a.kind == CAMERA) route.limits.firstOrNull { off >= it.off && off < it.end }?.let {
                         limit = (Math.round(it.ms * (if (engine.imperial) 2.23694 else 3.6) / 5.0) * 5).toInt()
                     }
                 }
             }
-            Pin(a.pos, a.kind, limit)
+            Pin(a.pos, a.kind, limit, src)
         }
         if (pins != shown) { shown = pins; engine.map.setWaze(pins) }
         events.sortBy { it.off }
-        if (events.map { it.off to it.kind } != onRoute.map { it.off to it.kind }) onRoute = events
+        if (events.map { Triple(it.off, it.kind, it.src) } != onRoute.map { Triple(it.off, it.kind, it.src) }) onRoute = events
     }
 
     private fun offsetOn(r: Route, p: LL): Double {
-        var best = 35.0
+        var best = 45.0
         var off = -1.0
         for (i in 0 until r.pts.size - 1) {
             // (a quick skip for the stretches nowhere near)
@@ -117,7 +134,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         receiver?.let { try { ctx.unregisterReceiver(it) } catch (e: Exception) { } }
         receiver = null
         unbind()
-        alerts = emptyList(); kept.clear(); received = 0; heardAt = 0L; askedAt = 0L; testAt = 0L
+        alerts = emptyList(); bridge = emptyList(); state = emptyList(); stateAt = 0L; kept.clear(); received = 0; heardAt = 0L; askedAt = 0L; testAt = 0L
         if (connected) connected = false
         if (warning != null) warning = null
         if (onRoute.isNotEmpty()) onRoute = emptyList()
@@ -134,10 +151,10 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
 
     private fun start() {
         val r = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { try { take(i) } catch (e: Exception) { } }
+            override fun onReceive(c: Context, i: Intent) { try { if (i.action == ACTION) take(i) else takeState(i) } catch (e: Exception) { } }
         }
         try {
-            ContextCompat.registerReceiver(ctx, r, IntentFilter(ACTION), ContextCompat.RECEIVER_EXPORTED)
+            ContextCompat.registerReceiver(ctx, r, IntentFilter(ACTION).apply { addAction(STATE) }, ContextCompat.RECEIVER_EXPORTED)
             receiver = r
         } catch (e: Exception) { }
     }
@@ -148,7 +165,10 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         val lng = i.getIntArrayExtra("lng") ?: return
         if (lat.size != type.size || lng.size != type.size) return
         val trigger = i.getIntArrayExtra("trigger")
+        val sub = i.getIntArrayExtra("subType")
         val id = i.getStringArrayExtra("id")
+        val title = i.getStringArrayExtra("title")
+        i.getStringExtra("from")?.let { from(it) }
         val out = ArrayList<Alert>()
         for (n in 0 until minOf(type.size, 200)) {
             val kind = when (type[n]) {
@@ -161,16 +181,81 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
             val p = LL(lat[n] / 1e6, lng[n] / 1e6)
             if (abs(p.lat) > 90 || abs(p.lon) > 180) continue
             val at = (trigger?.getOrNull(n) ?: 0).let { if (it <= 0) 500 else it.coerceIn(300, 1000) }
-            out.add(Alert(id?.getOrNull(n) ?: "${lat[n]},${lng[n]},$kind", kind, p, at.toDouble()))
+            // (police with a camera at the roadside is subtype 2)
+            out.add(Alert(id?.getOrNull(n) ?: "${lat[n]},${lng[n]},$kind", kind, p, at.toDouble(), mobile = type[n] == 1 && sub?.getOrNull(n) == 2))
+            note(title?.getOrNull(n), kind)
         }
+        bridge = out
         val now = SystemClock.elapsedRealtime()
+        heardAt = now
+        if (!connected) connected = true
+        mix(now)
+    }
+
+    /** The other broadcast: the whole state of that Waze, of which the warnings are a part. */
+    private fun takeState(i: Intent) {
+        val pkg = i.getStringExtra("source_package") ?: return
+        // (Flitsmeister sends the same: only Waze is asked for here)
+        if (pkg == "nl.flitsmeister" || i.getIntExtra("schema_version", 0) != 1) return
+        from(pkg)
+        val now = SystemClock.elapsedRealtime()
+        stateAt = now
+        heardAt = now
+        if (!connected) connected = true
+        // (it says every second that nothing has changed; and while it knows nothing, or shares only its speed, the arrays are left out)
+        val kinds = i.getStringArrayExtra("alert_kinds")
+        if (i.getStringExtra("alerts_status") != "valid" || kinds == null) { if (state.isNotEmpty()) { state = emptyList(); mix(now) }; return }
+        val lat = i.getDoubleArrayExtra("alert_latitude") ?: return
+        val lon = i.getDoubleArrayExtra("alert_longitude") ?: return
+        val ids = i.getStringArrayExtra("alert_ids") ?: return
+        if (lat.size != kinds.size || lon.size != kinds.size || ids.size != kinds.size) return
+        val dist = i.getIntArrayExtra("alert_distance_m"); val trigger = i.getIntArrayExtra("alert_trigger_m")
+        val seen = i.getLongArrayExtra("alert_updated_elapsed_ms"); val title = i.getStringArrayExtra("alert_titles")
+        val out = ArrayList<Alert>()
+        for (n in 0 until minOf(kinds.size, 200)) {
+            val kind = when (kinds[n]) { "camera", "mobile_camera", "police" -> CAMERA; "closure" -> WORKS; "hazard", "crash" -> HAZARD; "jam" -> JAM; else -> continue }
+            if (lat[n].isNaN() || lon[n].isNaN() || abs(lat[n]) > 90 || abs(lon[n]) > 180) continue
+            if (seen != null && n < seen.size && now - seen[n] > 45_000L) continue
+            val id = ids[n].take(160)
+            // (a camera its patch took from OpenStreetMap, not one of Waze's own)
+            val osm = id.startsWith("osm:")
+            val limit = if (kind == CAMERA) Regex("(\\d{2,3}) ?(km/h|mph)").find(title?.getOrNull(n).orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0 else 0
+            out.add(Alert(id, kind, LL(lat[n], lon[n]), (trigger?.getOrNull(n) ?: 0).let { if (it <= 0) 500 else it.coerceIn(300, 1000) }.toDouble(),
+                if (osm) "o" else "w", kinds[n] == "mobile_camera", dist?.getOrNull(n) ?: -1, limit))
+            note(title?.getOrNull(n), kind)
+        }
+        if (out.map { it.id } != state.map { it.id }) { state = out; mix(now) } else { state = out; alerts = merged() }
+    }
+
+    private fun from(pkg: String) {
+        if (pkg.length > 100) return
+        wazeApp = pkg
+        if (WarnArt.loadWazeIcon(ctx, pkg)) engine.map.warnArtChanged()
+    }
+
+    private fun note(title: String?, kind: Int) {
+        val t = title.orEmpty().trim().take(60).ifEmpty { when (kind) { CAMERA -> L.t("Speed camera"); WORKS -> L.t("Roadworks"); HAZARD -> L.t("Hazard"); else -> L.t("Traffic jam") } }
+        if (t != lastTitle) lastTitle = t
+        lastAt = System.currentTimeMillis()
+    }
+
+    /** Both broadcasts together: the same thing in both is there once, with everyone it comes from. */
+    private fun merged(): List<Alert> {
+        val out = ArrayList(bridge)
+        for (a in state) {
+            val at = out.indexOfFirst { it.id == a.id || (it.kind == a.kind && Geo.dist(it.pos, a.pos) < 80.0) }
+            if (at < 0) out.add(a) else out[at] = out[at].let { b -> Alert(b.id, b.kind, b.pos, b.warnAt, WarnArt.join(b.src, a.src), b.mobile || a.mobile, a.dist, maxOf(a.limit, b.limit)) }
+        }
+        return out
+    }
+
+    private fun mix(now: Long) {
+        val out = merged()
         for (a in alerts) if (a.id !in kept) kept[a.id] = a to now
         // (back in the list, or the same thing under another id: not kept as well)
         kept.values.removeAll { (k, _) -> out.any { it.id == k.id || (it.kind == k.kind && Geo.dist(it.pos, k.pos) < 60.0) } || passed(k) }
         alerts = out
         received = out.size
-        heardAt = now
-        if (!connected) connected = true
     }
 
     /** Behind the car, or too far off to matter. */
@@ -190,6 +275,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
     private fun ask(now: Long) {
         askedAt = now
         try { ctx.sendBroadcast(Intent(ACTION_REQUEST).putExtra("from", ctx.packageName).addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)) } catch (e: Exception) { }
+        try { ctx.sendBroadcast(Intent(STATE_REQUEST).setPackage(wazeApp)) } catch (e: Exception) { }
     }
 
     // binding Waze's service starts it in the background, without opening its screen
@@ -222,7 +308,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
             val gone = now - testAt
             if (gone < TEST_MS) {
                 val f = gone.toFloat() / TEST_MS
-                warning = Warning(CAMERA, (Math.round(300 * (1 - f) / 10.0) * 10).toInt(), f)
+                warning = Warning(CAMERA, (Math.round(300 * (1 - f) / 10.0) * 10).toInt(), f, "wo", 70)
                 if (!testBeeped) { testBeeped = true; engine.wazeBeep() }
                 return
             }
@@ -249,11 +335,21 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
                 if (d <= a.warnAt && d < bestD) { best = a; bestD = d }
             }
         }
+        // the app's own cameras (OpenStreetMap): one nearer than anything Waze has, and not the same one
+        val own = engine.camAhead
+        if (own != null && on(CAMERA) && own.second <= 1000.0 && best.let { it == null || (own.second < bestD - 1.0 && !(it.kind == CAMERA && Geo.dist(it.pos, own.first) < SAME_M)) }) {
+            best = Alert("own" + Math.round(own.first.lat * 1e4) + "," + Math.round(own.first.lon * 1e4), CAMERA, own.first, 500.0, "o"); bestD = own.second
+        }
         val b = best
-        val next = b?.let { Warning(it.kind, (Math.round(bestD / 10.0) * 10).toInt(), (1.0 - bestD / it.warnAt).toFloat().coerceIn(0f, 1f)) }
+        val next = b?.let { a ->
+            val pin = shown.firstOrNull { it.kind == a.kind && it.pos === a.pos }
+            Warning(a.kind, (Math.round(bestD / 10.0) * 10).toInt(), (1.0 - bestD / a.warnAt).toFloat().coerceIn(0f, 1f), pin?.src ?: if (a.kind == CAMERA) WarnArt.join(a.src, engine.cameraSources(a.pos)) else a.src,
+                pin?.limit ?: a.limit.takeIf { it > 0 } ?: engine.limitAt(a.pos))
+        }
         if (next != warning) warning = next
         if (b != null) {
-            if (now - (warned[b.id] ?: -WARN_AGAIN_MS) >= WARN_AGAIN_MS) engine.wazeBeep()
+            // (the app's own cameras have an alert of their own already)
+            if (now - (warned[b.id] ?: -WARN_AGAIN_MS) >= WARN_AGAIN_MS && !b.id.startsWith("own")) engine.wazeBeep()
             warned[b.id] = now
             if (warned.size > 200) warned.entries.removeAll { now - it.value > WARN_AGAIN_MS }
         }
@@ -280,7 +376,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         var i = from
         val end = r.cum[from] + 1600.0
         while (i < r.pts.size - 1 && r.cum[i] < end) {
-            if (segDist(p, r.pts[i], r.pts[i + 1]) < 35.0) {
+            if (segDist(p, r.pts[i], r.pts[i + 1]) < 45.0) {
                 val d = r.cum[i] - r.cum[from] + Geo.dist(r.pts[i], p) - Geo.dist(r.pts[from], engine.fix?.pos ?: r.pts[from])
                 return d.takeIf { it > -20.0 }?.coerceAtLeast(0.0)
             }
@@ -306,6 +402,11 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         const val HAZARD = 2
         const val JAM = 3
         private const val ACTION = "org.ungoogled.waze.ALERTS"
+        private const val STATE = "nl.johninnl.navigation.NAVIGATION_STATE"
+        private const val STATE_REQUEST = "nl.johninnl.navigation.NAVIGATION_STATE_REQUEST"
+        /** Cameras this close together are one and the same. */
+        const val SAME_M = 120.0
+        private const val STATE_MS = 40_000L
         private const val ACTION_REQUEST = "org.ungoogled.waze.ALERTS_REQUEST"
         private const val ACTION_WAKE = "org.ungoogled.waze.WAKE"
         private const val ASK_MS = 15_000L
