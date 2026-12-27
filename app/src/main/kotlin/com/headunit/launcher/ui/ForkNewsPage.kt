@@ -80,7 +80,7 @@ internal fun ForkNewsDialog(dark: Boolean, close: () -> Unit) {
                     MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(fill), 24.dp, Modifier.size(56.dp, 48.dp), close) { Icon(BoldGlyphs.cross, L.t("Close"), tint = c.text, modifier = Modifier.size(23.dp).turning(it, 90f)) }
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ForkNews.all.forEachIndexed { n, r -> item(key = r.day) {
+                    ForkNews.all.forEachIndexed { n, r -> item(key = n) {
                         var open by remember { mutableStateOf(n == 0) }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open = !open }.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
