@@ -42,4 +42,13 @@ class RouteGuidancePolicyTest {
         org.junit.Assert.assertNull(RouteGuidancePolicy.passing(l, 950.0, 2000.0, 1500.0))
         org.junit.Assert.assertNull(RouteGuidancePolicy.passing(l, 100.0, 2000.0, 300.0))
     }
+
+    @Test fun lanesThatEndBeforeAMotorwaySplitBelongToItOnlyOnItsSide() {
+        fun sec(end: Double, use: String) = LaneSec(end - 300, end, listOf(Lane(listOf("STRAIGHT"), if (use == "STRAIGHT") use else null), Lane(listOf(use), use), Lane(listOf("LEFT"), null)), way = true)
+        val right = sec(1700.0, "SLIGHT_RIGHT")
+        org.junit.Assert.assertSame(right, RouteGuidancePolicy.early(listOf(sec(900.0, "SLIGHT_RIGHT"), right), 100.0, 2000.0, "KEEP_RIGHT", 500.0))
+        org.junit.Assert.assertNull(RouteGuidancePolicy.early(listOf(right), 100.0, 2000.0, "KEEP_LEFT", 500.0))
+        org.junit.Assert.assertNull(RouteGuidancePolicy.early(listOf(sec(1700.0, "STRAIGHT")), 100.0, 2000.0, "KEEP_RIGHT", 500.0))
+        org.junit.Assert.assertNull(RouteGuidancePolicy.early(listOf(right), 1720.0, 2000.0, "KEEP_RIGHT", 500.0))
+    }
 }

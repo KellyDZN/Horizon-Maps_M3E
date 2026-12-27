@@ -8848,7 +8848,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 roadFastAt = nowRoad; roadFastFor = cur.off
                 roadFastNow = fix?.let { f -> try { map.roadAt(f.pos, f.heading)?.cls } catch (e: Throwable) { null } }?.let { it.startsWith("motorway") || it.startsWith("trunk") } == true
             }
-            val seenFast = cur.exitNo.isNotBlank() || roadFastNow
+            // (the route's own data and a speed no other road has count too: at speed the map often hasn't drawn the road yet)
+            val refNow = ins.getOrNull(k - 1)?.let { it.ref.ifBlank { it.street } }.orEmpty()
+            val seenFast = cur.exitNo.isNotBlank() || roadFastNow || (fix?.speed ?: 0.0) > 31.0 || (refNow.isNotBlank() && RoadSigns.kind(refNow) == RoadSigns.Kind.MOTORWAY)
             val fastRoad = seenFast || (laneFastFor == cur.off && laneFast)
             laneFast = fastRoad; laneFastFor = cur.off
             // (how early they show: Settings > HUD > Lanes)
@@ -8856,11 +8858,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val realSec = if (d < laneFrom && !arriving) r.lanes.filter {
                 // a section has to run up to this junction: one ending well before it belongs to a junction on the way (an
                 // earlier slip road), and lit its exit lane as if that were the turn to take
-                progress < it.end + 5 && it.end > cur.off - 60 && it.end < cur.off + 200 &&
+                !it.way && progress < it.end + 5 && it.end > cur.off - 60 && it.end < cur.off + 200 &&
                     // nor one that belongs to the turn after this (two roundabouts close together: the second one's lanes were shown
                     // on the way into the first, Reddit)
                     (nxt == null || nxt.off - cur.off < 15.0 || it.end < nxt.off - 10.0 || abs(it.end - cur.off) < abs(it.end - nxt.off))
-            }.sortedWith(compareByDescending<LaneSec> { it.lanes.size }.thenBy { abs(it.end - cur.off) }).firstOrNull() else null
+            }.sortedWith(compareByDescending<LaneSec> { it.lanes.size }.thenBy { abs(it.end - cur.off) }).firstOrNull()
+                ?: RouteGuidancePolicy.early(r.lanes, progress, cur.off, cur.maneuver, if (fastRoad) 500.0 else 150.0) else null
             // for the feedback report: the lane list in use, as the route data gives it (so a junction with the wrong arrows can be
             // traced to the data or the app)
             laneNote = realSec?.let { s0 ->
@@ -8882,8 +8885,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 speak(L.t(if (imperial) "In about a mile, {0}" else "In about one and a half kilometres, {0}", laneMove ?: laneAdv))
             }
             // a junction with turning lanes on the way, where you go straight on: which lanes to stay in
-            val pass = if (light || !prefs.b(PreferenceKeys.LANES_STRAIGHT, true)) null
-                else RouteGuidancePolicy.passing(r.lanes, progress, cur.off, if (fastRoad) laneFrom * 0.5 else laneFrom * 0.35)
+            // (at every update: worked out only once a second it came and went between them)
+            val pass = if (!prefs.b(PreferenceKeys.LANES_STRAIGHT, true)) null
+                else RouteGuidancePolicy.passing(r.lanes, progress, cur.off, if (fastRoad) laneFrom * 0.5 else laneFrom * 0.35)?.takeIf { it !== realSec }
             updateTurnArrow(r, if (onApproach) k + 100_000 else k, cur, d, arriving)
             // (after an unnamed slip road the step's "street" is the exit sign's text, not a road: the map's own name is used then)
             onRoad = ins.getOrNull(k - 1)?.let { st -> if (st.exitNo.isNotBlank() || st.maneuver.uppercase().contains("RAMP")) "" else st.street } ?: ""

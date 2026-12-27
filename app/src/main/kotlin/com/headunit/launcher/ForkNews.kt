@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 11
+    const val NUMBER = 12
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,11 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Spuren ohne Flackern", "Lanes without flicker", listOf(
+            Item("fix", "Spuranzeige flackerte" to "An Kreuzungen, die du geradeaus überquerst, ging die Spuranzeige ständig an und aus. Sie bleibt jetzt ruhig stehen.", "Lanes flickered" to "At junctions you cross straight on, the lanes kept coming and going. They stay put now."),
+            Item("turn", "Mehr Spuren" to "Auch Spuren an Ausfahrten und Kreuzen unterwegs und an Autobahnteilungen, an denen sie schon vor dem Abzweig enden. Auf Autobahnen erscheinen sie früher.", "More lanes" to "Also the lanes at exits and junctions along the way and where a motorway splits, when they end before the turn itself. On motorways they show earlier."),
+            Item("speed", "Tempolimit bleibt stehen" to "Bei kurzen Lücken in den Kartendaten verschwindet das Limit nicht mehr.", "The limit stays" to "Short gaps in the map data no longer make the limit disappear."),
+        )),
         Release("27.12.2026", "Neue HUDs zum Verschieben", "New displays you can move", listOf(
             Item("speed", "Neuer Tacho" to "Zwei Designs mit kräftigem Bogen: schlicht oder mit deinem Schnitt innen. Das Limit steht als Schild unten im Tacho, das nächste Limit klein oben in der Ecke.", "New speedometer" to "Two designs with a bold arc: plain, or with your average inside it. The limit is a plate at the bottom of the dial, the next one small in its top corner."),
             Item("clock", "Neue Average HUD" to "Bogen, Segmente oder Zeit groß, mit großer Zeit-Pille. Aufgeklappt mit Verlauf, Rausgefahren, Verloren, Stau und Pause. Zum Zurücksetzen den kleinen Knopf eine Sekunde halten.", "New average display" to "Arc, segments or the time large, with a big pill for the time. Opened it shows how the balance went, time made up, lost, in traffic and on breaks. Hold the small button for a second to reset."),

@@ -44,7 +44,8 @@ private val HOUSE_NUMBER_STREET = Regex("^\\d+[a-z]?(?:[-/]\\d+[a-z]?)?\\s+\\p{L
 /** A live incident. [mag]: how much it holds traffic up, 0 unknown, 1 minor, 2 moderate, 3 major (TomTom's magnitude / Mapbox's impact). */
 class Incident(val id: String, val cat: String, val text: String, val delaySec: Int, val pts: List<LL>, val mag: Int = 0)
 class Lane(val dirs: List<String>, val follow: String?)
-class LaneSec(val off: Double, val end: Double, val lanes: List<Lane>)
+/** [way]: at a junction on the way, not at a turn of the route's own. */
+class LaneSec(val off: Double, val end: Double, val lanes: List<Lane>, val way: Boolean = false)
 
 class Route(
     val pts: List<LL>,

@@ -588,6 +588,22 @@ object MapboxRest {
         }
     }
 
+    /**
+     * The lanes at a junction. Mapbox marks the ones you can use ("valid") and, of those, the ones to be in ("active"): when it picks
+     * some, only those are lit (two lanes lit where the road is really keep-left came from using every valid one).
+     */
+    private fun lanesOf(lanes: JSONArray, leftHand: Boolean): List<Lane> {
+        val anyActive = (0 until lanes.length()).any { n -> lanes.getJSONObject(n).let { it.optBoolean("valid", false) && it.optBoolean("active", false) } }
+        return (0 until lanes.length()).map { n ->
+            val ln = lanes.getJSONObject(n)
+            val ind = ln.optJSONArray("indications") ?: JSONArray()
+            val dirs = (0 until ind.length()).map { laneDir(ind.optString(it), leftHand) }.distinct().ifEmpty { listOf("STRAIGHT") }
+            val vi = ln.optString("valid_indication")
+            val use = ln.optBoolean("valid", false) && (!anyActive || ln.optBoolean("active", false))
+            Lane(dirs, if (use) (if (vi.isNotBlank()) laneDir(vi, leftHand) else dirs.first()) else null)
+        }
+    }
+
     private fun laneDir(ind: String, leftHand: Boolean): String = when (ind) {
         "uturn" -> if (leftHand) "RIGHT_U_TURN" else "LEFT_U_TURN"
         "sharp left" -> "SHARP_LEFT"; "left" -> "LEFT"; "slight left" -> "SLIGHT_LEFT"
@@ -631,6 +647,8 @@ object MapboxRest {
         // what each stretch would take with no traffic (from Mapbox's free-flow speed), -1 where it isn't given
         val segFree = ArrayList<Double>()
         val limits = ArrayList<LimitSec>()
+        // (how many limits there were at the last piece known to have no limit)
+        var noLimitAt = -1
         val incidents = ArrayList<Incident>()
         val legs = r.optJSONArray("legs") ?: JSONArray()
         var legStart = 0.0
@@ -752,17 +770,7 @@ object MapboxRest {
                     try {
                         val lanes = s.optJSONArray("intersections")?.optJSONObject(0)?.optJSONArray("lanes")
                         if (lanes != null && lanes.length() >= 2 && type != "depart" && type != "arrive") {
-                            // Mapbox marks the lanes you can use ("valid") and, of those, the ones to be in ("active"): when it picks
-                            // some, only those are lit (two lanes lit where the road is really keep-left came from using every valid one)
-                            val anyActive = (0 until lanes.length()).any { n -> lanes.getJSONObject(n).let { it.optBoolean("valid", false) && it.optBoolean("active", false) } }
-                            val out = (0 until lanes.length()).map { n ->
-                                val ln = lanes.getJSONObject(n)
-                                val ind = ln.optJSONArray("indications") ?: JSONArray()
-                                val dirs = (0 until ind.length()).map { laneDir(ind.optString(it), leftHand) }.distinct().ifEmpty { listOf("STRAIGHT") }
-                                val vi = ln.optString("valid_indication")
-                                val use = ln.optBoolean("valid", false) && (!anyActive || ln.optBoolean("active", false))
-                                Lane(dirs, if (use) (if (vi.isNotBlank()) laneDir(vi, leftHand) else dirs.first()) else null)
-                            }
+                            val out = lanesOf(lanes, leftHand)
                             // shown from 300 m out, but never before a junction still to be passed on the way (with two slip roads close
                             // together, the second one's lanes lit up at the first and made it look like the exit to take)
                             var from = max(prevOff * k, at - 300.0)
@@ -772,6 +780,17 @@ object MapboxRest {
                         }
                     } catch (e: Exception) { }
                 }
+                // the junctions passed on the way to the next turn, where lanes turn off: they were left out, so lanes only ever showed at turns
+                try {
+                    val ints = s.optJSONArray("intersections")
+                    if (ints != null) for (ii in 1 until ints.length()) {
+                        val x = ints.getJSONObject(ii); val la = x.optJSONArray("lanes") ?: continue
+                        val gi = x.optInt("geometry_index", -1)
+                        if (la.length() < 2 || gi < 0 || legPtStart + gi >= cum.size) continue
+                        val end = cum[legPtStart + gi]; val out = lanesOf(la, leftHand)
+                        if (out.any { it.follow != null } && out.any { it.follow == null }) laneSecs += LaneSec(max(at, end - 300.0), end, out, way = true)
+                    }
+                } catch (e: Exception) { }
                 prevOff = off
                 off += s.optDouble("distance", 0.0)
                 // the last lane-marked junction along this step (other than where it starts), passed before the next turn: an
@@ -809,12 +828,15 @@ object MapboxRest {
                 segFree += if (ffKmh > 3.0 && dm >= 0.0) dm / (ffKmh / 3.6) else -1.0
                 val idx = legPtStart + i
                 val spd = ms?.optJSONObject(i)
+                if (spd != null && spd.optBoolean("none", false)) noLimitAt = limits.size
                 if (spd != null && spd.has("speed") && idx + 1 < cum.size) {
                     val v = spd.optDouble("speed", -1.0)
                     val mps = if (spd.optString("unit") == "mph") v * 0.44704 else v / 3.6
                     if (v > 0 && mps < 70) {
                         val lastL = limits.lastOrNull()
-                        if (lastL != null && kotlin.math.abs(lastL.ms - mps) < 0.05 && kotlin.math.abs(lastL.end - cum[idx]) < 1.0) limits[limits.size - 1] = LimitSec(lastL.off, cum[idx + 1], mps)
+                        // (the same limit goes on after a short piece Mapbox has none for: the sign went off and on again at junctions. Not
+                        // over a piece it says has no limit)
+                        if (lastL != null && kotlin.math.abs(lastL.ms - mps) < 0.05 && cum[idx] - lastL.end < (if (noLimitAt == limits.size) 1.0 else 1000.0)) limits[limits.size - 1] = LimitSec(lastL.off, cum[idx + 1], mps)
                         else limits += LimitSec(cum[idx], cum[idx + 1], mps)
                     }
                 }

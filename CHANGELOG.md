@@ -155,6 +155,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Lanes at junctions you cross straight on no longer flicker, and more of them show: at exits along the way, and at motorway splits where they end before the turn itself
+- Speed limit: it stays when the route's data has a short gap with the same limit on both sides
 - Music button: it can be slid right down to the speedometer again, and the weather circle makes way for it
 - Weather circle: the sign and the unit no longer touch the ring
 - The What's new page and the windows at the start use the app's own lettering throughout
