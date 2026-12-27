@@ -954,31 +954,33 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
             else L.t("The colour behind the next turn. The writing stays white"), wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
         SToggle(prefs, L.t("Road signs on the turn card"), "uksigns", true)
         SToggle(prefs, L.t("Living turn card"), "livecard", true, L.t("Grows and glows as the turn gets close"))
-        SToggle(prefs, L.t("Lane guidance on the turn card"), "lanestrip", true)
-        if (prefs.b(PreferenceKeys.LANE_STRIP, true)) SChoice(L.t("Lane guidance style"), listOf("road" to L.t("Road picture"), "classic" to L.t("Classic strip")),
-            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "classic") "classic" else "road",
-            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "classic") L.t("The small lane strip at every junction")
-            else L.t("The road ahead in perspective with the arrows painted on it and the lane you need lit")) { prefs.put(PreferenceKeys.LANE_STYLE, it) }
         SChoice(L.t("Next turn on the turn card"), listOf("close" to L.t("When close"), "always" to L.t("Always"), "off" to L.t("Off")), prefs.s(PreferenceKeys.THEN_MODE, "close"),
             when (prefs.s(PreferenceKeys.THEN_MODE, "close")) { "close" -> L.t("Only when the turn after comes straight after (within about 15 seconds)"); "always" -> L.t("The turn after the next one, all the time"); else -> null }) { prefs.put(PreferenceKeys.THEN_MODE, it) }
         if (prefs.s(PreferenceKeys.THEN_MODE, "close") != "off") SChoice(L.t("Shown as"), listOf("row" to L.t("A line under the card"), "icon" to L.t("A small arrow")), prefs.s(PreferenceKeys.THEN_STYLE, "row")) { prefs.put(PreferenceKeys.THEN_STYLE, it) }
     }
-    SGroup(L.t("Lanes and junctions")) {
+    CompositionLocalProvider(LocalFork provides true) { SGroup(L.t("Lanes"), footer = L.t("Small roads often have no lane data")) {
+        val on = prefs.b(PreferenceKeys.LANE_STRIP, true); val straight = prefs.b(PreferenceKeys.LANES_STRAIGHT, true)
+        if (on) Segment {
+            val c = navVw(LocalVw.current)
+            Column(Modifier.fillMaxWidth().padding(14.dp).background(c.surface.copy(alpha = 1f), RoundedCornerShape(26.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Words(Geo.maneuverText("TURN_RIGHT"), 14.sp, c.text, Modifier.padding(start = 8.dp)); LanesSample(false)
+                if (straight) { Words(L.t("Next junction: straight on"), 14.sp, c.text, Modifier.padding(start = 8.dp, top = 4.dp)); LanesSample(true) }
+            }
+        }
+        SToggle(prefs, L.t("Lanes on the turn card"), PreferenceKeys.LANE_STRIP, true)
+        if (on) SToggle(prefs, L.t("Also when going straight on"), PreferenceKeys.LANES_STRAIGHT, true, L.t("At junctions you cross without turning, when some lanes only turn off"))
+        if (on) SChoice(L.t("Show lanes from"), listOf("late" to L.t("Late"), "normal" to L.t("Usual"), "early" to L.t("Early")), prefs.s(PreferenceKeys.LANE_WHEN, "normal"),
+            prefs.s(PreferenceKeys.LANE_WHEN, "normal").let { w -> val (a, b) = when (w) { "late" -> 500.0 to 1200.0; "early" -> 1500.0 to 3000.0; else -> 1000.0 to 1900.0 }; Geo.fmtDist(a, mi) + " · " + L.t("Motorway") + " " + Geo.fmtDist(b, mi) }) { prefs.put(PreferenceKeys.LANE_WHEN, it) }
+        if (on && turnDesign(engine) == "stock") SChoice(L.t("Lane guidance style"), listOf("road" to L.t("Road picture"), "classic" to L.t("Classic strip")),
+            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "classic") "classic" else "road",
+            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "classic") L.t("The small lane strip at every junction")
+            else L.t("The road ahead in perspective with the arrows painted on it and the lane you need lit")) { prefs.put(PreferenceKeys.LANE_STYLE, it) }
+    } }
+    SGroup(L.t("Junctions")) {
         SToggle(prefs, L.t("Junction pictures"), PreferenceKeys.JUNCTION_PICS, false, L.t("Mapbox's pictures of motorway junctions, with the lanes to use, in the last kilometre. Only where Mapbox has them, and only for Mapbox accounts it offers them to: if none ever show, yours doesn't have them"))
-        SToggle(prefs, L.t("Lanes on the map"), "lanemap", true)
-        if (prefs.b(PreferenceKeys.LANEMAP, true)) SPictureChoice(
-            L.t("Lanes shown as"),
-            when (prefs.s(PreferenceKeys.LANE_MAP_STYLE, "lit")) {
-                "closeup" -> L.t("A drawn picture of the junction's lanes under the turn card for the last 400 m. Nothing drawn on the map")
-                "sign" -> L.t("A sign over the road at the junction, with the lanes to use lit up")
-                else -> L.t("The lane to use lit up on the road. On motorways, where the real lanes are known, the route line moves into it")
-            },
-            listOf("lit" to L.t("Lit lane"), "closeup" to L.t("Close-up picture"), "sign" to L.t("Sign")), prefs.s(PreferenceKeys.LANE_MAP_STYLE, "lit"), { id, c -> lanePicture(id, c) },
-        ) { prefs.put(PreferenceKeys.LANE_MAP_STYLE, it) }
-        SToggle(prefs, L.t("Zoom in on lanes before a junction"), "laneview", true)
         SToggle(prefs, L.t("Junction close-up"), "junctionview", true, L.t("At slip roads, motorway exits, forks and lane splits the view moves closer and a little flatter for the last 200 m"))
         SToggle(prefs, L.t("Close road view"), PreferenceKeys.CLOSE_VIEW, false, L.t("Keeps the map close behind you with the lane markings showing, not just near junctions. It eases back out a little at motorway speeds so you can still see ahead"))
-        if (prefs.b(PreferenceKeys.LANE_VIEW, true) || prefs.b(PreferenceKeys.JUNCTION_VIEW, true))
+        if (prefs.b(PreferenceKeys.JUNCTION_VIEW, true))
             SChoice(L.t("Junction zoom"), listOf("-1" to L.t("Further"), "0" to L.t("Usual"), "1" to L.t("Closer"), "2" to L.t("Closest")), prefs.s(PreferenceKeys.JUNCTION_ZOOM, "0"),
                 L.t("How close the map zooms in for turns, lanes and junctions. Further keeps more of the roads round them in view; Closer helps on a small screen")) { prefs.put(PreferenceKeys.JUNCTION_ZOOM, it) }
     }
@@ -1696,6 +1698,15 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
                 prefs.s(PreferenceKeys.MUSIC_HUD, "5"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }
             if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
+            val side = if (!prefs.b(PreferenceKeys.WX_HUD, true)) "off" else if (prefs.s(PreferenceKeys.WX_HUD_SIDE, "right") == "left") "left" else "right"
+            SDesigns(L.t("Weather while navigating"), L.t("The weather, rain and ice ahead in a circle. Swipe: change, tap: more, hold: move (upright screen)"),
+                listOf("right" to L.t("Right"), "left" to L.t("Left"), "off" to L.t("Off")), side, SampleSize(190, 150, 230, 182),
+                { prefs.put(PreferenceKeys.WX_HUD, it != "off"); if (it != "off") prefs.put(PreferenceKeys.WX_HUD_SIDE, it) }) { if (it == "off") OffSample() else { MapGround(); WeatherHudSample(it == "right", prefs.i(PreferenceKeys.WX_HUD_Y, -1)) } }
+            if (side != "off") {
+                val y = prefs.i(PreferenceKeys.WX_HUD_Y, -1)
+                SChoice(L.t("Height of the weather circle"), listOf("auto" to L.t("Automatic"), "own" to L.t("Custom")), if (y < 0) "auto" else "own", null) { prefs.put(PreferenceKeys.WX_HUD_Y, if (it == "auto") -1 else 500) }
+                if (y >= 0) SSlider(L.t("Height"), 100f - y / 10f, 0f..100f, " %", reset = 50f) { prefs.put(PreferenceKeys.WX_HUD_Y, 1000 - it * 10) }
+            }
             SDesigns(L.t("Waze alerts"), L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country"),
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"),
                 prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(186, 104, 186, 104), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
@@ -2331,39 +2342,6 @@ private fun MapColoursPicker(value: String, only: Set<String>? = null, onPick: (
 
 
 // ------------------------------------------------------------------ pictures for the choices, and the map preview
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.lanePicture(id: String, c: Vw) {
-    val w = size.width; val h = size.height
-    drawRect(Color(0xFF2A3042))
-    when (id) {
-        "lit" -> {
-            // three lanes seen ahead, the middle one lit green
-            val road = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.2f, h); lineTo(w * 0.8f, h); lineTo(w * 0.62f, 0f); lineTo(w * 0.38f, 0f); close() }
-            drawPath(road, Color(0xFF596274))
-            val lit = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.4f, h); lineTo(w * 0.6f, h); lineTo(w * 0.54f, 0f); lineTo(w * 0.46f, 0f); close() }
-            drawPath(lit, Color(0xFF34C759).copy(alpha = 0.75f))
-            for (f in listOf(0.4f, 0.6f)) drawLine(Color.White, androidx.compose.ui.geometry.Offset(w * f, h), androidx.compose.ui.geometry.Offset(w * (0.5f + (f - 0.5f) * 0.4f), 0f), 2f)
-        }
-        "closeup" -> {
-            drawRoundRect(Color(0xFF1C2130), androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.12f), androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.76f), androidx.compose.ui.geometry.CornerRadius(10f))
-            for ((i, on) in listOf(false, true, true).withIndex()) {
-                val x = w * (0.28f + i * 0.22f)
-                drawLine(if (on) Color.White else Color(0xFF6A7184), androidx.compose.ui.geometry.Offset(x, h * 0.72f), androidx.compose.ui.geometry.Offset(x, h * 0.32f), 5f)
-                drawLine(if (on) Color.White else Color(0xFF6A7184), androidx.compose.ui.geometry.Offset(x - 7f, h * 0.42f), androidx.compose.ui.geometry.Offset(x, h * 0.3f), 5f)
-                drawLine(if (on) Color.White else Color(0xFF6A7184), androidx.compose.ui.geometry.Offset(x + 7f, h * 0.42f), androidx.compose.ui.geometry.Offset(x, h * 0.3f), 5f)
-            }
-        }
-        else -> {
-            // a blue gantry sign over the road
-            drawRect(Color(0xFF596274), androidx.compose.ui.geometry.Offset(w * 0.3f, h * 0.55f), androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.45f))
-            drawRoundRect(Color(0xFF1E5BC6), androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.1f), androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.38f), androidx.compose.ui.geometry.CornerRadius(6f))
-            for (i in 0..2) {
-                val x = w * (0.3f + i * 0.2f)
-                drawLine(if (i == 0) Color(0xFF8FB0E8) else Color.White, androidx.compose.ui.geometry.Offset(x, h * 0.42f), androidx.compose.ui.geometry.Offset(x, h * 0.18f), 4f)
-            }
-        }
-    }
-}
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.speedPicture(id: String, c: Vw) {
     val w = size.width; val h = size.height

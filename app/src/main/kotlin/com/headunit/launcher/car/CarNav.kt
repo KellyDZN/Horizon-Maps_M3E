@@ -407,6 +407,7 @@ class CarNavSession : Session() {
         map.setFont(prefs.s(PreferenceKeys.MAP_FONT, ""))
         map.setLabels(prefs.b(PreferenceKeys.STREET_CASE, true), prefs.s(PreferenceKeys.TOWN_LOOK, "pill"), prefs.s(PreferenceKeys.SIGN_COLS, "road") == "theme")
         map.setRoadLight(prefs.s(PreferenceKeys.ROAD_LIGHT, "2"))
+        map.setPinLook(prefs.s(PreferenceKeys.MAP_PINS, "shape"))
         map.setCustom(mapCols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
         map.setCameraSize(prefs.i(PreferenceKeys.CAM_SIZE, 100))
         map.setHazardSize(prefs.i(PreferenceKeys.HAZ_SIZE, 100))

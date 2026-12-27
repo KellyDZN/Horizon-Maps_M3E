@@ -30,7 +30,7 @@ internal object Hsl {
 data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: Int, val light: Int, val dark: Boolean,
                        val accentOwn: Int? = null, val mapOwn: Map<String, String>? = null,
                        /** The map colours it had before they became neutral, to find maps still saved with them. */
-                       val mapBefore: Map<String, String>? = null) {
+                       val mapBefore: List<Map<String, String>>? = null) {
     val own: Boolean get() = id.startsWith("own:")
     /** The app as it always was: none of its colours are touched. */
     val plain: Boolean get() = id == "blue"
@@ -74,13 +74,16 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
     /** The route's colour in the map colours before that, to find maps still saved with it. */
     internal val oldRoute: String? get() = (mapOwn ?: made())["route"]
 
-    private fun made(): Map<String, String> {
+    /** Every set of map colours it had before. */
+    internal val befores: List<Map<String, String>> get() = mapBefore ?: listOf(made(true))
+
+    private fun made(before: Boolean = false): Map<String, String> {
         // (a route in the colours of slow and standing traffic would look like a queue: lighter then)
         val near = listOf(0, 40).any { val d = ((hue - it) % 360 + 360) % 360; minOf(d, 360 - d) < 24 }
         val route = Hsl.of(h + if (near) 0 else 14, minOf(1.0, maxOf(0.05, k)), (if (near) 0.82 else 0.60) + 0.05 * v)
         val parts = if (dark) mapOf("land" to c(h, 0.16, 0.034 + 0.012 * v), "green" to c(h, 0.15, 0.062 + 0.012 * v), "buildings" to c(h, 0.14, 0.078 + 0.012 * v), "water" to c(h, 0.30, 0.150 + 0.03 * v), "roads" to c(h, 0.17, 0.165 + 0.03 * v))
             else mapOf("land" to c(h, 0.12, 0.062 + 0.02 * v), "green" to c(h, 0.12, 0.105 + 0.02 * v), "buildings" to c(h, 0.12, 0.092 + 0.02 * v), "water" to c(h, 0.22, 0.200 + 0.04 * v), "roads" to c(h, 0.12, 0.205 + 0.03 * v))
-        return (parts + mapOf("main" to c(h, 0.62, 0.62 + 0.05 * v), "route" to route)).mapValues { Hsl.hex(it.value) }
+        return (parts + mapOf("main" to (if (before) c(h, 0.62, 0.62 + 0.05 * v) else ThemePresets.way(hue, sat, dark, v)), "route" to route)).mapValues { Hsl.hex(it.value) }
     }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("h", hue).put("s", sat).put("b", light).put("d", dark)
@@ -90,7 +93,10 @@ object ThemePresets {
     private fun m(land: String, water: String, green: String, roads: String, main: String, buildings: String, route: String) =
         mapOf("land" to "#$land", "water" to "#$water", "green" to "#$green", "roads" to "#$roads", "main" to "#$main", "buildings" to "#$buildings", "route" to "#$route")
 
-    /** The normal night map in the preset's hue, but nearly grey; its main roads and the route keep their colour. */
+    /** Motorways and main roads: grey, so that only the route has a colour. (The map's night light takes about a third of it; darker where the route itself is nearly white.) */
+    internal fun way(hue: Int, sat: Int, dark: Boolean, v: Double = 0.0): Int = Hsl.of(hue.toDouble(), 0.06 * sat / 70.0, (if (sat < 15) 0.37 else if (dark) 0.48 else 0.50) + 0.04 * v)
+
+    /** The normal night map in the preset's hue, but nearly grey; the route keeps its colour. */
     private fun calm(hue: Int, sat: Int, map: Map<String, String>): Map<String, String> {
         val k = sat / 70.0; val h = hue.toDouble()
         fun c(s: Double, l: Double) = Hsl.hex(Hsl.of(h, s * k, l))
@@ -98,7 +104,7 @@ object ThemePresets {
     }
 
     private fun two(id: String, name: String, hue: Int, sat: Int, accent: Long, darkAccent: Long, map: Map<String, String>, darkMap: Map<String, String>) = listOf(
-        ThemePreset(id, name, hue, sat, 50, false, accent.toInt(), calm(hue, sat, map), map), ThemePreset("dark_$id", name, hue, sat, 50, true, darkAccent.toInt(), darkMap))
+        ThemePreset(id, name, hue, sat, 50, false, accent.toInt(), calm(hue, sat, map) + ("main" to Hsl.hex(way(hue, sat, false))), listOf(map, calm(hue, sat, map))), ThemePreset("dark_$id", name, hue, sat, 50, true, darkAccent.toInt(), darkMap + ("main" to Hsl.hex(way(hue, sat, true))), listOf(darkMap)))
 
     /** The ones that come with the app: seven colours, then the same seven dark. [ThemePreset.name] is in English. */
     val builtIn: List<ThemePreset> = listOf(
@@ -144,7 +150,7 @@ object ThemePresets {
         if (!prefs.has(PreferenceKeys.CUSTOM_NIGHT)) return
         val now = CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""))
         // (and one from before the colours became neutral is put into the new ones)
-        all(prefs).firstOrNull { it.mapBefore != null && norm(CustomLook.Spec(it.mapBefore - "route", null)).first == norm(now).first }?.let { prefs.put(PreferenceKeys.CUSTOM_NIGHT, it.map.toJson()); return }
+        all(prefs).firstOrNull { p -> p.befores.any { norm(CustomLook.Spec(it - "route", null)).first == norm(now).first } }?.let { prefs.put(PreferenceKeys.CUSTOM_NIGHT, it.map.toJson()); return }
         val p = all(prefs).firstOrNull { norm(it.map).first == norm(now).first && it.oldRoute.equals(now.route, true) && !it.map.route.equals(now.route, true) } ?: return
         prefs.put(PreferenceKeys.CUSTOM_NIGHT, p.map.toJson())
     }

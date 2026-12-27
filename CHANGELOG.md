@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Weather while navigating: a circle at the side of the map with the weather, how much rain or snow falls and how icy it may get; swipe it to change. When something comes up on the way it says where and how much. Tap it for the weather along the route, hold it to move it up or down
+- Pins on the map: home, work, saved places, stops, the parked car and the destination in two new designs, each kind with its own colour
+- Lanes also show at junctions you cross straight on when other lanes turn off, with a choice of how early they appear
 - Turn card: four new designs, lower and with less text, to pick from under Settings, HUD. Arrows with depth, a ring that fills as the turn gets closer, road numbers as signs, motorway exit numbers on a blue sign, and the lanes along the bottom of the same card. Long street names get the whole width instead of running into what's beside them
 - Roundabouts: the turn card's picture shows the roundabout as it really is, with every exit you pass and your exit's number
 - The list of turns: arrow, road and distance only, on a line down the side. A second page, Overview, shows the whole route by its longer roads
@@ -79,6 +82,11 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Lanes are shown on the turn card only; the lit lane on the road, the close-up picture and the sign over the road are gone
+- All weather displays also show how much rain (mm) or snow (cm) falls
+- Home screen: the last trip as a large card with a Go button, the ones before it as a slim list
+- Live notification: the arrow in a ring that fills, arrival and time left, and a bar with traffic and stops
+- Motorways and main roads are neutral grey on the map, so only the route has colour
 - Turn card: a card with round corners instead of a pill, bold lettering in the app's own font, larger arrows and ring. The lanes to take are filled in colour, the others grey; long road names get a second line instead of being cut short
 - The list of turns: the turn card stays on top and grows downwards, with the steps or the overview under it
 - App colours: cards, tiles and edges are nearly grey in all of them, and the normal night maps darker and calmer; the route, the arrows and the buttons keep their colour
@@ -138,6 +146,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- The What's new page and the windows at the start use the app's own lettering throughout
 - A drive's minutes: a stop with the pause button on no longer counts as time lost, and the first new route after a stop or with another destination is counted correctly
 - Road numbers on the map: motorways and main roads have their A and B again, and B roads their yellow sign
 - The dot in the towns' pills is round

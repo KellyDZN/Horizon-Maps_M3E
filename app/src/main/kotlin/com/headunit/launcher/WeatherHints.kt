@@ -5,7 +5,9 @@ object WeatherHints {
     /** One hour: when it starts, degrees, the weather code, the chance of rain or snow (%), how much of it (mm; cm of snow), gusts (km/h), humidity (%). */
     class Hour(val ms: Long, val temp: Double, val code: Int, val chance: Int, val mm: Double = 0.0, val snowCm: Double = 0.0, val gust: Double = 0.0, val humid: Int = 0, val day: Boolean = true)
     /** [kind]: "thunder", "ice", "snow", "wind", "rain" or "dry"; from the [from]th hour to the end of the [to]th. [guess]: worked out here, not the weather service's own figure. */
-    data class Hint(val kind: String, val percent: Int, val from: Int, val to: Int, val guess: Boolean, val gust: Int = 0)
+    data class Hint(val kind: String, val percent: Int, val from: Int, val to: Int, val guess: Boolean, val gust: Int = 0,
+        /** What falls in all of it: mm of rain, or cm of snow for "snow". */
+        val amount: Double = 0.0)
 
     private fun snowy(h: Hour) = h.snowCm > 0.0 || h.code in 71..77 || h.code in 85..86
     /** How likely each thing is in the [i]th of [l], whose hours before it say what has fallen already. */
@@ -42,7 +44,8 @@ object WeatherHints {
             var a = top; var b = top
             while (a > 0 && of(a - 1) >= best / 2) a--
             while (b < l.size - 1 && of(b + 1) >= best / 2) b++
-            return Hint(kind, if (guess) five(best) else Math.round(best).toInt(), a, b, guess, if (kind == "wind") Math.round((a..b).maxOf { l[it].gust }).toInt() else 0)
+            return Hint(kind, if (guess) five(best) else Math.round(best).toInt(), a, b, guess, if (kind == "wind") Math.round((a..b).maxOf { l[it].gust }).toInt() else 0,
+                if (kind == "rain" || kind == "thunder") (a..b).sumOf { l[it].mm } else if (kind == "snow") (a..b).sumOf { l[it].snowCm } else 0.0)
         }
         val out = listOfNotNull(
             span("thunder", true, 15.0) { if (stormy(l[it])) l[it].chance * 0.8 else 0.0 },

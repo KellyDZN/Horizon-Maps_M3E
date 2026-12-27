@@ -39,6 +39,9 @@ internal object ForkDefaults {
         PreferenceKeys.STREET_CASE to "true",
         PreferenceKeys.TOWN_LOOK to "pill",
         PreferenceKeys.ROAD_LIGHT to "2",
+        PreferenceKeys.MAP_PINS to "shape",
+        PreferenceKeys.WX_HUD to "true",
+        PreferenceKeys.WX_HUD_SIDE to "right",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
 
@@ -51,5 +54,5 @@ internal object ForkDefaults {
 
     /** Back to the standard design. Places, contacts, keys, trips and your own saved colours stay. */
     fun reset(prefs: Prefs) = prefs.clear(own.keys + listOf(PreferenceKeys.CUSTOM_NIGHT, PreferenceKeys.CUSTOM_DAY, PreferenceKeys.CUSTOM_BASE, PreferenceKeys.CUSTOM_ROUTE_W,
-        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.APP_STYLE))
+        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.WX_HUD_Y, PreferenceKeys.APP_STYLE))
 }

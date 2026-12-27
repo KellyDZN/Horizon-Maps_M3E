@@ -1005,7 +1005,7 @@ object Weather {
             num("precipitation", i), num("snowfall", i), num("wind_gusts_10m", i), num("relative_humidity_2m", i).toInt(), num("is_day", i) > 0.5) }
     }
 
-    class Hour(val label: String, val temp: Double, val code: Int, val rain: Int)
+    class Hour(val label: String, val temp: Double, val code: Int, val rain: Int, val mm: Double = 0.0, val cm: Double = 0.0)
     class Day(val label: String, val code: Int, val max: Double, val min: Double)
     class Forecast(
         val temp: Double, val feels: Double, val code: Int, val windKmh: Double,
@@ -1015,7 +1015,7 @@ object Weather {
     fun forecast(p: LL): Forecast? = try {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}" +
             "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
-            "&hourly=temperature_2m,weather_code,precipitation_probability" +
+            "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,snowfall" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=6&timezone=auto"
         val j = JSONObject(Http.text(url, connectMs = 10000, readMs = 15000, what = "open-meteo"))
         val cur = j.getJSONObject("current")
@@ -1027,7 +1027,8 @@ object Weather {
         for (i in 0 until times.length()) {
             val t = times.getString(i)
             if (t.substring(0, 13) < nowHour) continue
-            hours += Hour(t.substring(11, 16), temps.getDouble(i), codes.getInt(i), pops.optInt(i, 0))
+            hours += Hour(t.substring(11, 16), temps.getDouble(i), codes.getInt(i), pops.optInt(i, 0),
+                h.optJSONArray("precipitation")?.optDouble(i, 0.0) ?: 0.0, h.optJSONArray("snowfall")?.optDouble(i, 0.0) ?: 0.0)
             if (hours.size >= 12) break
         }
         val d = j.getJSONObject("daily")

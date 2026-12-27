@@ -6,7 +6,7 @@ package com.headunit.launcher
  * the same large source file.
  */
 class Fix(val pos: LL, val heading: Double, val speed: Double, val alt: Double, val acc: Double = 0.0)
-class RouteWx(val minutes: Int, val code: Int, val temp: Double, val rain: Int)
+class RouteWx(val minutes: Int, val code: Int, val temp: Double, val rain: Int, val mm: Double = 0.0, val cm: Double = 0.0)
 
 class TurnInfo(
     val dist: Double, val street: String, val maneuver: String, val thenManeuver: String?, val thenText: String, val lanes: LaneSec? = null,
@@ -35,6 +35,8 @@ class TurnInfo(
     /** The roundabout after this turn ("Then at the roundabout, take the 4th exit"): the way you come in and the way the exit leaves it
      *  (bearings; -1 when unknown), so its small picture points where that exit really goes. */
     val thenRbIn: Double = -1.0, val thenRbOut: Double = -1.0,
+    /** A junction before this turn where you go straight on past turning lanes: its lanes, and how far it is. */
+    val passLanes: LaneSec? = null, val passDist: Double = 0.0,
 )
 /** Countries that use miles for road distances and speeds. */
 val MILES_COUNTRIES = setOf("GB", "US", "PR", "LR", "MM", "IM", "GG", "JE", "VG", "VI", "AG", "DM", "GD", "KN", "LC", "VC", "BS", "KY", "FK", "SH", "WS", "GU", "AS", "MP")

@@ -201,7 +201,6 @@ internal object PreferenceKeys {
     const val FLASH_OUT = "flashout"
     const val FLASH_PCT = "flashpct"
     const val RIBBON = "ribbon"
-    const val LANE_VIEW = "laneview"
     const val JUNCTION_VIEW = "junctionview"
     /** How close the lane view and junction close-up come in: "-1" further, "0" usual, "1" closer, "2" closest (#415). */
     const val JUNCTION_ZOOM = "junctionzoom"
@@ -277,6 +276,16 @@ internal object PreferenceKeys {
     const val MUSIC_OPEN = "musicopen"
     const val MUSIC_Y = "musicy"
     /** Settings > HUD > Turn card design: "stock", "a" (default), "b", "d". */
+    const val LANE_WHEN = "lanewhen"
+    /** Lanes also at junctions passed straight on. */
+    const val LANES_STRAIGHT = "lanesstraight"
+    /** The weather circle on the map while navigating: on or off, its side ("right" or "left"), how far down (0 to 1000), and the page last swiped to. */
+    const val WX_HUD = "wxhud"
+    const val WX_HUD_SIDE = "wxhudside"
+    const val WX_HUD_Y = "wxhudy"
+    const val WX_HUD_PAGE = "wxhudpage"
+    /** The pins on the map: "shape" (each kind its own shape) or "capsule" (round, standing on its name). */
+    const val MAP_PINS = "mappins"
     const val TURN_DESIGN = "turndesign"
     const val WAZE_ALERTS = "wazealerts"
     const val WAZE_CAM = "wazecam"
@@ -358,10 +367,6 @@ internal object PreferenceKeys {
     const val KEEPON_NOROUTE = "keepon_noroute"
     const val LAMPGAP = "lampgap"
     const val LANDMARKS3D = "landmarks3d"
-    const val LANEMAP = "lanemap"
-    /** How lanes show on the map: "lit" (the lane to use lit up; on motorways where the real lanes are known, the route line moves
-     *  into it), "closeup" (a drawn picture of the junction's lanes in a corner of the map) or "sign" (a sign over the road). */
-    const val LANE_MAP_STYLE = "lanemapstyle"
     const val LASTLAT = "lastlat"
     const val LASTLON = "lastlon"
     const val LIMITCHANGE = "limitchange"

@@ -381,7 +381,7 @@ private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: Li
         if (look == "5" && curWx != null && kind != null) {
             val worst = curWx.worst(kind)?.takeIf { it.chance(kind) >= 10 }
             for (p in (points + listOfNotNull(worst)).distinct()) {
-                if (p === worst) tags += NavEngine.RouteTag(-1, p.pos, MapBinding.PinLook("tag", kind, (if (RouteWeather.guess(kind)) "~" else "") + "${p.chance(kind)} %", hintLook(kind).tint.toArgb(), dark, card, true), true)
+                if (p === worst) tags += NavEngine.RouteTag(-1, p.pos, MapBinding.PinLook("tag", kind, (if (RouteWeather.guess(kind)) "~" else "") + "${p.chance(kind)} %" + much(p, kind, f).let { if (it.isEmpty()) "" else " · $it" }, hintLook(kind).tint.toArgb(), dark, card, true), true)
                 else tags += NavEngine.RouteTag(-1, p.pos, MapBinding.PinLook("tag", skySign(p), degrees(p.temp, f), card, ink, card, false), false)
             }
         } else if (sp != null) for (x in list) {
@@ -393,6 +393,15 @@ private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: Li
         engine.showRouteTags(tags + pieces)
     }
 }
+
+/** How much falls at [p] of [kind] in an hour, "" for next to nothing or for ice and wind. */
+private fun much(p: RouteWeather.Point?, kind: String, f: Boolean): String {
+    if (p == null) return ""
+    val snow = kind == "snow"; val v = if (snow) p.cm else if (kind == "rain" || kind == "thunder") p.mm else 0.0
+    return if (v < 0.1) "" else fallen(v, snow, f)
+}
+/** The most of it on the whole way. */
+private fun most(w: RouteWeather, kind: String, f: Boolean) = much(w.points.maxByOrNull { if (kind == "snow") it.cm else it.mm }, kind, f)
 
 private fun skySign(p: RouteWeather.Point) = when {
     p.code in 71..77 || p.code in 85..86 -> "snow"
@@ -414,7 +423,7 @@ private fun Pills(engine: NavEngine, state: PagerState, kinds: List<String>, w: 
                 val town = p?.let { engine.wxTowns[it.cell] }.orEmpty()
                 val time = p?.let { Clock.hm(it.atMs) }.orEmpty()
                 val where = if (n < 10 || p == null) L.t("The whole way") else if (town.isEmpty()) L.t("Around {0}", time) else L.t("Near {0}, around {1}", town, time)
-                HintPill(k, n, RouteWeather.guess(k), where, Modifier.fillMaxWidth())
+                HintPill(k, n, RouteWeather.guess(k), where + (if (n < 10) "" else most(w, k, isImperial(engine.prefs)).let { if (it.isEmpty()) "" else " · $it/h" }), Modifier.fillMaxWidth())
             }
         if (kinds.size > 1) Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             for (i in kinds.indices) {
@@ -441,12 +450,14 @@ private fun Places(engine: NavEngine, points: List<RouteWeather.Point>, kind: St
     val f = isImperial(engine.prefs)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         points.forEachIndexed { i, p ->
-            Column(Modifier.weight(1f).height(92.dp).background(c.tile, ends(i, points.size, 24.dp, 9.dp)).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Column(Modifier.weight(1f).height(106.dp).background(c.tile, ends(i, points.size, 24.dp, 9.dp)).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Words(placeName(engine, points, i).ifEmpty { "–" }, 11.5.sp, c.sub)
                 Icon(skyIcon(p.code, p.day), null, tint = skyTint(p.code, p.day).read(), modifier = Modifier.padding(vertical = 1.dp).size(24.dp))
                 Words(degrees(p.temp, f), 15.sp, c.text)
                 val n = p.chance(kind)
                 if (n >= 10) Words((if (RouteWeather.guess(kind)) "~" else "") + "$n %", 11.5.sp, kindInk(kind)) else Words(Clock.hm(p.atMs), 11.5.sp, c.text)
+                val fall = much(p, if (p.cm >= 0.1) "snow" else "rain", f)
+                Words(fall.ifEmpty { "–" }, 11.5.sp, if (fall.isEmpty()) c.sub else kindInk(if (p.cm >= 0.1) "snow" else "rain"))
             }
         }
     }
@@ -536,7 +547,11 @@ private fun Line(engine: NavEngine, x: Choice, n: Int, all: Int, leaveAt: Long, 
                 Row(Modifier.height(36.dp).background(if (on) h.tint else h.tint.copy(alpha = 0.16f), CircleShape).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ink = if (on) Color(0xFF14162A) else h.tint.read()
                     if (!tight) Icon(h.icon, h.name, tint = ink, modifier = Modifier.size(20.dp))
-                    Words((if (RouteWeather.guess(kind)) "~" else "") + "${x.wx.chance(kind)} %", (if (joy) 14 else 15).sp, ink, Modifier.padding(start = 4.dp))
+                    val fall = most(x.wx, kind, isImperial(engine.prefs))
+                    Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy((-5).dp)) {
+                        Words((if (RouteWeather.guess(kind)) "~" else "") + "${x.wx.chance(kind)} %", (if (fall.isNotEmpty()) 13.5f else if (joy) 14f else 15f).sp, ink)
+                        if (fall.isNotEmpty()) Words(fall, 11.sp, ink)
+                    }
                 }
             }
             if (joy) JoyRing(x.r, 44.dp, Modifier.padding(start = 7.dp))
@@ -599,7 +614,11 @@ private fun RowScope.TallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, 
         if (kind != null && x.wx != null) {
             val h = hintLook(kind); val p = x.wx.chance(kind)
             Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp)).drawBehind { drawRect(h.tint.copy(alpha = 0.16f)); drawRect(h.tint.copy(alpha = 0.4f), size = Size(size.width * p / 100f, size.height)) }, contentAlignment = Alignment.Center) {
-                Figure(h.icon, (if (RouteWeather.guess(kind)) "~" else "") + "$p %", c.text, 15, h.tint.read())
+                val fall = most(x.wx, kind, isImperial(engine.prefs))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-3).dp)) {
+                    Figure(h.icon, (if (RouteWeather.guess(kind)) "~" else "") + "$p %", c.text, 15, h.tint.read())
+                    if (fall.isNotEmpty()) Words(fall, 11.sp, c.text)
+                }
             }
         }
     }

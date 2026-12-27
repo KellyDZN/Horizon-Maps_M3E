@@ -193,10 +193,10 @@ class NavService : Service() {
                 val doing = what(t)
                 val road = t.street.ifBlank { t.sign }
                 val res = arrowRes(t.maneuver, left, roundaboutClockwise)
-                val rest = if (eta == null) "" else eta.arrive + " · " + Geo.fmtDur(eta.secs) + " · " + Geo.fmtDist(eta.dist, imperial)
+                val rest = if (eta == null) "" else L.t("Arrive {0}", eta.arrive) + " · " + Geo.fmtDur(eta.secs) + " · " + Geo.fmtDist(eta.dist, imperial)
                 // (the bar moves in steps of half a percent: finer than that can't be seen)
-                val turn = "$doing|$road|$res|${bar?.muted}|${bar?.points?.size}"
-                val sig = "$dist|$rest|${bar?.let { it.at / 5 }}|$turn"
+                val turn = "$doing|$road|$res|${bar?.muted}|${bar?.halts?.size}|${bar?.jams?.size}"
+                val sig = "$dist|$rest|${bar?.let { it.at / 5 }}|${bar?.ring}|$turn"
                 if (sig == lastSig) return
                 val now = SystemClock.elapsedRealtime()
                 if (turn == lastTurn && lastSig.isNotEmpty() && lastSig != "plain" && now - lastPost < 1000) return
@@ -213,7 +213,7 @@ class NavService : Service() {
                     .setShowWhen(false)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
-                    .setLargeIcon(LiveNav.arrow(ctx, res))
+                    .setLargeIcon(LiveNav.arrow(ctx, res, bar?.ring ?: 0))
                 if (bar == null) b.addAction(closeAction(ctx))
                 else {
                     b.addAction(button(ctx, L.t("End"), ACTION_END))

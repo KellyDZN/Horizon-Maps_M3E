@@ -15,4 +15,13 @@ class TripBarTest {
         assertEquals(0, TripBar(0.0, 5.0, listOf(1.0), false, true).at)
         assertEquals(emptyList<Int>(), TripBar(0.0, 5.0, listOf(1.0), false, true).points)
     }
+
+    @Test fun trafficBecomesPiecesOfTheWholeBar() {
+        val cum = DoubleArray(11) { it * 1000.0 }
+        val jams = TripBar.jams(cum, intArrayOf(0, 0, 1, 1, 0, 2, 0, 0, 0, 0), 10_000.0)
+        assertEquals(listOf(Triple(200, 400, 1), Triple(500, 600, 2)), jams.map { Triple(it.from, it.to, it.level) })
+        val p = TripBar(10_000.0, 0.0, emptyList(), false, true, listOf(5_000.0), jams, 225.0)
+        assertEquals(1000, p.pieces.sumOf { it.first }); assertEquals(listOf(500), p.halts); assertEquals(10, p.ring)
+        assertEquals(emptyList<TripBar.Jam>(), TripBar.jams(cum, IntArray(0), 10_000.0))
+    }
 }

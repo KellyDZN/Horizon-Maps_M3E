@@ -946,8 +946,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      */
     fun setFavourites(list: List<Pair<LL, String>>, small: Boolean, kinds: List<String> = emptyList(), scale: Float = 1f) {
         if (list == favs && small == favsSmall && kinds == favKinds && scale == favScale) return
+        val names = small != favsSmall
         favs = list; favsSmall = small; favKinds = kinds; favScale = scale
-        main0.post { pushFavs() }
+        main0.post { pushFavs(); if (names) { pushStopPins(); pushDest() } }
     }
     private var favKinds: List<String> = emptyList()
     private var favScale = 1f
@@ -973,70 +974,30 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         } catch (e: Throwable) { }
     }
 
-    /** A yellow star in a white-edged circle, with [name] in a small tag under it (none when blank). The star is the middle. */
-    private fun favBitmap(name: String, kind: String = "fav"): Bitmap {
-        val dm = mapView.resources.displayMetrics
-        // (Settings › On the map › Saved places icons: everything in the picture grows or shrinks together)
-        val d = dm.density * favScale.coerceIn(0.5f, 2.5f)
-        val r = (if (name.isEmpty()) 9f else 12f) * d
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * d; typeface = android.graphics.Typeface.DEFAULT_BOLD; color = 0xFF3B2A00.toInt() }
-        val label = if (name.length > 22) name.take(21) + "…" else name
-        val tw = if (label.isEmpty()) 0f else text.measureText(label)
-        val tagH = if (label.isEmpty()) 0f else 18f * d
-        val w = maxOf(2 * r + 6 * d, tw + 14 * d)
-        val half = r + 3 * d + (if (label.isEmpty()) 0f else 3 * d + tagH)
-        val b = Bitmap.createBitmap(w.toInt() + 2, (half * 2).toInt() + 2, Bitmap.Config.ARGB_8888)
-        b.density = dm.densityDpi
-        val cv = Canvas(b)
-        val cx = b.width / 2f; val cy = b.height / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = 0x55000000; cv.drawCircle(cx, cy + 1.5f * d, r + 1.5f * d, paint)
-        paint.color = 0xFFFFFFFF.toInt(); cv.drawCircle(cx, cy, r + 1.5f * d, paint)
-        // Home and Work: a house on blue and a briefcase on amber, like their tiles under the search bar, with a white name tag
-        if (kind == "home" || kind == "work") {
-            val home = kind == "home"
-            paint.color = if (home) 0xFF3D7BF0.toInt() else 0xFFE39B1B.toInt(); cv.drawCircle(cx, cy, r, paint)
-            paint.color = 0xFFFFFFFF.toInt()
-            val k = r * 0.5f
-            if (home) {
-                cv.drawPath(Path().apply { moveTo(cx, cy - k * 1.05f); lineTo(cx + k * 1.05f, cy - k * 0.05f); lineTo(cx - k * 1.05f, cy - k * 0.05f); close() }, paint)
-                cv.drawRect(cx - k * 0.72f, cy - k * 0.1f, cx + k * 0.72f, cy + k * 0.85f, paint)
-                paint.color = if (home) 0xFF3D7BF0.toInt() else 0xFFE39B1B.toInt()
-                cv.drawRect(cx - k * 0.2f, cy + k * 0.25f, cx + k * 0.2f, cy + k * 0.85f, paint)
-            } else {
-                cv.drawRoundRect(RectF(cx - k * 0.95f, cy - k * 0.45f, cx + k * 0.95f, cy + k * 0.8f), k * 0.18f, k * 0.18f, paint)
-                val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = k * 0.2f }
-                cv.drawRoundRect(RectF(cx - k * 0.4f, cy - k * 0.85f, cx + k * 0.4f, cy - k * 0.35f), k * 0.12f, k * 0.12f, hp)
-            }
-            if (label.isNotEmpty()) {
-                val top = cy + r + 3 * d
-                val rect = RectF(cx - tw / 2 - 7 * d, top, cx + tw / 2 + 7 * d, top + tagH)
-                paint.color = 0xF2FFFFFF.toInt(); cv.drawRoundRect(rect, 6 * d, 6 * d, paint)
-                text.color = if (home) 0xFF0B2A63.toInt() else 0xFF5A3A00.toInt()
-                cv.drawText(label, cx - tw / 2, top + tagH / 2 - (text.ascent() + text.descent()) / 2, text)
-            }
-            return b
-        }
-        paint.color = 0xFFFFC83D.toInt(); cv.drawCircle(cx, cy, r, paint)
-        // the five-pointed star
-        val star = Path()
-        val ro = r * 0.62f; val ri = ro * 0.45f
-        for (k in 0 until 10) {
-            val a = Math.toRadians(-90.0 + k * 36.0)
-            val rr = if (k % 2 == 0) ro else ri
-            val x = cx + (rr * Math.cos(a)).toFloat(); val y = cy + (rr * Math.sin(a)).toFloat()
-            if (k == 0) star.moveTo(x, y) else star.lineTo(x, y)
-        }
-        star.close()
-        paint.color = 0xFF6B4A00.toInt(); cv.drawPath(star, paint)
-        if (label.isNotEmpty()) {
-            val top = cy + r + 3 * d
-            val rect = RectF(cx - tw / 2 - 7 * d, top, cx + tw / 2 + 7 * d, top + tagH)
-            paint.color = 0xF2FFFFFF.toInt(); cv.drawRoundRect(rect, 6 * d, 6 * d, paint)
-            cv.drawText(label, cx - tw / 2, top + tagH / 2 - (text.ascent() + text.descent()) / 2, text)
-        }
-        return b
+    // ---- the pins' look (see PinArt; Settings > Map > Pins on the map) ----
+    private var pinLook = "shape"
+    fun setPinLook(v: String) {
+        val l = if (v == "capsule") "capsule" else "shape"
+        if (l == pinLook) return
+        pinLook = l; pinsChanged()
     }
+    /** All of them again: another design, another colour of the app, or another ground under them. */
+    private fun pinsChanged() = main0.post {
+        val st = style ?: return@post
+        favImgs.clear(); stopPinImgs.clear()
+        addImg(st, "dl-car-pin", pin(PinArt.CAR)); addImg(st, "dl-tap-pin", pin(PinArt.TAP)); addImg(st, "dl-pin", pin(PinArt.GOAL))
+        pushFavs(); pushStopPins(); pushDest()
+    }
+    private fun pin(kind: String, name: String = "", number: Int = 0, scale: Float = 1f): Bitmap {
+        val dm = mapView.resources.displayMetrics
+        val accent = try { android.graphics.Color.parseColor(routeBase(theme == "immersive", !nightStyle)) } catch (e: Exception) { 0xFF72A5F7.toInt() }
+        val land = try { android.graphics.Color.parseColor(landInk()) } catch (e: Exception) { 0xFF1B2130.toInt() }
+        return PinArt.draw(pinLook, kind, name, number, accent, land, signFace, dm.density * scale).also { it.density = dm.densityDpi }
+    }
+
+    private fun favBitmap(name: String, kind: String = "fav"): Bitmap =
+        // (Settings › On the map › Saved places icons: everything in the picture grows or shrinks together; without names, a little smaller)
+        pin(kind, name, 0, favScale.coerceIn(0.5f, 2.5f) * (if (name.isEmpty()) 0.75f else 1f))
 
     private fun favAt(sp: android.graphics.PointF): Int? {
         val list = favs
@@ -1048,7 +1009,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         var bd = reach * reach
         for ((i, f) in list.withIndex()) {
             val px = try { mbMap.pixelForCoordinate(Point.fromLngLat(f.first.lon, f.first.lat)) } catch (e: Throwable) { continue }
-            val dx = px.x.toFloat() - sp.x; val dy = px.y.toFloat() - sp.y
+            // (the capsules stand above their place)
+            val up = if (pinLook == "capsule" && !favsSmall) 30f * mapView.resources.displayMetrics.density * favScale.coerceIn(0.5f, 2.5f) else 0f
+            val dx = px.x.toFloat() - sp.x; val dy = px.y.toFloat() - up - sp.y
             val dd = dx * dx + dy * dy
             if (dd < bd) { bd = dd; best = i }
         }
@@ -1123,52 +1086,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     /** A blue round badge with a white car, for where you parked. */
-    private fun parkedBitmap(): Bitmap {
-        val n = 112
-        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        p.color = android.graphics.Color.argb(70, 0, 0, 0); c.drawCircle(n / 2f, n / 2f + 3f, n / 2f - 4f, p)
-        p.color = android.graphics.Color.WHITE; c.drawCircle(n / 2f, n / 2f, n / 2f - 6f, p)
-        p.color = android.graphics.Color.parseColor("#2F6BDF"); c.drawCircle(n / 2f, n / 2f, n / 2f - 13f, p)
-        // a simple side-on car: body, cabin and two wheels
-        p.color = android.graphics.Color.WHITE
-        c.drawRoundRect(android.graphics.RectF(28f, 52f, 84f, 70f), 7f, 7f, p)
-        c.drawRoundRect(android.graphics.RectF(38f, 39f, 72f, 58f), 8f, 8f, p)
-        p.color = android.graphics.Color.parseColor("#2F6BDF")
-        c.drawRoundRect(android.graphics.RectF(43f, 44f, 54f, 53f), 3f, 3f, p); c.drawRoundRect(android.graphics.RectF(57f, 44f, 67f, 53f), 3f, 3f, p)
-        p.color = android.graphics.Color.WHITE
-        c.drawCircle(40f, 72f, 7f, p); c.drawCircle(72f, 72f, 7f, p)
-        p.color = android.graphics.Color.parseColor("#2F6BDF")
-        c.drawCircle(40f, 72f, 3f, p); c.drawCircle(72f, 72f, 3f, p)
-        return bmp
-    }
-
-    /** The pin where the map was held: the results' pins' look, standing on its point. */
-    private fun tapPinBitmap(): Bitmap {
-        val bmp = Bitmap.createBitmap(96, 128, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val path = Path().apply { addCircle(48f, 46f, 38f, Path.Direction.CW); op(Path().apply { moveTo(26f, 74f); lineTo(70f, 74f); lineTo(48f, 118f); close() }, Path.Op.UNION) }
-        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); setShadowLayer(8f, 0f, 3f, 0x77000000) })
-        c.drawCircle(48f, 46f, 31f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8AB4F8.toInt() })
-        paintSign(c, "", 48f, 46f, 36f, 0xFF0C1C38.toInt())
-        return bmp
-    }
-
-    private fun pinBitmap(): Bitmap {
-        val bmp = Bitmap.createBitmap(96, 128, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val path = Path().apply {
-            addCircle(48f, 44f, 34f, Path.Direction.CW)
-            moveTo(22f, 66f); lineTo(48f, 120f); lineTo(74f, 66f); close()
-        }
-        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt(); setShadowLayer(8f, 0f, 4f, 0x66000000) })
-        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEA4335.toInt(); style = Paint.Style.FILL })
-        c.drawCircle(48f, 44f, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8C1D18.toInt() })
-        c.drawCircle(48f, 44f, 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
-        return bmp
-    }
-
     private var locatorCache: Pair<String, Bitmap>? = null
 
     /** The same locator picture the map uses (for the current map colours), for drawing it small elsewhere. Points up. */
@@ -2235,23 +2152,30 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * A round icon in [col] with a white edge: 0 a petrol pump, 1 a lightning bolt (a charger), 2 a "P" (parking). In the Horizon
      * theme, as Mapbox's demo: a rounded square in the colour standing on a small dot that marks the spot (anchored at its bottom).
      */
-    private fun poiBitmap(col: Int, kind: Int): Bitmap {
+    private fun tile(c: Canvas, hi: Int, lo: Int) {
+        val r = RectF(5f, 5f, 67f, 67f); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hi }
+        c.drawRoundRect(r, 19f, 19f, p)
+        c.save(); c.clipRect(0f, 36f, 72f, 72f); p.color = lo; c.drawRoundRect(r, 19f, 19f, p); c.restore()
+    }
+    private fun poiBitmap(@Suppress("UNUSED_PARAMETER") was: Int, kind: Int): Bitmap {
+        // (in grey, two shades like the pins: they're there to be found, not to stand out)
+        val col = 0xFF9A9AA4.toInt(); val low = 0xFF77777F.toInt(); val dark = 0xFF17171A.toInt()
+        val land = try { android.graphics.Color.parseColor(landInk()) } catch (e: Exception) { 0xFF1B2130.toInt() }
         val n = 72
         val hz = richRoute
         val bmp = Bitmap.createBitmap(n, if (hz) 92 else n, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val cx = n / 2f
         if (hz) {
-            c.drawRoundRect(RectF(6f, 7.5f, 66f, 67.5f), 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000 })
-            c.drawRoundRect(RectF(6f, 6f, 66f, 66f), 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
-            c.drawCircle(cx, 83f, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
-            c.drawCircle(cx, 83f, 4.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
+            c.drawRoundRect(RectF(0f, 0f, 72f, 72f), 23f, 23f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = land })
+            tile(c, col, low)
+            c.drawCircle(cx, 83f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = land })
+            c.drawCircle(cx, 83f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
         } else {
-        c.drawCircle(cx, cx + 1.5f, 31f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 })
-        c.drawCircle(cx, cx, 31f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
-        c.drawCircle(cx, cx, 26f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
+            c.drawRoundRect(RectF(0f, 0f, 72f, 72f), 23f, 23f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = land })
+            tile(c, col, low)
         }
-        val w = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.FILL }
+        val w = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark; style = Paint.Style.FILL }
         when (kind) {
             0 -> {
                 // the pump's body with its window, and the hose curling round to the nozzle on the right
@@ -2259,11 +2183,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 c.drawRect(RectF(26f, 24f, 38f, 33f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
                 c.drawRect(RectF(19f, 51f, 45f, 55f), w)
                 c.drawPath(Path().apply { moveTo(42f, 28f); lineTo(48f, 28f); lineTo(50f, 33f); lineTo(50f, 46f); quadTo(50f, 50f, 46.5f, 50f); quadTo(44f, 50f, 44f, 46f); lineTo(44f, 38f) },
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND })
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark; style = Paint.Style.STROKE; strokeWidth = 3f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND })
             }
             1 -> c.drawPath(Path().apply { moveTo(40f, 15f); lineTo(23f, 40f); lineTo(34f, 40f); lineTo(30f, 57f); lineTo(49f, 31f); lineTo(38f, 31f); close() }, w)
             else -> {
-                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 40f; typeface = android.graphics.Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark; textSize = 40f; typeface = android.graphics.Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
                 c.drawText("P", cx, cx + 14f, tp)
             }
         }
@@ -3307,7 +3231,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(sized("dl-waze") { camsSize() }).minZoom(11.0))
         pushWaze()
         // where you parked (on the phone, after Android Auto disconnects)
-        addImg(st, "dl-car-pin", parkedBitmap())
+        addImg(st, "dl-car-pin", pin(PinArt.CAR))
         addS(st, GeoJsonSource.Builder("dl-parked").featureCollection(FeatureCollection.fromFeatures(
             parkedAt?.let { listOf(Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat))) } ?: emptyList())).build())
         signBmp?.let { addImg(st, "dl-lanesign", it) }
@@ -3318,7 +3242,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconAllowOverlap(true).iconIgnorePlacement(false).iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
             .iconSize(zoomed(1.0, 13 to 0.45, 16 to 0.7, 18 to 0.9)))
         addL(st, SymbolLayer("dl-parked-l", "dl-parked").iconImage("dl-car-pin").iconAllowOverlap(true).iconIgnorePlacement(true)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(zoomed(1.0, 10 to 0.4, 15 to 0.55, 18 to 0.7)))
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).iconSize(zoomed(1.0, 10 to 0.6 * kEff, 15 to 0.85 * kEff, 18 to 1.0 * kEff)))
         // your favourites as stars, with their names from zoom 10
         favImgs.clear()
         addS(st, GeoJsonSource.Builder("dl-favs").featureCollection(empty()).build())
@@ -3330,13 +3254,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-favs-l", "dl-favs").iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0).minZoom(10.0).iconSize(sized("dl-favs-l") { signSize("", SIGN_FAV, fallbackW = 27f) }))
         pushFavs()
-        if (im) {
-            addImg(st, "dl-pin", pinBitmap())
-            addL(st, SymbolLayer("dl-dest-dot", "dl-dest")
-                .iconImage("dl-pin").iconAnchor(IconAnchor.BOTTOM).iconEmissiveStrength(1.0)
-                .iconAllowOverlap(true).iconIgnorePlacement(true).iconSize(0.6))
-        } else addL(st, CircleLayer("dl-dest-dot", "dl-dest")
-            .circleRadius(10.0).circleColor("#ff3b30").circleStrokeColor("#ffffff").circleStrokeWidth(3.0).circleEmissiveStrength(1.0))
+        addImg(st, "dl-pin", pin(PinArt.GOAL))
+        addL(st, SymbolLayer("dl-dest-dot", "dl-dest").iconImage(Expression.coalesce(Expression.get("img"), Expression.literal("dl-pin"))).iconEmissiveStrength(1.0)
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconAllowOverlap(true).iconIgnorePlacement(true).iconSize(sized("dl-dest-dot") { lit(kEff) }))
         // the stops' numbered pins, the size of the app's own buttons on this screen
         stopPinImgs.clear()
         addS(st, GeoJsonSource.Builder("dl-stoppins").featureCollection(empty()).build())
@@ -3409,10 +3329,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).symbolSortKey(Expression.get("z")))
         pushDriveMarks(); if (driveOpen) { aside.clear(); standAside(true) }
         // the spot you tapped or held on the map (while its card is open): the destination's red pin, a little smaller
-        addImg(st, "dl-tap-pin", tapPinBitmap())
-        addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin").iconAnchor(IconAnchor.BOTTOM)
+        addImg(st, "dl-tap-pin", pin(PinArt.TAP))
+        addL(st, SymbolLayer("dl-tap-l", "dl-tap").iconImage("dl-tap-pin")
             .iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
-            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconSize(0.48))
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconSize(sized("dl-tap-l") { lit(kEff) }))
         pushTap()
         // (a style change, day to night say, drops the searched place's building highlight: put it back)
         hlStyled = false; pushHl()
@@ -3581,7 +3501,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // (by day the original made road fills 20% darker after painting them white: #CCCCCC)
         val roadFill = th(own["roads"] ?: if (dark) nt("#464E7C", fn("#4A5B78", "#4B5163", "#5A5F76")) else fd("#CCCCCC", "#C5CDDA"))
         val roadCase = th(if (dark) nt("#262B4B", fn("#293448", "#3A3F4E", "#464A5E")) else fd("#DCDAD5", "#AFB9C9"))
-        val hwyFill = th(own["main"] ?: if (dark) nt("#5E67A0", fn("#63779B", "#76829C", "#8A8FB4")) else fd("#CCCCCC", "#F4D58F"))
+        val hwyFill = th(own["main"] ?: if (dark) nt("#6E707A", fn("#63779B", "#76829C", "#8A8FB4")) else fd("#CCCCCC", "#F4D58F"))
         val hwyCase = th(if (dark) nt("#2B3052", fn("#2E394F", "#4C566C", "#5E6286")) else fd("#CFCCC6", "#D9B666"))
         // main roads that aren't motorways (TomTom's map only, in the fresh colours): pale cream by day
         val fresh = freshDay || freshNight
@@ -4626,7 +4546,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         landWas = now
         warnArtChanged()
         roadArtChanged()
-        relabel()
+        relabel(); pinsChanged()
         if (locatorStyle == "m3e") main0.post { spriteName = null; spriteBmps.clear(); pushModel(true) }
     }
 
@@ -6179,6 +6099,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
                 if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(
                     routeEdge(im, day)))
+                pinsChanged()
             } catch (e: Throwable) { }
         }
     }
@@ -6217,7 +6138,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // they were for the first stretch, so lights further along never appeared)
         pushSignals()
     }
-    fun setDest(p: LL?) { dest = p; pushDest(); pushFlags(); if (p == null) setStopPins(emptyList()) }
+    private var destName = ""
+    fun setDest(p: LL?, name: String = "") { dest = p; destName = name; pushDest(); pushFlags(); if (p == null) setStopPins(emptyList()) }
 
     // ---- 3D flags: a tall flag at the destination (and smaller ones at your stops) standing above the buildings ----
     private var flagsOn = true
@@ -6237,44 +6159,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val fs = ArrayList<Feature>()
             for ((i, sp) in stopPins.take(10).withIndex()) {
                 val (pos, name) = sp
-                val id = "dl-stoppin-" + (i + 1) + "-" + name.hashCode()
-                if (stopPinImgs.add(id)) addImg(st, id, stopPinBitmap(i + 1, name))
+                // (on the way without names, so the route stays clear)
+                val text = if (favsSmall) "" else name
+                val id = "dl-stoppin-" + (i + 1) + "-" + text.hashCode()
+                if (stopPinImgs.add(id)) addImg(st, id, pin(PinArt.STOP, text, i + 1, if (text.isEmpty()) 0.85f else 1f))
                 fs += Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)).also { it.addStringProperty("img", id) }
             }
             src("dl-stoppins")?.featureCollection(FeatureCollection.fromFeatures(fs))
         } catch (e: Throwable) { }
     }
-    /** An orange disc with the stop's number, white-edged, and its name in a white tag to the right. The disc is the middle. */
-    private fun stopPinBitmap(n: Int, name: String): Bitmap {
-        val dm = mapView.resources.displayMetrics
-        val d = dm.density
-        val r = 14f * d
-        val label = if (name.length > 26) name.take(25) + "…" else name
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * d; typeface = android.graphics.Typeface.DEFAULT_BOLD; color = 0xFF222222.toInt() }
-        val tw = if (label.isBlank()) 0f else text.measureText(label)
-        val gap = 6f * d; val padX = 8f * d; val tagH = 20f * d
-        // (the disc in the middle of the picture, so it sits on the stop; the tag reaches out to the right, the left is left empty)
-        val half = r + 2f * d + (if (tw > 0f) gap + tw + 2 * padX else 0f)
-        val h = 2 * r + 6f * d
-        val b = Bitmap.createBitmap((half * 2).toInt() + 2, h.toInt() + 2, Bitmap.Config.ARGB_8888)
-        b.density = dm.densityDpi
-        val cv = Canvas(b)
-        val cx = b.width / 2f; val cy = b.height / 2f
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (tw > 0f) {
-            val l = cx + r + gap; val rect = RectF(l, cy - tagH / 2, l + tw + 2 * padX, cy + tagH / 2)
-            p.color = 0x55000000; cv.drawRoundRect(RectF(rect.left, rect.top + 1.5f * d, rect.right, rect.bottom + 1.5f * d), tagH / 2, tagH / 2, p)
-            p.color = 0xF5FFFFFF.toInt(); cv.drawRoundRect(rect, tagH / 2, tagH / 2, p)
-            cv.drawText(label, l + padX, cy - (text.descent() + text.ascent()) / 2, text)
-        }
-        p.color = 0x55000000; cv.drawCircle(cx, cy + 1.5f * d, r + 2.5f * d, p)
-        p.color = 0xFFFFFFFF.toInt(); cv.drawCircle(cx, cy, r + 2.5f * d, p)
-        p.color = 0xFFFF8A00.toInt(); cv.drawCircle(cx, cy, r, p)
-        val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15f * d; typeface = android.graphics.Typeface.DEFAULT_BOLD; color = 0xFFFFFFFF.toInt(); textAlign = Paint.Align.CENTER }
-        cv.drawText("$n", cx, cy - (num.descent() + num.ascent()) / 2, num)
-        return b
-    }
-
     /** A flag at [p], [h] metres tall: a thin pole and a flag near its top, as 3D shapes ("part" pole / flag, "kind" dest / stop). */
     private fun flagShapes(p: LL, h: Double, kind: String): List<Feature> {
         val kx = 1.0 / (111_320.0 * kotlin.math.cos(Math.toRadians(p.lat))); val ky = 1.0 / 110_540.0
@@ -6367,7 +6260,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun pushDest() {
         val s = src("dl-dest") ?: return
         val d = dest
-        if (d != null) s.feature(Feature.fromGeometry(Point.fromLngLat(d.lon, d.lat))) else s.featureCollection(empty())
+        if (d == null) { s.featureCollection(empty()); return }
+        val f = Feature.fromGeometry(Point.fromLngLat(d.lon, d.lat))
+        // (its name while a route is looked at; none on the way, so the route stays clear)
+        val name = if (favsSmall) "" else destName
+        val st = style
+        if (name.isNotBlank() && st != null) { addImg(st, "dl-pin-named", pin(PinArt.GOAL, name)); f.addStringProperty("img", "dl-pin-named") }
+        s.feature(f)
     }
 
     private var meShownFlat = false

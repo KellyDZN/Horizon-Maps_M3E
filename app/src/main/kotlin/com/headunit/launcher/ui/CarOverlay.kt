@@ -189,6 +189,8 @@ private fun CarLiveSettings(engine: NavEngine, dark: State<Boolean>) {
     OnChange(streetCase, townLook, signCols) { map.setLabels(streetCase, townLook, signCols == "theme") }
     val roadLight = prefs.s(PreferenceKeys.ROAD_LIGHT, "2")
     OnChange(roadLight) { map.setRoadLight(roadLight) }
+    val pinLook = prefs.s(PreferenceKeys.MAP_PINS, "shape")
+    OnChange(pinLook) { map.setPinLook(pinLook) }
     val roadPill = prefs.s(PreferenceKeys.ROAD_PILL, "split")
     OnChange(roadPill) { map.roadArtChanged() }
     val customDay = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
@@ -1256,7 +1258,7 @@ private fun CarRoutePreview(engine: NavEngine, side: Boolean = false) {
                 engine.routeWx.take(3).forEach { w ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Icon(wxIcon(w.code), null, tint = wxTint(w.code), modifier = Modifier.size(18.dp))
-                        Text((if (fahr) Math.round(w.temp * 9 / 5 + 32) else Math.round(w.temp)).toString() + "°" + (if (w.rain >= 40) " · ${w.rain}%" else ""),
+                        Text((if (fahr) Math.round(w.temp * 9 / 5 + 32) else Math.round(w.temp)).toString() + "°" + (if (w.rain >= 40) " · ${w.rain}%" + (if (w.cm >= 0.1) " · " + fallen(w.cm, true, fahr) else if (w.mm >= 0.1) " · " + fallen(w.mm, false, fahr) else "") else ""),
                             color = if (w.rain >= 60) Warn else c.text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                     }
                 }

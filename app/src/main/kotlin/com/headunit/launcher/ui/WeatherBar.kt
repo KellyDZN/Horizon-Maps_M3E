@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -102,6 +104,17 @@ private fun whenOf(h: WeatherHints.Hint, hours: List<WeatherHints.Hour>): String
     }
 }
 
+/** The first hint in one line, with how much falls: "Rain until 19:00 · 0.8 mm/h". */
+private fun inShort(h: WeatherHints.Hint, hours: List<WeatherHints.Hour>, f: Boolean): String {
+    val name = hintLook(h.kind).name
+    if (h.kind == "dry") return name
+    val snow = h.kind == "snow"
+    val most = if (h.amount < 0.1) 0.0 else (h.from..h.to).maxOf { if (snow) hours[it].snowCm else hours[it].mm }
+    if (most < 0.1) return name + " · " + whenOf(h, hours)
+    val time = if (h.from > 0) L.t("{0} from {1}", name, Clock.hm(hours[h.from].ms)) else if (h.to >= minOf(12, hours.size) - 1) name else L.t("{0} until {1}", name, Clock.hm(hours[h.to].ms + 3_600_000L))
+    return time + " · " + fallen(most, snow, f) + "/h"
+}
+
 @Composable
 internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings: () -> Unit) {
     val dark = deepVw(LocalVw.current)
@@ -128,7 +141,7 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
                     val top = hints.firstOrNull()
                     if (w != null) {
                         if (open) Words(L.t("Feels like {0}", degrees(w.feels, f)) + " · " + L.t("Wind {0}", speed(engine, w.wind)), 13.sp, c.sub, weight = FontWeight.Bold)
-                        else if (top != null) Words(hintLook(top.kind).name + if (top.kind == "dry") "" else " · " + whenOf(top, w.hours), 12.5.sp, if (top.kind == "dry") c.sub else hintLook(top.kind).tint.read())
+                        else if (top != null) Words(inShort(top, w.hours, f), 12.5.sp, if (top.kind == "dry") c.sub else hintLook(top.kind).tint.read())
                     }
                 }
                 MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)), 23.dp, Modifier.size(46.dp), onSettings) { p -> Icon(BoldGlyphs.gear, L.t("Settings"), tint = c.text, modifier = Modifier.size(27.dp).turning(p, 60f)) }
@@ -138,15 +151,21 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
                 if (w != null) Column(Modifier.padding(top = 11.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     LazyRow(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(w.hours) { i, h ->
-                            Column(Modifier.width(58.dp).height(104.dp).background(c.tile, RoundedCornerShape(8.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Column(Modifier.width(58.dp).height(146.dp).background(c.tile, RoundedCornerShape(8.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 Words(if (i == 0) L.t("Now") else Clock.hm(h.ms), 12.sp, c.sub)
                                 Icon(skyIcon(h.code, h.day), null, tint = skyTint(h.code, h.day).read(), modifier = Modifier.padding(vertical = 3.dp).size(24.dp))
                                 Words(degrees(if (i == 0) w.temp else h.temp, f), 15.sp, c.text)
-                                Words(if (h.chance >= 10) "${h.chance} %" else "", 11.sp, Color(0xFF5BB8FF).read())
+                                // how much falls, as a column and in figures, and how likely that is
+                                val snow = h.snowCm >= 0.05; val v = if (snow) h.snowCm else h.mm; val wet = v >= 0.05
+                                val blue = (if (snow) Color(0xFFDCE6FF) else Color(0xFF5BB8FF)).read(); val tall = Math.sqrt((v / (if (snow) 3.0 else 5.0)).coerceIn(0.0, 1.0)).toFloat()
+                                Box(Modifier.padding(top = 4.dp).size(22.dp, 24.dp).drawBehind { val high = if (wet) maxOf(size.height * tall, 5.dp.toPx()) else 3.dp.toPx()
+                                    drawRoundRect(if (wet) blue else c.sub.copy(alpha = 0.3f), Offset(0f, size.height - high), Size(size.width, high), CornerRadius(minOf(high / 2, 6.dp.toPx()))) })
+                                Words(if (wet) fallen(v, snow, f) else "–", 11.sp, if (wet) blue else c.sub)
+                                Words(if (h.chance >= 10) "${h.chance} %" else "", 11.sp, c.sub, weight = FontWeight.Bold)
                             }
                         }
                     }
-                    if (hints.isNotEmpty()) key(hints.map { it.kind }) { HintPills(engine, hints, w.hours) }
+                    if (hints.isNotEmpty()) key(hints.map { it.kind }) { HintPills(engine, hints, w.hours, f) }
                 }
             }
         }
@@ -177,13 +196,13 @@ internal fun HintPill(kind: String, percent: Int, guess: Boolean, where: String,
 
 /** One pill at a time, filled as far as it's likely; with several, a swipe sideways brings the next. "~": worked out by the app, not the weather service. */
 @Composable
-private fun HintPills(engine: NavEngine, hints: List<WeatherHints.Hint>, hours: List<WeatherHints.Hour>) {
+private fun HintPills(engine: NavEngine, hints: List<WeatherHints.Hint>, hours: List<WeatherHints.Hour>, f: Boolean) {
     val c = LocalVw.current
     val state = rememberPagerState { hints.size }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalPager(state, pageSpacing = 8.dp) { i ->
             val h = hints.getOrNull(i) ?: return@HorizontalPager
-            HintPill(h.kind, h.percent, h.guess, whenOf(h, hours) + if (h.kind == "wind") " · " + speed(engine, h.gust.toDouble()) else "", Modifier.fillMaxWidth())
+            HintPill(h.kind, h.percent, h.guess, whenOf(h, hours) + if (h.kind == "wind") " · " + speed(engine, h.gust.toDouble()) else if (h.amount >= 0.1) " · " + L.t("{0} in all", fallen(h.amount, h.kind == "snow", f)) else "", Modifier.fillMaxWidth())
         }
         if (hints.size > 1) Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             for (i in hints.indices) {

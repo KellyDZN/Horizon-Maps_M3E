@@ -138,7 +138,7 @@ private fun Exits(t: TurnInfo, turn: Turn, c: Vw, small: Boolean) {
 }
 
 @Composable
-private fun Tight(s: String, f: TextUnit, color: Color, weight: FontWeight = FontWeight.ExtraBold, modifier: Modifier = Modifier) = Text(s, color = color, fontSize = f, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier,
+internal fun Tight(s: String, f: TextUnit, color: Color, weight: FontWeight = FontWeight.ExtraBold, modifier: Modifier = Modifier) = Text(s, color = color, fontSize = f, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier,
     style = TextStyle(fontFamily = AppFont, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
 
 /** A distance, its unit smaller than its number. */
@@ -248,9 +248,9 @@ private fun Field(engine: NavEngine, t: TurnInfo, turn: Turn, c: Vw, s: Dp, numb
 @Composable
 private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: Boolean) {
     val deep = darkBox(c)
-    val closeupHasLanes = !engine.alertsUnderTurn && !engine.minimalHud && laneCloseupUp(engine)
-    val lanes = if (engine.prefs.b(PreferenceKeys.LANE_STRIP, true) && !closeupHasLanes) t.lanes?.takeIf { it.lanes.isNotEmpty() } else null
-    val advice = if (lanes == null) t.laneAdvice else null
+    val pass = if (engine.prefs.b(PreferenceKeys.LANE_STRIP, true)) t.passLanes else null
+    val lanes = if (engine.prefs.b(PreferenceKeys.LANE_STRIP, true) && pass == null) t.lanes?.takeIf { it.lanes.isNotEmpty() } else null
+    val advice = if (lanes == null && pass == null) t.laneAdvice else null
     val turn = remember(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) { Turn(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) }
     val line = remember(t.street, t.ref, t.sign) { RoadSigns.line(t.street, t.ref, t.sign) }
     val distance = Geo.fmtDist(t.dist, engine.imperial)
@@ -309,6 +309,15 @@ private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: 
                     Box(Modifier.padding(start = 14.dp).weight(1f)) { words() }
                     if (large) Box(Modifier.padding(start = 12.dp)) { extra(false) }
                 }
+            }
+            // a junction on the way that you go straight on at: said so, or its lanes would be taken for the turn's
+            if (pass != null) {
+                Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 19.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(19.dp)) { depthTurn(0f, c.accent) }
+                    Text(L.t("Next junction: straight on"), color = c.sub, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, fontFamily = AppFont, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 7.dp, end = 8.dp))
+                    Tight(Geo.fmtDist(t.passDist, engine.imperial), 14.sp, c.text)
+                }
+                Lanes(pass, "STRAIGHT", c, 54.dp, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
             }
             if (lanes != null) Lanes(lanes, t.maneuver, c, if (design == "5") 54.dp else 60.dp, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
         }
@@ -427,4 +436,13 @@ private fun Whole(engine: NavEngine, c: Vw, state: androidx.compose.foundation.l
             }
         }
     }
+}
+
+/** The lanes as the turn card shows them, for the settings: turning right, or [pass]: straight on past the turning lanes. */
+@Composable
+internal fun LanesSample(pass: Boolean) {
+    val c = navVw(LocalVw.current)
+    val sec = remember(pass) { fun l(d: String, on: Boolean) = com.headunit.launcher.Lane(listOf(d), if (on) d else null)
+        LaneSec(0.0, 1.0, if (pass) listOf(l("LEFT", false), l("STRAIGHT", true), l("STRAIGHT", true), l("RIGHT", false)) else listOf(l("STRAIGHT", false), l("STRAIGHT", false), l("RIGHT", true), l("RIGHT", true))) }
+    Lanes(sec, if (pass) "STRAIGHT" else "TURN_RIGHT", c, 62.dp, Modifier)
 }

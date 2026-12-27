@@ -32,4 +32,14 @@ class RouteGuidancePolicyTest {
             RouteGuidancePolicy.guidanceSteps(steps, isMyRoute = true).map { it.maneuver }
         )
     }
+
+    @Test
+    fun turningLanesPassedStraightOnAreFoundOnlyWellBeforeTheTurn() {
+        fun sec(end: Double, vararg d: String) = LaneSec(end - 100, end, d.map { Lane(listOf(it), null) })
+        val a = sec(900.0, "LEFT", "STRAIGHT", "STRAIGHT"); val plain = sec(500.0, "STRAIGHT", "STRAIGHT"); val turn = sec(2000.0, "STRAIGHT", "RIGHT")
+        val l = listOf(plain, a, turn)
+        org.junit.Assert.assertSame(a, RouteGuidancePolicy.passing(l, 100.0, 2000.0, 1000.0))
+        org.junit.Assert.assertNull(RouteGuidancePolicy.passing(l, 950.0, 2000.0, 1500.0))
+        org.junit.Assert.assertNull(RouteGuidancePolicy.passing(l, 100.0, 2000.0, 300.0))
+    }
 }

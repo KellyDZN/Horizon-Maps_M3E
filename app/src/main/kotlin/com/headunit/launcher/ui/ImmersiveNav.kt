@@ -854,7 +854,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // card on a route; the map buttons keep below it
         val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
-            else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() }
+            else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() }
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
         if (brandAt > 0f) {
             val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
@@ -979,7 +979,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 }
                 // (out of the way while the list of turns is open: they'd be drawn across it)
                 // (with no route: under the weather bar, and above the home sheet or whatever is in its place)
-                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 297.dp else 85.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
+                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
                 val under = if (homeKeys) maxOf(tripPx, sheetPx) else sheetPx
                 val lift = if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else if (!homeKeys) hudReservePx.toFloat()
                     // (the speed at the bottom of the same side, driving with no route: above it)
@@ -1320,6 +1320,21 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 }
                 val stop = (with(dens) { stopPx.toDp() } - top).coerceIn(0.dp, room.coerceAtLeast(0.dp))
                 MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, Modifier.align(Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = 1f - gone() }.padding(start = 14.dp, top = top))
+            }
+        }
+        // ---- the weather on the way: a circle at the side, a card when it's tapped (upright screen, while navigating)
+        if (engine.prefs.b(PreferenceKeys.WX_HUD, true) && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
+            !previewing && !altFocus && !sheet && !tripOpen && engine.arrival == null && engine.nearbyKind == null) {
+            val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
+            if (anchor > 0f) {
+                val g = with(dens) { 8.dp.toPx() }
+                val topPx = (anchor - boxTopPx).coerceAtLeast(0f) + g
+                val floor = boxH - tripPx - g
+                val hud = floor - hudReservePx
+                fun over(on: Boolean) = if (on && speedTopPx > 0) minOf(hud, speedTopPx - (if (engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") with(dens) { 84.dp.toPx() } else with(dens) { 28.dp.toPx() })) else hud
+                // (on the left the music button comes first)
+                val music = if (musicDesign != "off" && com.headunit.launcher.MediaNow.showing()) with(dens) { 76.dp.toPx() } else 0f
+                WeatherHud(engine, topPx, brandH, over(speedAtEff == "right"), topPx + music, over(speedAtEff == "left"), Modifier.zIndex(6f).graphicsLayer { alpha = 1f - gone() })
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
@@ -2462,7 +2477,7 @@ internal fun ImmTurnCard(
         // The large junction destination sign is intentionally removed from the turn card.
         // (the lanes stay on a small car screen too: they were left off with everything else, so small screens had no lane guidance)
         // (not while the lane close-up under the turn card shows them already: wide screens, GitHub #597)
-        val closeupHasLanes = !car && !engine.alertsUnderTurn && !engine.minimalHud && laneCloseupUp(engine)
+        val closeupHasLanes = false
         if ((!compact || car) && !closeupHasLanes && engine.prefs.b(PreferenceKeys.LANE_STRIP, true)) t.lanes?.let { ls ->
             // lane hero view: before a complex junction the lanes grow into a big picture with yours lit; simple ones keep the strip
             // (not in Android Auto: the big lane picture made the card grow to fill much of a car screen as soon as a junction came up)
@@ -2878,7 +2893,7 @@ private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline:
                     onMore = { if (!cruising) { open = true; engine.homeTucked = false } },
                     notices = buildList<@Composable () -> Unit> {
                         if (!cruising) add { PlannedCard(engine) }
-                        if (!cruising) add { ParkedCard(engine) }
+                        if (!cruising) add { CarStands(engine) }
                         add { DepartureNudge(engine) }
                         add { SheetGlance(engine) }
                         if (!cruising) add { Box(Modifier) { OfflineHealth(engine, onOffline) } }
@@ -2890,7 +2905,8 @@ private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline:
                         // a place sent from your phone, then a trip to carry on with, then your recent places
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             engine.phoneDest?.let { pd -> CompositionLocalProvider(LocalVw provides flat) { PhoneDestCard(engine, pd) } }
-                            ImmQuick(engine, showSaved = true, listAlways = true, parked = false, soft = true)
+                            if (engine.resume != null) ImmQuick(engine, showSaved = false, parked = false, soft = true)
+                            HomeRecents(engine)
                         }
                     }
                 }

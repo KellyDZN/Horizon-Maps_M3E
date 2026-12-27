@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 8
+    const val NUMBER = 9
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,16 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Wetter unterwegs, neue Pins", "Weather on the way, new pins", listOf(
+            Item("star", "Wetter beim Navigieren" to "Ein Kreis am Kartenrand: zur Seite wischen für Wetter, Regenmenge und Glätte. Kommt etwas auf dich zu, sagt er wo und wie stark. Antippen öffnet das Wetter entlang der Strecke, halten verschiebt ihn.", "Weather while navigating" to "A circle at the side of the map: swipe it for the weather, how much rain and how icy. When something comes up it says where and how much. Tap it for the weather along the way, hold it to move it."),
+            Item("star", "Regenmenge überall" to "Alle Wetteranzeigen zeigen jetzt auch Millimeter, bei Schnee Zentimeter.", "Amounts of rain everywhere" to "All weather displays now also show millimetres, and centimetres for snow."),
+            Item("turn", "Spuren nur in der Karte oben" to "Die Spuren auf der Straße und das Nahbild sind weg. Neu: Hinweis auch dort, wo du geradeaus fährst und andere Spuren abbiegen. Eigenes Menü in den Einstellungen.", "Lanes on the turn card only" to "The lanes on the road and the close-up picture are gone. New: they also show where you go straight on and other lanes turn off. With settings of their own."),
+            Item("place", "Neue Pins" to "Zuhause, Arbeit, Favoriten, Stopps, Auto und Ziel in zwei neuen Designs. Umschalten unter Einstellungen, Karte.", "New pins" to "Home, work, saved places, stops, car and destination in two new designs, to choose under Settings, Map."),
+            Item("clock", "Startseite" to "Deine letzte Fahrt groß mit Los-Knopf, die anderen als schlanke Liste.", "Home screen" to "Your last trip large with a Go button, the others as a slim list."),
+            Item("arrow", "Live-Benachrichtigung" to "Pfeil im Fortschrittsring, dazu Ankunft, Restzeit und ein Balken mit Stau und Stopps.", "Live notification" to "The arrow in a ring that fills, the arrival, the time left and a bar with traffic and stops."),
+            Item("route", "Straßen neutral" to "Autobahnen und Hauptstraßen sind grau. Nur deine Route hat Farbe.", "Neutral roads" to "Motorways and main roads are grey. Only your route has colour."),
+            Item("fix", "Behoben" to "Diese Seite nutzt jetzt überall die Schrift der App.", "Fixed" to "This page now uses the app's own lettering throughout."),
+        )),
         Release("27.12.2026", "Karte verfeinert, Rückblick neu", "Refined turn card, new look back", listOf(
             Item("turn", "Navigationskarte verfeinert" to "Eine Karte mit runden Ecken, unsere Schrift in kräftig, größere Pfeile und ein größerer Ring. Lange Straßennamen bekommen eine zweite Zeile.", "Turn card refined" to "A card with round corners, our own bold lettering, larger arrows and a larger ring. Long road names get a second line."),
             Item("turn", "Klare Spuren" to "Deine Spur ist farbig ausgefüllt, alle anderen sind grau.", "Clear lanes" to "Your lane is filled in colour, all the others are grey."),

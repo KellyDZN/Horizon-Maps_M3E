@@ -186,6 +186,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     LaunchedEffect(streetCase, townLook, signCols) { map.setLabels(streetCase, townLook, signCols == "theme") }
     val roadLight = prefs.s(PreferenceKeys.ROAD_LIGHT, "2")
     LaunchedEffect(roadLight) { map.setRoadLight(roadLight) }
+    val pinLook = prefs.s(PreferenceKeys.MAP_PINS, "shape")
+    LaunchedEffect(pinLook) { map.setPinLook(pinLook) }
     val roadPill = prefs.s(PreferenceKeys.ROAD_PILL, "split")
     LaunchedEffect(roadPill) { map.roadArtChanged() }
     val customDay = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
@@ -520,10 +522,13 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     }
     // the first report: may it be shared with other drivers? (asked once)
     if (engine.askShare) ShareReportsDialog(engine)
+    // (outside the app's theme, which would give them its lettering)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontFamily = AppFont)) {
     if (donateVisible) DonateDialog(dark) { prefs.put(PreferenceKeys.DONATE_SHOWN, true); donateVisible = false }
     if (playInviteVisible) PlayInviteDialog(dark) { how ->
         prefs.put(PreferenceKeys.PLAY_INVITE, if (how == InviteClose.LATER) (System.currentTimeMillis() + 3L * 24 * 3600_000L).toString() else "never")
         playInviteVisible = false
+    }
     }
     if (whatsNewVisible) ForkNewsDialog(dark) { prefs.put(PreferenceKeys.NEWS_SEEN, com.headunit.launcher.ForkNews.NUMBER); whatsNewVisible = false }
 

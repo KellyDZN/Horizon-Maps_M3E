@@ -71,7 +71,7 @@ private fun drawing(k: String): Pair<ImageVector, Color> = when (k) {
 @Composable
 internal fun ForkNewsDialog(dark: Boolean, close: () -> Unit) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        CompositionLocalProvider(LocalVw provides deepVw(navVw(baseVw(dark)))) {
+        CompositionLocalProvider(LocalVw provides deepVw(navVw(baseVw(dark))), androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontFamily = AppFont)) {
             val c = LocalVw.current
             val fill = c.surface.copy(alpha = 1f)
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 12.dp).clip(RoundedCornerShape(34.dp)).background(fill)) {
@@ -106,7 +106,7 @@ private fun NewsRow(x: ForkNews.Item, i: Int, n: Int) {
         Box(Modifier.size(42.dp).background(tint.copy(alpha = 0.2f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint.read(), modifier = Modifier.size(24.dp)) }
         Column(Modifier.weight(1f).padding(start = 13.dp)) {
             Text(x.title, color = c.text, fontSize = 16.sp, lineHeight = 20.sp, fontFamily = AppFont, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
-            Text(x.text, color = c.sub, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(x.text, color = c.sub, fontSize = 13.5.sp, lineHeight = 18.sp, fontFamily = AppFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

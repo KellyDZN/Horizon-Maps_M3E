@@ -60,6 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +167,9 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     // (folds again by itself after a while)
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(open, touched) { if (open) { delay(10_000L); setOpen(false) } }
+    // (the weather circle keeps clear of them)
+    androidx.compose.runtime.SideEffect { KeysSpot.open = open }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KeysSpot.open = false; KeysSpot.rect = androidx.compose.ui.geometry.Rect.Zero } }
     fun tap(act: () -> Unit) { touched++; act() }
     Box(modifier.fillMaxSize()) {
         if (open && style == "cookie") Box(Modifier.fillMaxSize().background(Color(0x7305060A)).clickable { setOpen(false) })
@@ -183,7 +188,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
           // starts at the top and reaches down over the read-outs.
           fun at(height: Int) = IntOffset(0, ((place + 1f) / 2f * (areaH - hudNow.value - height).coerceAtLeast(0f)).toInt())
           val anim = com.headunit.launcher.AppLook.anim
-          Box(Modifier.offset { at(keysH) }.onSizeChanged { if (it.height > 0) keysH = it.height }) {
+          Box(Modifier.offset { at(keysH) }.onSizeChanged { if (it.height > 0) keysH = it.height }.onGloballyPositioned { if (it.size.height > 0 && !open) { val r = it.boundsInRoot(); if (r != KeysSpot.rect) KeysSpot.rect = r } }) {
             androidx.compose.animation.AnimatedVisibility(!open,
                 enter = if (anim) androidx.compose.animation.fadeIn(tween(240, delayMillis = 170)) else androidx.compose.animation.EnterTransition.None,
                 exit = if (anim) androidx.compose.animation.fadeOut(tween(90)) else androidx.compose.animation.ExitTransition.None) {

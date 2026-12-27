@@ -9,7 +9,7 @@ class WeatherHintsTest {
     private fun kinds(l: List<WeatherHints.Hour>) = WeatherHints.of(l).map { it.kind }
 
     @Test fun aQuietDayStaysDry() = assertEquals(listOf(WeatherHints.Hint("dry", 95, 0, 11, false), WeatherHints.Hint("ice", 0, 0, 11, true)), WeatherHints.of(List(12) { h(15.0, 5) }))
-    @Test fun rainWithItsHours() = assertEquals(listOf(WeatherHints.Hint("rain", 80, 2, 4, false), WeatherHints.Hint("ice", 0, 0, 5, true)),
+    @Test fun rainWithItsHours() = assertEquals(listOf(WeatherHints.Hint("rain", 80, 2, 4, false, amount = 2.3), WeatherHints.Hint("ice", 0, 0, 5, true)),
         WeatherHints.of(listOf(h(9.0, 0), h(9.0, 10), h(8.0, 60, 61, 1.0), h(8.0, 80, 61, 1.0), h(8.0, 45, 61, 0.3), h(8.0, 5))))
     @Test fun rainThenFrostIsSlippery() {
         val l = WeatherHints.of(listOf(h(4.0, 80, 61, 1.0), h(2.0, 60, 61, 0.5), h(0.0, 20), h(-1.0, 0), h(-2.0, 0)))

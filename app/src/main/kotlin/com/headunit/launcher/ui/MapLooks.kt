@@ -104,6 +104,15 @@ internal fun MapLooks(prefs: Prefs, engine: NavEngine) {
             }
             SDesigns(L.t("Place names"), null, listOf("stock" to L.t("Original"), "pill" to L.t("Pill"), "dot" to L.t("With dot")), prefs.s(PreferenceKeys.TOWN_LOOK, "pill"),
                 SampleSize(150, 104, 170, 118), { prefs.put(PreferenceKeys.TOWN_LOOK, it) }) { v -> TownSample(v, land, c.accent) }
+            SDesigns(L.t("Pins on the map"), L.t("Home, work, saved places, stops and your destination"), listOf("shape" to L.t("Shapes"), "capsule" to L.t("On the name")), prefs.s(PreferenceKeys.MAP_PINS, "shape"),
+                SampleSize(212, 124, 240, 140), { prefs.put(PreferenceKeys.MAP_PINS, it) }) { v ->
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val face = remember { (try { androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.gsflex_rounded_bold) } catch (e: Throwable) { null }) ?: android.graphics.Typeface.DEFAULT_BOLD }
+                val home = L.t("Home"); val goal = L.t("Destination"); val k = androidx.compose.ui.platform.LocalDensity.current.density
+                val (one, two) = remember(v, home, c.accent, land) { com.headunit.launcher.PinArt.let { p -> p.draw(v, p.HOME, home, 0, c.accent.toArgb(), land.toArgb(), face, k).asImageBitmap() to p.draw(v, p.GOAL, goal, 0, c.accent.toArgb(), land.toArgb(), face, k).asImageBitmap() } }
+                Canvas(Modifier.matchParentSize()) { streets(land, lerp(land, Color.White, 0.14f), null) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Image(one, null); Image(two, null) }
+            }
             SToggle(prefs, L.t("Street names as written"), PreferenceKeys.STREET_CASE, true, L.t("Not in capitals, with road numbers as signs"))
             SDesigns(L.t("Road you're on"), null, listOf("plain" to L.t("In one piece"), "split" to L.t("Two halves")), shape, SampleSize(212, 92, 240, 104), { prefs.put(PreferenceKeys.ROAD_PILL, it) }) { v ->
                 Box(Modifier.matchParentSize().background(land)); RoadPill("Hauptstraße", "L 353", v == "split", themed == "theme", c.accent, land) }

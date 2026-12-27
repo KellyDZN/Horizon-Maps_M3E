@@ -283,7 +283,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
                     Icon(wxIcon(w.code), null, tint = wxTint(w.code), modifier = Modifier.size(24.dp))
                     Column(Modifier.padding(start = 6.dp)) {
                         Text((if (fahr) Math.round(w.temp * 9 / 5 + 32) else Math.round(w.temp)).toString() + "°", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(L.t("in {0}", if (w.minutes >= 60) "${w.minutes / 60} h ${w.minutes % 60} min" else "${w.minutes} min") + (if (w.rain >= 40) " · ${w.rain}%" else ""), color = if (w.rain >= 60) Warn else c.sub, fontSize = 13.sp)
+                        Text(L.t("in {0}", if (w.minutes >= 60) "${w.minutes / 60} h ${w.minutes % 60} min" else "${w.minutes} min") + (if (w.rain >= 40) " · ${w.rain}%" + (if (w.cm >= 0.1) " · " + fallen(w.cm, true, fahr) else if (w.mm >= 0.1) " · " + fallen(w.mm, false, fahr) else "") else ""), color = if (w.rain >= 60) Warn else c.sub, fontSize = 13.sp)
                     }
                 }
             }
@@ -902,28 +902,7 @@ internal fun LaneRow(sec: LaneSec, maneuver: String, near: Boolean = false) {
 }
 
 
-/** The lane picture of the "close-up" lane style is wanted now (Settings > Turn card & lanes): the turn card then leaves its own lanes out on a wide screen, so there aren't two lane pictures one after the other (GitHub #597). */
-internal fun laneCloseupUp(engine: NavEngine): Boolean {
-    if (!laneCloseupWanted(engine)) return false
-    val t = engine.turn ?: return false
-    // (Mapbox's own junction picture, when it shows, is drawn instead of the lane picture)
-    return !(t.junctionPic.isNotEmpty() && t.dist in 5.0..1000.0 && engine.prefs.b(PreferenceKeys.JUNCTION_PICS, false))
-}
-
-/** The close-up lane picture's own conditions: the style chosen, on a route, 5 to 400 m before a junction with two or more lanes. */
-private fun laneCloseupWanted(engine: NavEngine): Boolean {
-    if (!engine.prefs.b(PreferenceKeys.LANEMAP, true) || engine.prefs.s(PreferenceKeys.LANE_MAP_STYLE, "lit") != "closeup") return false
-    if (engine.route == null || engine.previewing) return false
-    val t = engine.turn ?: return false
-    val sec = t.lanes ?: return false
-    return !(t.dist > 400.0 || t.dist < 5.0 || sec.lanes.size < 2)
-}
-
-/**
- * The junction close-up picture (Settings > Turn card & lanes > Lanes on the map > Close-up picture): for the last 400 m before a
- * junction with lane data, a drawn picture of its lanes with the ones to use lit and the distance, under the turn card. Nothing is
- * drawn on the map itself in this style, so it can never sit in the wrong place.
- */
+/** Mapbox's own picture of a motorway junction, when it has one (Settings > Turn card & lanes > Junction pictures). */
 @Composable
 internal fun JunctionCloseup(engine: NavEngine, modifier: Modifier = Modifier, maxH: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified) {
     // [maxH]: the room there is for it (on the car screen, the gap between the turn card and the trip card): the picture is made
@@ -947,16 +926,6 @@ internal fun JunctionCloseup(engine: NavEngine, modifier: Modifier = Modifier, m
                 return
             }
         }
-    }
-    if (!laneCloseupWanted(engine)) return
-    val t = engine.turn ?: return
-    val sec = t.lanes ?: return
-    // (the distance line and padding take about 56 dp; the road picture fits what's left, and is left out under 50)
-    if (limited && maxH - 56.dp < 50.dp) return
-    val shape = RoundedCornerShape(18.dp)
-    Column(modifier.widthIn(max = 420.dp).fillMaxWidth().shadow(8.dp, shape).clip(shape).background(Color(0xFF0E2A30))) {
-        Text(Geo.fmtDist(t.dist, engine.imperial), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, top = 10.dp))
-        LaneRoad(sec, t.maneuver, null, maxH = if (limited) maxH - 56.dp else androidx.compose.ui.unit.Dp.Unspecified)
     }
 }
 
