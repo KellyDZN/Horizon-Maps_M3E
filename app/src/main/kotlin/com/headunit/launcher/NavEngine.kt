@@ -3037,7 +3037,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     /** The longer roads of what's left of the route, for the overview: where each leads and how long it is. */
-    fun routeLegs(): List<RouteLegs.Leg> {
+    internal fun routeLegs(): List<RouteLegs.Leg> {
         val r = route ?: return emptyList()
         val prog = curProgress
         val steps = RouteGuidancePolicy.guidanceSteps(r.steps, r.mine.isNotBlank() || drivingMine.isNotBlank()).sortedBy { it.off }
