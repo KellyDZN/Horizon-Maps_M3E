@@ -23,6 +23,9 @@ class RouteWeather(val points: List<Point>) {
         return listOf(points.first()) + pick.sortedBy { it.frac } + points.last()
     }
 
+    /** Something coming up: how far off it begins (m, 0: here already), where it's worst, and for how long (minutes). */
+    class Ahead(val kind: String, val far: Double, val first: Point, val worst: Point, val mins: Int)
+
     companion object {
         val KINDS = listOf("ice", "rain", "snow", "thunder", "wind")
         /** These are worked out here, not the weather service's own figures. */
@@ -58,8 +61,6 @@ class RouteWeather(val points: List<Point>) {
             "snow" -> p.chance("snow") >= 40 && p.cm >= 0.1
             else -> p.chance("rain") >= 50 && p.mm >= 0.3
         }
-        /** Something coming up: how far off it begins (m, 0: here already), where it's worst, and for how long (minutes). */
-        class Ahead(val kind: String, val far: Double, val first: Point, val worst: Point, val mins: Int)
 
         /** The nearest thing that matters on the way still [left] (m), within 80 km; the more serious of two that begin together. */
         fun next(points: List<Point>, left: Double): Ahead? {
