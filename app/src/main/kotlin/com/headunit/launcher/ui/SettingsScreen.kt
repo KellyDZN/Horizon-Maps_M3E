@@ -166,7 +166,7 @@ fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
     val v = remember(base) { settingsVw(navVw(base)) }
     CompositionLocalProvider(LocalVw provides v, LocalMapVw provides remember(base) { navVw(base) }) {
-        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } } }
+        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } }; if (GainPage.open) GainSettings(prefs, engine) }
     }
 }
 
@@ -1639,7 +1639,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
     SGroup(L.t("Card positions"), L.t("Where the turn card, trip card and speedometer sit on a wide screen (portrait screens keep the cards across the top and bottom)")) {
         SChoice(L.t("Turn card"), listOf("auto" to L.t("By steering wheel"), "left" to L.t("Top left"), "right" to L.t("Top right")), prefs.s(PreferenceKeys.CARDS_SIDE, "auto")) { prefs.put(PreferenceKeys.CARDS_SIDE, it) }
         SChoice(L.t("Trip card"), listOf("auto" to L.t("Under the turn card"), "left" to L.t("Bottom left"), "centre" to L.t("Bottom centre"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.TRIP_POS, "auto")) { prefs.put(PreferenceKeys.TRIP_POS, it) }
-        SChoice(L.t("Speedometer"), listOf("auto" to L.t("Away from the cards"), "left" to L.t("Bottom left"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.SPEED_SIDE, "auto")) { prefs.put(PreferenceKeys.SPEED_SIDE, it) }
+        SChoice(L.t("Speedometer"), listOf("auto" to L.t("Away from the cards"), "left" to L.t("Bottom left"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.SPEED_SIDE, "auto")) { prefs.put(PreferenceKeys.SPEED_SIDE, it); prefs.put(PreferenceKeys.HUD_SPOTS, "") }
     }
 }
 
@@ -1666,6 +1666,7 @@ private val wazeSample = com.headunit.launcher.WazeLink.Warning(com.headunit.lau
 @Composable
 private fun ForkHud(prefs: Prefs, engine: NavEngine) {
     CompositionLocalProvider(LocalFork provides true) {
+        HudCards(prefs, engine)
         SGroup(L.t("HUD")) {
             SDesigns(L.t("Bottom bar while navigating"), L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"),
                 listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")),
@@ -1674,10 +1675,10 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
                 prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it }, SampleSize(170, 262, 275, 424), { prefs.put(PreferenceKeys.MAP_KEYS, it) }) { MapGround(); MapKeysSample(engine, it) }
             SDesigns(L.t("Trip values"), null,
-                listOf("off" to L.t("Off"), "w" to "Design 1", "s" to "Design 3", "r" to "Design 5"),
+                listOf("arc" to L.t("Arc"), "seg" to L.t("Segments"), "time" to L.t("Time large"), "r" to L.t("Race"), "off" to L.t("Off")),
                 tripStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.TRIP_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); TripHudSample(engine, it) } }
             SDesigns(L.t("Speedometer"), null,
-                listOf("stock" to L.t("Original"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4"),
+                listOf("arc" to L.t("Arc"), "duo" to L.t("With average"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4", "stock" to L.t("Original")),
                 speedStyle(engine), SampleSize(158, 134, 190, 161), { prefs.put(PreferenceKeys.SPEED_STYLE, it) }) { MapGround(); SpeedSample(engine, it) }
             SDesigns(L.t("Turn card design"), L.t("The next turn, its lanes and the turn list"),
                 listOf("1" to "Design 1", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")),
@@ -1701,7 +1702,7 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             val at = if (!prefs.b(PreferenceKeys.WX_HUD, true)) "off" else if (prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") == "other") "other" else "speed"
             SDesigns(L.t("Weather while navigating"), L.t("The weather, rain and ice ahead in a circle. Swipe up or down: change, tap: more, hold: move (upright screen)"),
                 listOf("speed" to L.t("Over the speedometer"), "other" to L.t("Other side"), "off" to L.t("Off")), at, SampleSize(186, 178, 250, 240),
-                { prefs.put(PreferenceKeys.WX_HUD, it != "off"); if (it != "off") prefs.put(PreferenceKeys.WX_HUD_SIDE, it) }) { if (it == "off") OffSample() else { MapGround(); WeatherHudSample(engine, it == "speed") } }
+                { prefs.put(PreferenceKeys.WX_HUD, it != "off"); if (it != "off") { prefs.put(PreferenceKeys.WX_HUD_SIDE, it); prefs.put(PreferenceKeys.HUD_SPOTS, "") } }) { if (it == "off") OffSample() else { MapGround(); WeatherHudSample(engine, it == "speed") } }
             if (at != "off") {
                 SSlider(L.t("Size of the weather circle"), prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, " %", sub = L.t("100 % is as large as the speedometer"), reset = 100f) { prefs.put(PreferenceKeys.WX_HUD_SIZE, it) }
                 SSlider(L.t("Position of the weather circle"), prefs.i(PreferenceKeys.WX_HUD_Y, 0) / 10f, 0f..100f, " %", reset = 0f) { prefs.put(PreferenceKeys.WX_HUD_Y, it * 10) }
@@ -1709,17 +1710,6 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SDesigns(L.t("Waze alerts"), L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country"),
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"),
                 prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(186, 104, 186, 104), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
-            if (prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") {
-                val card = prefs.s(PreferenceKeys.WARN_CARD, "dock"); val edge = prefs.s(PreferenceKeys.WARN_EDGE, "glow")
-                val way = WayWarning(wazeSample, L.t("Speed camera"))
-                val face: @Composable androidx.compose.foundation.layout.BoxScope.(String, String) -> Unit = { l, e ->
-                    MapGround(); Box(Modifier.align(Alignment.TopCenter).padding(14.dp)) { CompositionLocalProvider(LocalWarnSample provides WarnSampleLook(way, l, e)) { TurnSample(engine, turnDesign(engine).let { if (it == "stock") "3" else it }) } }
-                }
-                SDesigns(L.t("Warning card"), L.t("Under the turn card while navigating. Without a route it's the pill over the speedometer"), listOf("dock" to L.t("Docked"), "ring" to L.t("Apart")), card,
-                    SampleSize(290, 218, 400, 300), { prefs.put(PreferenceKeys.WARN_CARD, it) }) { face(it, edge) }
-                if (card == "dock") SDesigns(L.t("Line round the warning card"), null, listOf("glow" to L.t("Glowing"), "fine" to L.t("Thin")), edge,
-                    SampleSize(290, 218, 400, 300), { prefs.put(PreferenceKeys.WARN_EDGE, it) }) { face("dock", it) }
-            }
             val sign = prefs.s(PreferenceKeys.CAM_LOOK, "1"); val index = prefs.s(PreferenceKeys.INDEX_LOOK, "pill")
             SDesigns(L.t("Warning signs"), null,
                 listOf("1" to "Design 1", "3" to "Design 3", "6" to "Design 6"), sign, SampleSize(126, 116, 126, 116), { prefs.put(PreferenceKeys.CAM_LOOK, it) }) { MapGround(false); WarnSign(engine, com.headunit.launcher.WazeLink.CAMERA, 70, "", 66.dp, LocalVw.current.bg, look = it) }

@@ -3,12 +3,9 @@ package com.headunit.launcher.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -17,18 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -40,31 +36,31 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.headunit.launcher.AppLook
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
-import kotlinx.coroutines.launch
 
-/** The speedometers a swipe goes through, in order: round dial, the limit sign as the dial, filling level. */
-private val SPEED_STYLES = listOf("round", "sign", "level")
+/** The speedometers a swipe goes through: the arc, and the arc with the average inside. The earlier ones only among themselves. */
+private val SPEED_STYLES = listOf("arc", "duo")
+private val SPEED_OLD = listOf("round", "sign", "level")
 
-/** The chosen speedometer: "stock" (the app's own) or one of [SPEED_STYLES]. */
-internal fun speedStyle(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.SPEED_STYLE, "round")
+/** The chosen speedometer: "stock" (the app's own) or one of these. */
+internal fun speedStyle(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.SPEED_STYLE, "arc")
+/** Whether nothing sticks out over the dial (the limit is on it), so what stands above it can come close. */
+internal fun speedFlush(engine: NavEngine): Boolean = speedStyle(engine).let { it == "arc" || it == "duo" || it == "sign" }
 
 private class SpeedState(val text: String, val unit: String, val limit: Int?, val estimated: Boolean, val over: Boolean,
                          /** 0..1: how far towards the limit (with no limit, towards 120 km/h). */
-                         val frac: Float, val color: Color)
+                         val frac: Float, val color: Color,
+                         /** The speed, the limit (0: none) in m/s, and the one as a share of the other (0 where the limit is only a guess). */
+                         val speed: Double, val full: Double, val ratio: Float)
 
 @Composable
 private fun speedState(engine: NavEngine, k: Double): SpeedState {
@@ -81,48 +77,21 @@ private fun speedState(engine: NavEngine, k: Double): SpeedState {
     }
     val full = if (lim != null && lim > 0) lim else 33.3
     return SpeedState("${Math.round(sp * k)}", if (engine.imperial) "mph" else "km/h",
-        lim?.let { (Math.round(it * k / 5.0) * 5).toInt() }, estimated, over, (sp / full).toFloat().coerceIn(0f, 1f), color)
+        lim?.let { (Math.round(it * k / 5.0) * 5).toInt() }, estimated, over, (sp / full).toFloat().coerceIn(0f, 1f), color, sp, lim ?: 0.0, ratio)
 }
 
-/** One of the new speedometers; swiped left or right it gives way to the next. */
+/** One of the new speedometers; swiped it gives way to the next. */
 @Composable
 internal fun SpeedDesign(engine: NavEngine, style: String, k: Double) {
     val slide = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
-    val current by rememberUpdatedState(style)
-    Box(Modifier.size(104.dp)
-        // (near the screen's edge, so the swipe mustn't be taken for Android's back gesture)
-        .systemGestureExclusion()
-        .pointerInput(Unit) {
-            var dragged = 0f
-            val width = size.width.toFloat()
-            detectHorizontalDragGestures(onDragStart = { dragged = 0f },
-                onDragCancel = { scope.launch { slide.animateTo(0f, spring(0.6f, 400f)) } },
-                onDragEnd = {
-                    val dir = if (dragged > 0f) 1 else -1
-                    val far = kotlin.math.abs(dragged) > width * 0.3f
-                    scope.launch {
-                        if (far) {
-                            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                            if (AppLook.anim) slide.animateTo(dir * width, tween(110))
-                            // (left: the next one, right: the one before)
-                            val at = SPEED_STYLES.indexOf(current).coerceAtLeast(0)
-                            engine.prefs.put(PreferenceKeys.SPEED_STYLE, SPEED_STYLES[(at - dir + SPEED_STYLES.size) % SPEED_STYLES.size])
-                            if (AppLook.anim) slide.snapTo(-dir * width)
-                        }
-                        slide.animateTo(0f, if (AppLook.anim) spring(0.6f, 400f) else snap())
-                    }
-                }) { change, dx ->
-                change.consume()
-                dragged += dx
-                val x = dragged.coerceIn(-width, width)
-                scope.launch { slide.snapTo(x) }
-            }
-        }) {
+    val up = swipesUp(engine.prefs, PreferenceKeys.SWIPE_SPEED)
+    Box(Modifier.size(104.dp).swipeOn(up, slide) { d ->
+        val l = if (style in SPEED_OLD) SPEED_OLD else SPEED_STYLES
+        engine.prefs.put(PreferenceKeys.SPEED_STYLE, l[(l.indexOf(style).coerceAtLeast(0) + d + l.size) % l.size])
+    }) {
         // (only the layer reads the slide; it fades without clipping, so the sign on the corner isn't cut off on the way)
         Box(Modifier.graphicsLayer {
-            translationX = slide.value
+            if (up) translationY = slide.value else translationX = slide.value
             alpha = 1f - 0.7f * (kotlin.math.abs(slide.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }) {
@@ -130,9 +99,83 @@ internal fun SpeedDesign(engine: NavEngine, style: String, k: Double) {
             when (style) {
                 "sign" -> SignDial(engine, s)
                 "level" -> { LevelDial(engine, s); CornerSign(engine, s) }
-                else -> { RoundDial(engine, s); CornerSign(engine, s) }
+                "round" -> { RoundDial(engine, s); CornerSign(engine, s) }
+                else -> { ArcDial(engine, s, style == "duo", k); NextLimit(engine, k) }
             }
         }
+    }
+}
+
+/**
+ * The arc: a thick bar with a darker edge, light from above and a fine shine, in a groove; the limit on a plate in its gap. In your
+ * colour, amber close to the limit, red over it, the plate too. [duo]: a thinner one inside it for the average, with a white dot.
+ */
+@Composable
+private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
+    val c = LocalVw.current
+    val surface = c.surface.copy(alpha = 1f); val dark = c.dark
+    val avg = if (!duo) null else if (LocalSpeedDemo.current != null) 38.0 / k else engine.tripValues.avg
+    val top = if (s.full > 0) s.full * 1.25 else 150 / 3.6
+    val frac by animateFloatAsState((s.speed / top).toFloat().coerceIn(0f, 1f), tween(350), label = "arc")
+    val inner by animateFloatAsState(((avg ?: 0.0) / top).toFloat().coerceIn(0f, 1f), tween(700), label = "avg")
+    val ink by animateColorAsState(if (s.over) Bad else if (s.ratio >= 0.95f) Warn else c.accent, tween(300), label = "arcCol")
+    val face = remember(surface, dark) { Brush.verticalGradient(listOf(lerp(surface, c.text, if (dark) 0.055f else 0.0f), surface, lerp(surface, Color.Black, if (dark) 0.3f else 0.06f))) }
+    val rim = remember(surface, dark) { Brush.verticalGradient(listOf(lerp(surface, c.text, 0.24f), lerp(surface, c.text, 0.11f), lerp(surface, c.text, 0.05f))) }
+    val groove = lerp(surface, Color.Black, if (dark) 0.5f else 0.16f); val bed = lerp(surface, c.text, if (dark) 0.035f else 0.05f); val lip = lerp(surface, c.text, 0.13f)
+    val r = if (duo) 44.5f else 43f; val w = if (duo) 8f else 10f
+    val light = if (dark) Color(0xFFD9D9E2) else Color(0xFF6A6F7C)
+    Box(Modifier.size(104.dp).shadow(10.dp, CircleShape).background(face, CircleShape)) {
+        Canvas(Modifier.fillMaxSize()) { val st = 1.7.dp.toPx(); drawCircle(rim, size.width / 2 - st / 2, style = Stroke(st)) }
+        Canvas(Modifier.fillMaxSize()) {
+            dialArc(lip, -135f, 135f, r, w + 1.6f); dialArc(groove, -135f, 135f, r, w); dialArc(bed, -135f, 135f, r - 0.6f, w - 3f)
+            if (duo) dialArc(groove, -135f, 135f, 35.3f, 4f)
+        }
+        // (its brush is made again only when the colour changes, not as the bar moves)
+        Box(Modifier.fillMaxSize().drawWithCache {
+            val body = Brush.verticalGradient(0f to lerp(ink, Color.White, 0.2f), 0.55f to ink, 1f to lerp(ink, Color.Black, 0.22f)); val edge = lerp(Color.Black, ink, 0.42f); val shine = Color.White.copy(alpha = 0.34f)
+            onDrawBehind {
+                val a = -135f + 270f * frac
+                if (frac > 0.004f) { dialArc(edge, -135f, a, r, w); dialArc(body, -135f, a, r, w - (if (duo) 2.8f else 3.2f)); dialArc(shine, -135f, a, r + w * 0.17f, 1.3f) }
+                if (duo && avg != null) {
+                    val b = -135f + 270f * inner
+                    dialArc(groove, -135f, b, 35.3f, 4.6f); dialArc(light, -135f, b, 35.3f, 2.8f)
+                    val t = Math.toRadians(b - 90.0); val u = size.width / 104f
+                    val at = Offset((52f + 35.3f * kotlin.math.cos(t).toFloat()) * u, (52f + 35.3f * kotlin.math.sin(t).toFloat()) * u)
+                    drawCircle(groove, 6.1f * u, at); drawCircle(if (dark) Color.White else Color(0xFF20242C), 3.8f * u, at)
+                }
+            }
+        })
+        val big = if (duo) 30f else 37f
+        DialText(s.text, if (s.text.length >= 3) big * 0.84f else big, c.text, Modifier.centreAt(if (duo) 43f else 45f))
+        if (duo && avg != null) DialText("Ø ${Math.round(avg * k)}", 12.5f, lerp(c.sub, c.text, 0.7f), Modifier.centreAt(64f))
+        else DialText(s.unit, 10.5f, c.sub, Modifier.centreAt(if (duo) 64f else 67f))
+        s.limit?.let { n -> LimitPlate(engine, (if (s.estimated) "~" else "") + n, s.over, groove, Modifier.centreAt(89.5f)) }
+    }
+}
+
+/** The limit as a plate: white with a red edge like the sign (a dark one where signs are square), red all over when you're too fast. */
+@Composable
+private fun LimitPlate(engine: NavEngine, text: String, hot: Boolean, round: Color, modifier: Modifier) {
+    val edge = if (hot) Color(0xFFFFC2C2) else if (engine.limitSignStyle == "round") Color(0xFFD3222A) else Color(0xFF1B1B1F)
+    val face = remember(hot) { Brush.verticalGradient(if (hot) listOf(Color(0xFFFF6D6D), Color(0xFFE83A3A)) else listOf(Color.White, Color(0xFFDCDCE2))) }
+    Box(modifier.background(round, CircleShape).padding(2.6.dp).background(edge, CircleShape).padding(3.dp).background(face, CircleShape)
+        .size(if (text.length >= 3) 36.dp else 28.dp, 17.dp), contentAlignment = Alignment.Center) { DialText(text, if (text.length >= 4) 12.5f else 14.5f, if (hot) Color.White else Color(0xFF141416)) }
+}
+
+/** The next limit on the way: a small sign on the dial's inner top corner, with how far it is under it. */
+@Composable
+private fun NextLimit(engine: NavEngine, k: Double) {
+    if (!engine.prefs.b(PreferenceKeys.NEXT_LIMIT, true)) return
+    val nx = shownNext(engine) ?: return
+    val c = LocalVw.current
+    var onLeft by remember { mutableStateOf(engine.mirrored) }
+    Box(Modifier.size(104.dp).onGloballyPositioned { lc ->
+        val w = lc.findRootCoordinates().size.width
+        if (w > 0) { val l = lc.positionInRoot().x + lc.size.width / 2f < w / 2f; if (l != onLeft) onLeft = l }
+    }) {
+        val x = if (onLeft) 101f else 3f
+        Box(Modifier.centreAt(13f, x)) { LimitSignFace((Math.round(nx.first * k / 5.0) * 5).toInt(), engine.limitSignStyle, 29.dp) }
+        Box(Modifier.centreAt(35f, x)) { Box(Modifier.panel(3.dp, CircleShape, c.surface.copy(alpha = 1f)).padding(horizontal = 6.dp, vertical = 1.dp)) { DialText(com.headunit.launcher.Geo.fmtDist(nx.second, engine.imperial), 10.5f, c.text) } }
     }
 }
 

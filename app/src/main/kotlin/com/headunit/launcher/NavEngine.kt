@@ -6479,6 +6479,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var bottomCover = 0.0
     /** Extra bottom coverage from a temporary alert popup, so the locator rises above it while visible. */
     var popupCover = 0.0
+    /** The share of the screen height, from the bottom, up to the top of the opened trip display: your arrow is kept above it (0: folded). */
+    var hudCover = 0.0
     /**
      * A wide screen with no route: the share of the screen height taken by your saved places along the bottom, with room for the road
      * name under your arrow. Your arrow is kept above it, so the road name never ends up behind the places (0 when they aren't shown).
@@ -6911,6 +6913,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (popupCover <= 0.0) coverBeforePopup = bottomCover
         val combinedCover = ((if (popupCover > 0.0) max(bottomCover, coverBeforePopup) else bottomCover) + popupCover).coerceIn(0.0, 0.85)
         if (combinedCover > 0.0) pad = minOf(pad, 2.0 * (1.0 - combinedCover - 0.09) - 1.0).coerceAtLeast(0.0)
+        // (the opened trip display reaches past the middle: the arrow then goes above the middle too)
+        if (hudCover > 0.0 && navigating && !isCar) pad = minOf(pad, 2.0 * (1.0 - hudCover - 0.07) - 1.0).coerceAtLeast(-0.42)
         // (not on a route, on a wide screen: your arrow and the road name under it kept above your saved places along the bottom)
         if (!navigating && !isCar && idleBottomCover > 0.0) pad = minOf(pad, 2.0 * (1.0 - idleBottomCover.coerceAtMost(0.5) - 0.09) - 1.0).coerceAtLeast(0.0)
         // (on a walk or ride, slow or standing, the map turns with the compass as well: it stood still while only the arrow turned)
@@ -6934,7 +6938,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val orbitOn = prefs.b(PreferenceKeys.ORBIT, false)
             val ov = !orbitOn && prefs.b(PreferenceKeys.STOPPED_OVERVIEW, true) && stoppedInTraffic && nowMs - stoppedSince > 30_000L
             if (ov != stoppedOverview) stoppedOverview = ov
-            if (ov) { tilt = 0.0; pad = 0.0 }
+            if (ov) { tilt = 0.0; pad = minOf(pad, 0.0) }
             // (not in Settings' small preview, nor in the picture-in-picture window)
             val orb = orbitOn && stoppedInTraffic && nowMs - stoppedSince > orbitAfterMs() && !settingsPreview && pipPad < 0.0
             if (orb && !orbiting) orbitRate = (if (prefs.s(PreferenceKeys.ORBIT_SPEED, "slow") == "medium") 12.0 else 6.0) * (if (prefs.s(PreferenceKeys.ORBIT_DIR, "cw") == "ccw") -1.0 else 1.0)

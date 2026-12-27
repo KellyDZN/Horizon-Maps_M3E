@@ -6319,7 +6319,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun pads(topF: Double, leftF: Double): DoubleArray {
         val w = mapView.width.toDouble(); val h = mapView.height.toDouble()
         val tf = min(topF, maxTopFrac)
-        val i = viewInset ?: return doubleArrayOf(w * max(0.0, leftF), h * tf, w * max(0.0, -leftF), 0.0)
+        // (below 0: above the middle of the screen)
+        val i = viewInset ?: return doubleArrayOf(w * max(0.0, leftF), h * max(0.0, tf), w * max(0.0, -leftF), h * max(0.0, -tf))
         val bot = i.bottom + min(cover(), (h - i.top - i.bottom) * 0.55)
         val vw = max(1.0, w - i.left - i.right); val vh = max(1.0, h - i.top - bot)
         return doubleArrayOf(i.left + vw * max(0.0, leftF), i.top + vh * tf, i.right + vw * max(0.0, -leftF), bot)

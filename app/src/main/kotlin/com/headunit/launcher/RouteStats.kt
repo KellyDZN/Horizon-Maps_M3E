@@ -10,7 +10,9 @@ data class TripValues(val avg: Double? = null, val max: Double? = null, val plan
                       /** How far along the route (0..1), where the plan would be by now, and each driven twelfth: 1 faster, 0 as planned, -1 slower. */
                       val progress: Float = 0f, val planProgress: Float = 0f, val sectors: List<Int> = emptyList(),
                       /** Counting has begun on this trip (not before 20 km/h), and how long the pause button has held it (s). */
-                      val started: Boolean = false, val pausedFor: Long = 0L)
+                      val started: Boolean = false, val pausedFor: Long = 0L,
+                      /** Time in stop-and-go traffic and on breaks (s), and the seconds gained or lost as the drive went on, evenly spread over it. */
+                      val jam: Long = 0L, val breaks: Long = 0L, val history: List<Float> = emptyList())
 
 /**
  * The route cut into twelve equal pieces: as each is driven, the time it took is held against the time planned for that very
@@ -119,6 +121,14 @@ class RouteStats {
     private var tickNanos = 0L
     private var leftMetres = 0.0
     private var sectors = Sectors()
+    // slow traffic: since when (in counted time; below 0: not now) and what's behind us; the breaks behind us and the clock now
+    private var slowSince = -1L
+    private var jamNanos = 0L
+    private var breakNanos = 0L
+    private var nowNanos = 0L
+    // the balance every [histStep] of counted time
+    private var hist: List<Float> = emptyList()
+    private var histStep = HIST_STEP
     var values = TripValues()
         private set
 
@@ -129,6 +139,21 @@ class RouteStats {
         baseArrival = 0L; baseAt = 0L; plan = null; gainedMs = 0L; rebase = false; values = TripValues()
         stoodNanos = 0L; stoodAtStill = 0L; lostMs = 0L; lostAnchor = 0L; lostAtStill = 0L; anchorAtStill = 0L; secsAhead = 0.0; shown = 0; tickNanos = 0L
         leftMetres = 0.0; sectors = Sectors()
+        slowSince = -1L; jamNanos = 0L; breakNanos = 0L; nowNanos = 0L; hist = emptyList(); histStep = HIST_STEP
+    }
+
+    private fun slowRun(): Long = if (slowSince < 0L) 0L else (ranNanos - slowSince).let { if (it >= JAM_AFTER) it else 0L }
+
+    /** Keeps the balance for the line of the opened trip display: a point every so often, at most [HIST_MOST] of them. */
+    private fun note() {
+        val at = (ranNanos / histStep).toInt()
+        // (a standstill turned out to be a break: what was noted in it goes again)
+        if (hist.size > at + 1) hist = hist.take(at + 1)
+        if (hist.size <= at) {
+            val v = gainedMs / 1000f
+            hist = hist + List((at + 1 - hist.size).coerceAtMost(HIST_MOST)) { v }
+            if (hist.size > HIST_MOST) { hist = hist.filterIndexed { i, _ -> i % 2 == 0 }; histStep *= 2 }
+        }
     }
 
     private fun sameTrip(to: LL) {
@@ -150,7 +175,8 @@ class RouteStats {
         values = TripValues(if (enough) metres / seconds else null, if (top > 0.0) top else null, plan,
             Math.round(gainedMs / 60_000.0).toInt(), running, paused, ranNanos / 1_000_000_000L,
             metres, stoodNanos / 1_000_000_000L, shown + lost, lost, progress, planProgress, sectors.done,
-            startedAt != 0L, if (paused) ((pausedNow - pausedAt) / 1_000_000_000L).coerceAtLeast(0L) else 0L)
+            startedAt != 0L, if (paused) ((pausedNow - pausedAt) / 1_000_000_000L).coerceAtLeast(0L) else 0L,
+            (jamNanos + slowRun()) / 1_000_000_000L, (breakNanos + (if (breakSince != 0L) (nowNanos - breakSince).coerceAtLeast(0L) else 0L)) / 1_000_000_000L, hist)
         return values
     }
 
@@ -158,7 +184,9 @@ class RouteStats {
     private fun startBreak(since: Long) {
         if (stillSince != 0L) { ranNanos = ranAtStill; gainedMs = gainedAtStill; stoodNanos = stoodAtStill; lostMs = lostAtStill; lostAnchor = anchorAtStill; sectors.breakSince(ranAtStill) }
         else sectors.gap()
+        jamNanos += slowRun(); slowSince = -1L; nowNanos = maxOf(nowNanos, since)
         running = false; breakSince = since; stillSince = 0L; last = null; lastMoving = false; lastSpeed = 0.0
+        note()
     }
 
     /** The pause button. */
@@ -174,6 +202,7 @@ class RouteStats {
         if (to == null) { reset(); return values }
         sameTrip(to)
         val good = accuracy <= 50.0
+        nowNanos = nanos
         quick = if (good && speed > FIRST) quick + 1 else 0
         if (paused) {
             pausedNow = nanos
@@ -187,7 +216,7 @@ class RouteStats {
             if (good && (if (startedAt == 0L) quick >= 2 else speed > START)) {
                 running = true
                 if (startedAt == 0L) startedAt = wallMs
-                if (breakSince != 0L) { leftOutMs += (nanos - breakSince) / 1_000_000L; breakSince = 0L }
+                if (breakSince != 0L) { leftOutMs += (nanos - breakSince) / 1_000_000L; breakNanos += (nanos - breakSince).coerceAtLeast(0L); breakSince = 0L }
                 last = pos; lastNanos = nanos; tickNanos = nanos; lastMoving = true; lastSpeed = speed
             }
             return publish()
@@ -202,6 +231,9 @@ class RouteStats {
         } else stillSince = 0L
         ranNanos += step; tickNanos = nanos
         if (speed < STILL) stoodNanos += step
+        // (slow for over a minute is a jam, up to when it really flows again; a red light alone isn't)
+        if (speed < SLOW) { if (slowSince < 0L) slowSince = ranNanos } else if (speed > FLOWS && slowSince >= 0L) { jamNanos += slowRun(); slowSince = -1L }
+        note()
         if (speed >= STILL) endedAt = wallMs
         val moving = speed > MOVING && good
         val from = last
@@ -257,6 +289,11 @@ class RouteStats {
     }
 
     private companion object {
+        const val SLOW = 4.2
+        const val FLOWS = 7.0
+        const val JAM_AFTER = 60_000_000_000L
+        const val HIST_STEP = 10_000_000_000L
+        const val HIST_MOST = 90
         const val MOVING = 0.8
         const val START = 10.0 / 3.6
         const val FIRST = 20.0 / 3.6

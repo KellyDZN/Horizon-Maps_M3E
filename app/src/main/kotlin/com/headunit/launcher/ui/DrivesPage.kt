@@ -133,13 +133,12 @@ import kotlinx.coroutines.withContext
  * seen through a frame in the page, so it can be moved and zoomed as ever.
  */
 
-private val Won = Color(0xFF3DF5A0)
-private val Lost = Color(0xFFFF6B63)
 private val Rest = Color(0xFFC9B6FF)
 private val Stand = Color(0xFFFFB547)
 
-@Composable private fun won() = Won.read()
-@Composable private fun lost() = Lost.read()
+// (the colours for time gained and lost are picked in the settings, GainPage.kt)
+@Composable private fun won() = gainLoss().gain.read()
+@Composable private fun lost() = gainLoss().loss.read()
 
 /** 151 seconds: "2:31". */
 private fun ms(s: Double): String { val n = Math.round(Math.abs(s)).toInt(); return "%d:%02d".format(n / 60, n % 60) }
@@ -153,6 +152,7 @@ private fun day(id: Long) = Clock.format("EEE d MMM, ").format(java.util.Date(id
 
 @Composable
 internal fun DrivesPage(engine: NavEngine) {
+    gainLoss().let { DriveMath.paint(it.gain.toArgb(), it.loss.toArgb()) }
     val d = engine.drives
     // (a route picked somewhere else, by voice or from another app: the map is needed)
     LaunchedEffect(engine.route != null, engine.previewing) { if (engine.route != null) d.close() }
@@ -618,8 +618,8 @@ private fun MinutesTab(engine: NavEngine, s: Shown, piece: Int, pick: (Int) -> U
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).height(9.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(Modifier.weight(s.won.toFloat().coerceAtLeast(1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp, 2.dp, 2.dp, 5.dp)).background(shade(Won.toArgb(), false)))
-                Box(Modifier.weight(s.lost.toFloat().coerceAtLeast(1f)).fillMaxHeight().clip(RoundedCornerShape(2.dp, 5.dp, 5.dp, 2.dp)).background(shade(Lost.toArgb(), false)))
+                Box(Modifier.weight(s.won.toFloat().coerceAtLeast(1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp, 2.dp, 2.dp, 5.dp)).background(shade(gainLoss().gain.toArgb(), false)))
+                Box(Modifier.weight(s.lost.toFloat().coerceAtLeast(1f)).fillMaxHeight().clip(RoundedCornerShape(2.dp, 5.dp, 5.dp, 2.dp)).background(shade(gainLoss().loss.toArgb(), false)))
             }
             // what the display said while driving counts the arrival time: traffic that cleared, a better route
             if (live != null) { val rest = live - net
@@ -773,7 +773,7 @@ private fun TimeTab(engine: NavEngine, s: Shown, head: DriveHead?, second: andro
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Line(0, n, Icons.Rounded.TripOrigin, c.text, L.t("Set off"), head?.from?.ifBlank { null }, Clock.hm(d.start), c.text)
             s.stops.forEachIndexed { i, h -> Box(Modifier.clickable(remember { MutableInteractionSource() }, null) { second.intValue = h.from }) { Line(i + 1, n, if (h.rest) Icons.Rounded.LocalCafe else Icons.Rounded.Traffic, if (h.rest) Rest else Stand, if (h.rest) L.t("Break") else L.t("Stood still"), long(h.secs), Clock.hm(d.start + h.from * 1000L), c.text) } }
-            Line(n - 1, n, Icons.Rounded.Flag, Won, L.t("Arrived"), head?.to?.ifBlank { null }, Clock.hm(d.start + d.secs * 1000L), c.text)
+            Line(n - 1, n, Icons.Rounded.Flag, Color(0xFF4FD18B), L.t("Arrived"), head?.to?.ifBlank { null }, Clock.hm(d.start + d.secs * 1000L), c.text)
         }
     }
 }
@@ -794,7 +794,7 @@ private fun StatsTab(engine: NavEngine, s: Shown) {
     Column(Modifier.clip(RoundedCornerShape(25.dp)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun row(content: @Composable RowScope.() -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
         row { Tile(L.t("Driving time"), long(d.drive), Icons.Rounded.Schedule); Tile(L.t("Distance"), Geo.fmtDist(d.metres, engine.imperial), Icons.Rounded.Route); Tile(L.t("Arrived"), Clock.hm(d.start + d.secs * 1000L), Icons.Rounded.Flag) }
-        if (s.pieces.isNotEmpty()) row { Tile(L.t("Gained"), ms(s.won), Icons.Rounded.TrendingUp, Won, won()); Tile(L.t("Lost"), ms(s.lost), Icons.Rounded.TrendingDown, Lost, lost()); val n = s.won - s.lost; Tile(L.t("In all"), plus(n), Icons.Rounded.Balance, if (n < 0) Lost else Won, if (n < 0) lost() else won()) }
+        if (s.pieces.isNotEmpty()) row { Tile(L.t("Gained"), ms(s.won), Icons.Rounded.TrendingUp, gainLoss().gain, won()); Tile(L.t("Lost"), ms(s.lost), Icons.Rounded.TrendingDown, gainLoss().loss, lost()); val n = s.won - s.lost; Tile(L.t("In all"), plus(n), Icons.Rounded.Balance, gainLoss().let { if (n < 0) it.loss else it.gain }, if (n < 0) lost() else won()) }
         row { Tile(L.t("Average"), "${Math.round(d.avg * k)}$unit", Icons.Rounded.Speed); Tile(L.t("Top speed"), "${Math.round(d.top * k)}$unit", Icons.Rounded.Bolt); Tile(L.t("Planned"), if (d.plan > 0) "${Math.round(d.plan * k)}$unit" else "–", Icons.Rounded.Timeline) }
         row { Tile(L.t("Break"), ms(d.rest.toDouble()), Icons.Rounded.LocalCafe, Rest, Rest.read()); Tile(L.t("Stood still"), ms(d.stood.toDouble()), Icons.Rounded.Traffic, Stand, Stand.read()); Tile(L.t("Stops"), "${s.stops.size}", Icons.Rounded.PanTool) }
     }

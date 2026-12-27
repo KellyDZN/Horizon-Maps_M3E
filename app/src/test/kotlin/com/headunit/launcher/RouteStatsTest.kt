@@ -171,4 +171,27 @@ class RouteStatsTest {
         a.fix(98, 15.0)
         assertEquals(was + 1, a.values.seconds)
     }
+
+    @Test fun slowTrafficCountsAsAJamButARedLightDoesnt() {
+        val a = RouteStats()
+        for (i in 0..60) a.fix(i)
+        for (i in 61..100) a.fix(i, 0.0, 60)
+        for (i in 101..160) a.fix(i)
+        assertEquals(0L, a.values.jam)
+        for (i in 161..280) a.fix(i, 2.0)
+        for (i in 281..300) a.fix(i)
+        assertEquals(120L, a.values.jam)
+        assertEquals(30, a.values.history.size)
+    }
+
+    @Test fun breaksAreAddedUpAndTheLineStaysShort() {
+        val a = RouteStats()
+        for (i in 0..100) a.fix(i)
+        for (i in 101..700) a.fix(i, 0.0, 100)
+        assertEquals(599L, a.values.breaks)
+        assertEquals(11, a.values.history.size)
+        for (i in 701..5000) a.fix(i)
+        assertEquals(600L, a.values.breaks)
+        assertEquals(true, a.values.history.size in 40..91)
+    }
 }

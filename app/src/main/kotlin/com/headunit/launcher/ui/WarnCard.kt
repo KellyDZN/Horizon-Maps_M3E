@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +43,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -49,19 +61,22 @@ import com.headunit.launcher.Geo
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
+import com.headunit.launcher.RouteWeather
 import com.headunit.launcher.WarnArt
 import com.headunit.launcher.WazeLink
+import kotlinx.coroutines.delay
 
 /*
  * The warnings on the way (cameras, roadworks, hazards, jams) and the app's own notices, as a second card that unfolds under the turn
- * card while navigating. Docked to it with a coloured line round it, glowing or fine, or apart from it: Settings > HUD.
+ * card while navigating, and the weather coming up the same way. Docked to it or round and apart from it, with a coloured line round
+ * it, glowing or fine: Settings > HUD.
  */
 
 /** Something ahead as the card shows it, and what comes after it. */
 internal data class WayWarning(val w: WazeLink.Warning, val name: String, val next: WazeLink.Warning? = null)
 
-/** For the settings' pictures: a warning, "dock" or "ring", and "glow" or "fine". */
-internal class WarnSampleLook(val warning: WayWarning, val look: String, val edge: String)
+/** For the settings' pictures: a warning (none: rain ahead), "dock" or "ring", and "glow" or "fine". */
+internal class WarnSampleLook(val warning: WayWarning?, val look: String, val edge: String)
 internal val LocalWarnSample = staticCompositionLocalOf<WarnSampleLook?> { null }
 
 /** Whether warnings go in the card under the turn card (they do unless they're switched off). */
@@ -96,13 +111,39 @@ private fun notice(engine: NavEngine, way: WayWarning?): AlertInfo? = engine.ale
     way == null || !(when (a.kind) { "camera" -> way.w.kind == WazeLink.CAMERA; "incident", "jam" -> way.w.kind != WazeLink.CAMERA; else -> false })
 }
 
+/** The form ("dock" or "ring") and the line ("glow" or "fine") of the cards: the weather's follow the warnings' unless it has its own. */
+internal fun warnForm(prefs: com.headunit.launcher.Prefs, weather: Boolean) = if (weather && prefs.s(PreferenceKeys.CARD_SAME, "") == "own") prefs.s(PreferenceKeys.WX_CARD, "dock") else prefs.s(PreferenceKeys.WARN_CARD, "dock")
+internal fun warnEdge(prefs: com.headunit.launcher.Prefs, weather: Boolean) = if (weather && prefs.s(PreferenceKeys.CARD_SAME, "") == "own") prefs.s(PreferenceKeys.WX_EDGE, "glow") else prefs.s(PreferenceKeys.WARN_EDGE, "glow")
+
+/** The weather coming up that's on its card now, and what has been said already on this route. */
+private object WayWx { var now by mutableStateOf<RouteWeather.Ahead?>(null); val told = HashSet<String>() }
+
+/** Says what's coming up when it's new on the way, and once more when it's ten kilometres off. */
+@Composable
+private fun FollowWeather(engine: NavEngine) {
+    val at by remember(engine) { derivedStateOf { engine.eta?.dist?.let { Math.round(it / 200.0) * 200.0 } } }
+    val wx = if (engine.prefs.b(PreferenceKeys.WX_HUD, true)) engine.driveWx else null
+    val ahead = remember(wx, at) { at?.let { a -> wx?.let { RouteWeather.next(it.points, a) } } }
+    val close = ahead != null && ahead.far in 1.0..10_000.0
+    var telling by remember { mutableStateOf(false) }
+    LaunchedEffect(ahead?.kind, close) {
+        telling = false
+        if (ahead == null) { if (wx != null) WayWx.told.clear(); return@LaunchedEffect }
+        if (WayWx.told.add("${engine.dest?.pos?.hashCode()} ${ahead.kind} $close")) { telling = true; delay(if (close) 25_000 else 15_000); telling = false }
+    }
+    val say = if (telling) ahead else null
+    SideEffect { if (WayWx.now !== say) WayWx.now = say }
+    DisposableEffect(Unit) { onDispose { WayWx.now = null } }
+}
+
 /** How far the turn card is docked to what's under it: 0 with nothing there (or apart from it), 1 with a card right under it. */
 @Composable
 internal fun rememberDocked(engine: NavEngine): Float {
     val sample = LocalWarnSample.current
     if (sample != null) return if (sample.look == "dock") 1f else 0f
-    if (LocalSampleDesign.current != null || !warnInCard(engine) || engine.prefs.s(PreferenceKeys.WARN_CARD, "dock") != "dock") return 0f
-    val on by remember(engine) { derivedStateOf { engine.alert != null || wayWarning(engine) != null } }
+    if (LocalSampleDesign.current != null || engine.isCar) return 0f
+    val on by remember(engine) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || wayWarning(engine) != null)
+        if (warn) warnForm(engine.prefs, false) == "dock" else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
     val g by animateFloatAsState(if (on) 1f else 0f, if (AppLook.anim) spring(0.9f, 420f) else snap(), label = "dock")
     return g.coerceIn(0f, 1f)
 }
@@ -111,15 +152,77 @@ internal fun rememberDocked(engine: NavEngine): Float {
 @Composable
 internal fun WarnCards(engine: NavEngine, canDock: Boolean = true) {
     val sample = LocalWarnSample.current
-    if (sample != null) { Box(Modifier.padding(top = if (sample.look == "dock") 4.dp else 8.dp)) { WarnFace(engine, sample.warning, sample.look == "dock", sample.edge, true) }; return }
-    if (LocalSampleDesign.current != null || !warnInCard(engine)) return
-    val dock = canDock && engine.prefs.s(PreferenceKeys.WARN_CARD, "dock") == "dock"
-    val edge = engine.prefs.s(PreferenceKeys.WARN_EDGE, "glow")
-    val way by remember(engine) { derivedStateOf { wayWarning(engine) } }
-    val note by remember(engine) { derivedStateOf { notice(engine, way) } }
-    Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, note == null) }
-    Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge) }
+    if (sample != null) { val d = sample.look == "dock"
+        Box(Modifier.padding(top = if (d) 4.dp else 8.dp)) { if (sample.warning != null) WarnFace(engine, sample.warning, d, sample.edge, true) else WxFace(engine, RainSample, d, sample.edge) }; return }
+    if (LocalSampleDesign.current != null || engine.isCar) return
+    FollowWeather(engine)
+    val cards = warnInCard(engine)
+    val dock = canDock && warnForm(engine.prefs, false) == "dock"; val edge = warnEdge(engine.prefs, false)
+    val wxDock = canDock && warnForm(engine.prefs, true) == "dock"; val wxEdge = warnEdge(engine.prefs, true)
+    val way by remember(engine, cards) { derivedStateOf { if (cards) wayWarning(engine) else null } }
+    val note by remember(engine, cards) { derivedStateOf { if (cards) notice(engine, way) else null } }
+    val wx = WayWx.now
+    Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, note == null && !(wx != null && wxDock)) }
+    Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge, !(wx != null && wxDock)) }
+    // (with a warning up the weather is only a slim line under it)
+    val slim = way != null || note != null
+    Unfold(wx, if (wxDock) 4.dp else 8.dp) { if (slim) WxLine(engine, it, wxDock) else WxFace(engine, it, wxDock, wxEdge) }
 }
+
+/** What the weather's card says about what's coming up: how much of it, with the unit, and its name with how long or from where. */
+private class WxWords(val value: String, val unit: String, val line: String)
+@Composable
+private fun wxWords(engine: NavEngine, x: RouteWeather.Ahead): WxWords {
+    val f = isImperial(engine.prefs); val word = kindWord(x.kind)
+    if (x !== RainSample) LaunchedEffect(x.first.cell) { engine.nameRoutePoints(listOf(x.first)) }
+    val town = engine.wxTowns[x.first.cell].orEmpty()
+    val snow = x.kind == "snow"
+    val (v, u) = when (x.kind) {
+        "ice" -> "${x.worst.chance("ice")} %" to L.t("at {0}", degrees(x.worst.temp, f).replace("-", "−"))
+        "thunder" -> "${x.worst.chance("thunder")} %" to (if (x.worst.gust >= 40) L.t("up to {0}", if (engine.imperial) "${Math.round(x.worst.gust / 1.609344)} mph" else "${Math.round(x.worst.gust)} km/h") else "")
+        else -> fallen(if (snow) x.worst.cm else x.worst.mm, snow, f).let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') + "/h" }
+    }
+    val line = if ((x.kind == "ice" || snow) && x.far > 0 && town.isNotEmpty()) L.t("{0} from {1}", word, town) else if (x.mins >= 10) L.t("{0} for about {1} min", word, Math.round(x.mins / 5.0) * 5) else word
+    return WxWords(v, u, line)
+}
+private fun wxIcon(kind: String) = when (kind) { "rain" -> Icons.Rounded.WaterDrop; "thunder" -> Icons.Rounded.Bolt; else -> Icons.Rounded.AcUnit }
+
+@Composable
+private fun WxFace(engine: NavEngine, x: RouteWeather.Ahead, dock: Boolean, edge: String) {
+    val c = LocalVw.current; val say = wxWords(engine, x); val colour = kindTint(x.kind); val ink = colour.read()
+    val near = animateFloatAsState((1 - x.far / 40_000.0).toFloat().coerceIn(0.1f, 1f), if (AppLook.anim && x !== RainSample) tween(900) else snap(), label = "wx")
+    val ground = colour.copy(alpha = 0.13f).compositeOver(c.surface.copy(alpha = 1f)); val track = lerp(c.tile, c.text, 0.05f).copy(alpha = 1f)
+    Row(Modifier.fillMaxWidth().edged(colour, edge, dock, true) { 1f }.heightIn(min = 82.dp).padding(start = 10.dp, end = 18.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).drawBehind {
+            val w = 6.dp.toPx(); val r = (size.minDimension - w) / 2
+            drawCircle(ground, r); drawCircle(track, r, style = Stroke(w))
+            drawArc(ink, -90f, 360f * near.value, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+        }, contentAlignment = Alignment.Center) { Icon(wxIcon(x.kind), null, tint = ink, modifier = Modifier.size(29.dp)) }
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+            Far(if (x.far > 0) Geo.fmtDist(x.far, engine.imperial) else L.t("Now"), 30.sp, c.text)
+            Words(say.line, 16.5.sp, lerp(c.sub, c.text, 0.75f), weight = FontWeight.Bold)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Tight(say.value, 25.sp, ink)
+            if (say.unit.isNotEmpty()) Tight(say.unit, 13.5.sp, c.sub, FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun WxLine(engine: NavEngine, x: RouteWeather.Ahead, dock: Boolean) {
+    val c = LocalVw.current; val say = wxWords(engine, x); val colour = kindTint(x.kind); val ink = colour.read()
+    val shape = if (dock) RoundedCornerShape(11.dp, 11.dp, 23.dp, 23.dp) else RoundedCornerShape(23.dp)
+    Row(Modifier.fillMaxWidth().panel(6.dp, shape, c.surface.copy(alpha = 1f), edged = false).border(2.dp, colour.copy(alpha = 0.5f), shape).heightIn(min = 46.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(wxIcon(x.kind), null, tint = ink, modifier = Modifier.size(21.dp))
+        Tight(if (x.far > 0) Geo.fmtDist(x.far, engine.imperial) else L.t("Now"), 17.sp, c.text, modifier = Modifier.padding(start = 11.dp, end = 10.dp))
+        Words(kindWord(x.kind), 15.sp, lerp(c.sub, c.text, 0.6f), Modifier.weight(1f), FontWeight.Bold)
+        Tight(say.value + (if (x.kind == "rain" || x.kind == "snow") " " + say.unit else ""), 16.sp, ink)
+    }
+}
+
+/** Rain in 12 km, for the settings. */
+private val RainSample = RouteWeather.Point(0.0, com.headunit.launcher.LL(0.0, 0.0), 0L, 9.0, 61, true, mapOf("rain" to 80), mm = 2.4).let { RouteWeather.Ahead("rain", 12_000.0, it, it, 45) }
 
 /** Grows downwards out of the card above, and folds back into it still showing what it last said. */
 @Composable
@@ -138,12 +241,12 @@ private fun <T : Any> Unfold(what: T?, gap: Dp, body: @Composable (T) -> Unit) {
 
 private fun corners(dock: Boolean, last: Boolean) = if (!dock) RoundedCornerShape(27.dp) else if (last) RoundedCornerShape(11.dp, 11.dp, 28.dp, 28.dp) else RoundedCornerShape(11.dp)
 
-/** The card's ground with the line round it in [colour]: "glow" thick and shining, "fine" thin, "" none. [beat]: how strongly it shines, read while drawing. */
+/** The card's ground with the line round it in [colour]: "glow" thick and shining, "fine" thin. [beat]: how strongly it shines, read while drawing. */
 @Composable
 private fun Modifier.edged(colour: Color, edge: String, dock: Boolean, last: Boolean, beat: () -> Float): Modifier {
     val fill = LocalVw.current.surface.copy(alpha = 1f)
     val shape = corners(dock, last)
-    if (edge.isEmpty()) return panel(8.dp, shape, fill)
+    val top = if (dock) 11.dp else 27.dp; val low = if (!dock) 27.dp else if (last) 28.dp else 11.dp
     val glow = edge == "glow"
     fun line(s: Size, w: Float, top: Float, low: Float) = Path().apply {
         val i = w / 2
@@ -151,14 +254,14 @@ private fun Modifier.edged(colour: Color, edge: String, dock: Boolean, last: Boo
     }
     // (the glow is a few see-through lines, one wider than the other: a real blur is slow, and missing on older Android)
     val shine = Modifier.drawWithCache {
-        val p = line(size, 3.5.dp.toPx(), 11.dp.toPx(), if (last) 28.dp.toPx() else 11.dp.toPx())
+        val p = line(size, 3.5.dp.toPx(), top.toPx(), low.toPx())
         val rings = (1..6).map { Stroke(3.5.dp.toPx() + it * 3.2.dp.toPx()) }
         onDrawBehind { val b = beat(); for (r in rings) drawPath(p, colour, alpha = 0.085f * b, style = r) }
     }
     val base = if (glow) this.then(shine).panel(8.dp, shape, fill, edged = false).then(shine) else panel(8.dp, shape, fill, edged = false)
     return base.drawWithCache {
         val w = if (glow) 3.5.dp.toPx() else 2.5.dp.toPx()
-        val p = line(size, w, 11.dp.toPx(), if (last) 28.dp.toPx() else 11.dp.toPx()); val st = Stroke(w)
+        val p = line(size, w, top.toPx(), low.toPx()); val st = Stroke(w)
         onDrawWithContent { drawContent(); drawPath(p, colour, style = st) }
     }
 }
@@ -171,7 +274,7 @@ private fun WarnFace(engine: NavEngine, way: WayWarning, dock: Boolean, edge: St
     // (over the limit at a camera: its sign turns red and the line beats)
     val hot = live && w.limit > 0 && w.kind == WazeLink.CAMERA && (shownSpeed(engine) ?: 0.0) * (if (engine.imperial) 2.23694 else 3.6) > w.limit + 2
     val beat = rememberPulse(hot && AppLook.anim, 520, 1f, 2f)
-    Row(Modifier.fillMaxWidth().edged(colour, if (dock) edge else "", dock, last) { beat.value }.heightIn(min = 82.dp).padding(start = 10.dp, end = 15.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().edged(colour, edge, dock, last) { beat.value }.heightIn(min = 82.dp).padding(start = 10.dp, end = 15.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Closing(w.kind, w.frac, 64.dp)
         Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
             Far(Geo.fmtDist(w.dist.toDouble(), engine.imperial), 30.sp, c.text)
@@ -226,9 +329,9 @@ private fun LimitDisc(n: Int, hot: Boolean) {
 
 /** One of the app's own notices: a new limit, a bend, another driver's report with its two buttons. */
 @Composable
-private fun NoticeFace(engine: NavEngine, a: AlertInfo, dock: Boolean, edge: String) {
+private fun NoticeFace(engine: NavEngine, a: AlertInfo, dock: Boolean, edge: String, last: Boolean) {
     val c = LocalVw.current
-    Column(Modifier.fillMaxWidth().edged(alertColor(a.kind), if (dock) edge else "", dock, true) { 1f }) {
+    Column(Modifier.fillMaxWidth().edged(alertColor(a.kind), edge, dock, last) { 1f }) {
         Row(Modifier.heightIn(min = 74.dp).padding(start = 13.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             AlertSign(a, 54.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {

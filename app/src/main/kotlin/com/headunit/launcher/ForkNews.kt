@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 10
+    const val NUMBER = 11
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,15 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("27.12.2026", "Neue HUDs zum Verschieben", "New displays you can move", listOf(
+            Item("speed", "Neuer Tacho" to "Zwei Designs mit kräftigem Bogen: schlicht oder mit deinem Schnitt innen. Das Limit steht als Schild unten im Tacho, das nächste Limit klein oben in der Ecke.", "New speedometer" to "Two designs with a bold arc: plain, or with your average inside it. The limit is a plate at the bottom of the dial, the next one small in its top corner."),
+            Item("clock", "Neue Average HUD" to "Bogen, Segmente oder Zeit groß, mit großer Zeit-Pille. Aufgeklappt mit Verlauf, Rausgefahren, Verloren, Stau und Pause. Zum Zurücksetzen den kleinen Knopf eine Sekunde halten.", "New average display" to "Arc, segments or the time large, with a big pill for the time. Opened it shows how the balance went, time made up, lost, in traffic and on breaks. Hold the small button for a second to reset."),
+            Item("arrow", "HUDs verschieben" to "Tacho, Average HUD, Wetter oder Musik gedrückt halten und auf die andere Seite ziehen. Auf ein anderes HUD gezogen tauschen die beiden.", "Move the displays" to "Hold the speedometer, average, weather or music and drag it to the other side. Dropped on another display, the two swap."),
+            Item("palette", "Farben für Gewinn und Verlust" to "Acht Farbpaare mit Vorschau oder eigene Farben. Gilt in der ganzen App.", "Colours for time gained and lost" to "Eight pairs with a preview, or colours of your own. Used throughout the app."),
+            Item("star", "Wetterkarte" to "Regen, Glätte, Schnee und Gewitter kommen jetzt als Karte unter die Navikarte. Der Wetterkreis bleibt klein. Form und Rand gelten für Blitzer und Wetter, auch rund und leuchtend.", "Weather card" to "Rain, ice, snow and thunderstorms now come as a card under the turn card. The circle stays small. Form and line apply to cameras and weather, also round and glowing."),
+            Item("turn", "Wischen einstellen" to "Für jedes HUD einzeln: hoch und runter oder links und rechts.", "Choose the swipe" to "For each display: up and down, or left and right."),
+            Item("fix", "Behoben" to "Der Musik-Knopf lässt sich wieder bis zum Tacho herunterziehen.", "Fixed" to "The music button can be dragged all the way down to the speedometer again."),
+        )),
         Release("27.12.2026", "Warnkarte und Wetter am Tacho", "Warning card and weather by the speedometer", listOf(
             Item("camera", "Warnkarte" to "Blitzer, Baustellen, Gefahren und Staus klappen jetzt direkt unter der Navikarte auf, mit Entfernung, Limit und Quelle. Angedockt mit leuchtendem oder feinem Rand, oder frei darunter. Umschalten unter Einstellungen, HUD.", "Warning card" to "Cameras, roadworks, hazards and jams now unfold right under the turn card, with the distance, the limit and who they come from. Docked with a glowing or a thin line, or apart from it. Choose under Settings, HUD."),
             Item("star", "Alles an einer Stelle" to "Auch die Hinweise der App erscheinen beim Navigieren in dieser Karte statt unten.", "All in one place" to "The app's own notices also show in this card while navigating, instead of at the bottom."),

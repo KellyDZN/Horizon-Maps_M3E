@@ -135,8 +135,14 @@ object DriveMath {
         return mix(glow[i], glow[i + 1], k - i)
     }
 
-    private val greens = intArrayOf(0x1D4A38, 0x23805A, 0x22B878, 0x3DF5A0)
-    private val reds = intArrayOf(0x571F2B, 0x93293A, 0xD63A48, 0xFF6B63)
+    @Volatile private var greens = intArrayOf(0x1D4A38, 0x23805A, 0x22B878, 0x4FD18B)
+    @Volatile private var reds = intArrayOf(0x571F2B, 0x93293A, 0xD63A48, 0xFF5A5A)
+    /** The colours for time gained and lost, each in four strengths from dark to full. */
+    fun paint(gain: Int, loss: Int) {
+        fun four(c: Int) = IntArray(4) { mix(0x17181E, c, doubleArrayOf(0.30, 0.52, 0.76, 1.0)[it]) and 0xFFFFFF }
+        if (greens[3] != (gain and 0xFFFFFF)) greens = four(gain)
+        if (reds[3] != (loss and 0xFFFFFF)) reds = four(loss)
+    }
     /** How strong a piece's colour is, 0 to 3: against the most gained (or lost) in one piece of this drive, but never less than 20 s. */
     fun strength(p: Double, pieces: DoubleArray): Int {
         val most = if (p >= 0) max(20.0, pieces.max()) else max(20.0, -pieces.min())

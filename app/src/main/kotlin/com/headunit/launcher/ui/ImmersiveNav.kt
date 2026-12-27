@@ -463,7 +463,6 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val hudStyle = tripStyle(engine.prefs)
         val hudOpen = engine.prefs.s(PreferenceKeys.TRIP_OPEN, "") == "1"
         val hudSize = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
-        val hudReservePx = if (narrow && routing && hudStyle != "off") with(dens) { (tripHudHeight(hudOpen) * hudSize + 8.dp).toPx() } else 0f
         // Other routes on a phone held upright (smikkelvriend): the routes come up as a panel along the bottom, the turn card goes
         // to one line, and the speed, Re-centre and trip card step aside, so the map between shows the routes clearly
         val altSheet = narrow && !previewing && engine.altListOpen && engine.route != null
@@ -524,7 +523,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val mir = engine.layoutMirrored
         // where the trip card and speedometer go (Card positions): "left", "right" (or "centre" for the trip card), on a wide screen
         val tripAt = if (narrow) "" else engine.prefs.s(PreferenceKeys.TRIP_POS, "auto").let { if (it == "auto") (if (mir) "right" else "left") else it }
-        val speedAt = engine.prefs.s(PreferenceKeys.SPEED_SIDE, "auto").let { if (it == "auto") (if (mir) "left" else "right") else it }
+        // (upright, on a route: where each round display stands, as they were dragged)
+        val spots = if (narrow && routing && engine.prefs.b(PreferenceKeys.PORTRAIT_SHEET, true)) com.headunit.launcher.HudSpots.of(engine.prefs.s(PreferenceKeys.HUD_SPOTS, ""),
+            engine.prefs.s(PreferenceKeys.SPEED_SIDE, "auto").let { if (it == "auto") mir else it == "left" }, engine.prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") != "other") else null
+        val speedAt = if (spots != null) (if (spots.isLeft("speed")) "left" else "right") else engine.prefs.s(PreferenceKeys.SPEED_SIDE, "auto").let { if (it == "auto") (if (mir) "left" else "right") else it }
         // the speed on the cards' side can only be at the bottom (the turn card has the top)
         val speedOnCardSide = (speedAt == "left") != mir
         // Settings > sizes > map buttons: scales the button column on the right
@@ -863,6 +865,52 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             MapboxPill(engine, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).graphicsLayer { translationY = at.value }.padding(horizontal = 14.dp))
         }
         val brandH = if (brandAt > 0f) with(dens) { 34.dp.toPx() } else 0f
+        // ---- the round displays: what stands on what in each column, in pixels from the bottom up
+        val mover = remember { HudMover() }
+        val circlePx = with(dens) { 104.dp.toPx() } * hudSize
+        val gapPx = with(dens) { 8.dp.toPx() }
+        val tripUp = routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walking && engine.walkDone == null && !sheetOpenUp && !coverUp && tripPx > 0 &&
+            engine.arrival == null && engine.here == null && engine.chain == null && !engine.altListOpen && engine.nearbyKind == null
+        val wxUp = spots != null && engine.prefs.b(PreferenceKeys.WX_HUD, true) && engine.driveWx != null
+        val wxPx = circlePx * engine.prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
+        // (opened, the trip display is always its own size, however small the round ones are; a little less where there's no room for that)
+        val tripOpenSize = if (spots == null) 0f else with(dens) {
+            val across = if (spots.isLeft("trip")) spots.right else spots.left
+            val beside = if (across.isEmpty()) 0f else circlePx + 10.dp.toPx()
+            val high = boxH - tripPx - (maxOf(turnBottomPx, cardBottomPx) - boxTopPx).coerceAtLeast(0f) - 28.dp.toPx() - spots.column("trip").filter { it == "speed" }.size * (circlePx + gapPx)
+            minOf(1f, (boxW - 32.dp.toPx() - beside) / tripHudWidth(true).toPx(), high / tripHudHeight(true).toPx())
+        }
+        val tripOpened = hudOpen && tripUp && tripOpenSize >= 0.6f
+        fun hudHigh(id: String): Float = when (id) {
+            "speed" -> if (speedHPx <= 0 || speedGone) 0f else speedHPx + gapPx + (if (speedFlush(engine)) 0f else circlePx * 0.18f)
+            "trip" -> if (!tripUp) 0f else if (tripOpened) with(dens) { tripHudHeight(true).toPx() } * tripOpenSize + gapPx else circlePx + gapPx
+            else -> if (wxUp) wxPx + gapPx else 0f
+        }
+        fun stacked(l: List<String>): Float { var y = 0f; for (id in l) y += hudHigh(id); return y }
+        // (the weather on top of a column makes way for the buttons and the music itself)
+        fun fixedPart(l: List<String>) = stacked(if (l.lastOrNull() == "wx") l.dropLast(1) else l)
+        val hudReservePx = if (spots != null) fixedPart(if (mir) spots.left else spots.right) else 0f
+        fun hudTargets(id: String): List<HudTarget> {
+            val now = spots ?: return emptyList(); val out = ArrayList<HudTarget>()
+            for (o in com.headunit.launcher.HudSpots.ALL) if (o != id && !(o == "trip" && tripOpened)) mover.at[o]?.let { if (it.width > 0f) out += HudTarget(it.center, minOf(it.width, it.height) / 2, o, now.isLeft(o)) }
+            val toLeft = !now.isLeft(id); val col = if (toLeft) now.left else now.right; val rad = circlePx / 2
+            var y = boxH - tripPx - gapPx - stacked(col) - rad
+            col.lastOrNull()?.let { mover.at[it] }?.let { y = minOf(y, it.top - boxTopPx - gapPx - rad) }
+            val x = with(dens) { 16.dp.toPx() } + rad
+            out += HudTarget(androidx.compose.ui.geometry.Offset(if (toLeft) x else boxW - x, boxTopPx + y), rad, null, toLeft)
+            return out
+        }
+        fun hudDrop(id: String, t: HudTarget?): Boolean {
+            val now = spots ?: return false; if (t == null) return false
+            if (id == "wx" || t.id == "wx") engine.prefs.put(PreferenceKeys.WX_HUD_Y, 0)
+            engine.prefs.put(PreferenceKeys.HUD_SPOTS, (if (t.id != null) now.swap(id, t.id) else now.move(id, t.left)).toString())
+            return true
+        }
+        // (an opened trip display: your arrow stays above it)
+        val hudCover = if (tripOpened && !sheet && !engine.itineraryOpen) ((tripPx + gapPx + (spots?.let { stacked(it.under("trip")) } ?: 0f) + hudHigh("trip")) / boxH).toDouble() else 0.0
+        androidx.compose.runtime.SideEffect { if (engine.hudCover != hudCover) engine.hudCover = hudCover }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { engine.hudCover = 0.0 } }
+        HudPlaces(mover, Modifier.zIndex(11f))
         // (the upright home screen has the same buttons as a route, unless the original ones are picked; they stay with the sheet open)
         val homeKeys = sheetMode && !walking && engine.prefs.s(PreferenceKeys.MAP_KEYS, "column") != "stock"
         if (!previewing && (!sheetOpenUp || homeKeys)) {
@@ -1142,6 +1190,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val speedCrowded = routeSheet && engine.prefs.b(PreferenceKeys.RAIL_REACH, false) && railHPx > 0 && speedHPx > 0 && turnBottomPx > 0f &&
             (railHPx * 0.9f + speedHPx + with(dens) { 30.dp.toPx() }) > (boxH - (turnBottomPx - boxTopPx) - tripPx)
         val speedAtEff = if (speedCrowded) (if (speedAt == "left") "right" else "left") else speedAt
+        val spotsNow = spots?.let { if (speedCrowded) com.headunit.launcher.HudSpots(it.right, it.left) else it }
+        // (read while placing only, so nothing is rebuilt while one glides up or down)
+        @Composable fun raised(id: String): Modifier { val to = spotsNow?.let { stacked(it.under(id)) } ?: 0f
+            val y = remember(mover.landed[id]) { androidx.compose.animation.core.Animatable(to) }
+            LaunchedEffect(y, to) { if (com.headunit.launcher.AppLook.anim) y.animateTo(to, androidx.compose.animation.core.spring(0.85f, 420f)) else y.snapTo(to) }
+            return Modifier.absoluteOffset { androidx.compose.ui.unit.IntOffset(0, -Math.round(y.value)) } }
         // (Card positions: on the other side if chosen, and lifted above the trip card when they share a corner)
         val speedShareTrip = !narrow && tripPx > 0 && tripAt == speedAt
         // (not on a walk or a bike ride, or its arrival card: speed limits are for driving, and it peeked out from under the walk's bar)
@@ -1150,7 +1204,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             when {
                 // Right by default for right-hand drive; left by default for left-hand drive.
                 routeSheet -> Modifier.align(if (speedAtEff == "left") Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = 16.dp, end = 16.dp, bottom = if (tripPx > 0) tripH + 8.dp else 16.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = if (tripPx > 0) tripH + 8.dp else 16.dp).then(raised("speed")).zIndex(if (mover.id == "speed" || mover.other == "speed") 12f else 0f)
                 speedOnCardSide -> Modifier.align(if (speedAt == "left") Alignment.BottomStart else Alignment.BottomEnd)
                     .padding(start = 16.dp, end = 16.dp, bottom = if ((narrow || speedShareTrip) && tripPx > 0) tripH + 8.dp else 16.dp)
                 speedPos == "top" -> Modifier.align(side(Alignment.TopEnd)).sides(end = besideButtons, top = 16.dp)
@@ -1159,6 +1213,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             }
                 .onGloballyPositioned { val t = it.boundsInParent().top.toInt(); if (it.size.height > 0 && t != speedTopPx) speedTopPx = t; if (it.size.width != speedWPx) speedWPx = it.size.width; val r = it.boundsInParent().right.toInt(); if (it.size.width > 0 && r != speedRightPx) speedRightPx = r; if (it.size.height != speedHPx) speedHPx = it.size.height }
                 .then(withSheet).graphicsLayer { alpha = 1f - gone() }
+                .then(if (spots != null) Modifier.liftable(mover, "speed", true, { hudTargets("speed") }) { t, _ -> hudDrop("speed", t) } else Modifier)
         ) {
             val baseSpeedDensity = LocalDensity.current
             // (sized by Settings > Screen & sizes > Speed limit and speedometer size, inside ImmSpeed)
@@ -1186,31 +1241,25 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // ---- a stretch that can be driven another way, just before its turn-off: under the turn card
         if (routing && !previewing && !hudOff && !engine.isCar) PieceOffer(engine, Modifier.align(Alignment.TopCenter).zIndex(6f)
             .absoluteOffset { androidx.compose.ui.unit.IntOffset(0, (turnBottomPx - boxTopPx).toInt().coerceAtLeast(0) + 10.dp.roundToPx()) }.padding(horizontal = 14.dp).widthIn(max = 440.dp))
-        // ---- the trip display, in the bottom corner across from the speedometer
+        // ---- the trip display, where it was dragged to (across from the speedometer to begin with)
         var hudW = 0
-        if (routeSheet && routing && hudStyle != "off" && !altFocus && !hudOff && !walkUp && !sheetOpenUp && !coverUp && tripPx > 0 &&
-            engine.arrival == null && engine.here == null && engine.chain == null && !engine.altListOpen && engine.nearbyKind == null) {
-            val onLeft = speedAtEff != "left"
-            fun sizeOf(open: Boolean): Float = with(dens) {
-                val high = tripHudHeight(open)
-                val wide = tripHudWidth(open)
-                var size = hudSize
+        if (tripUp && spotsNow != null) {
+            val onLeft = spotsNow.isLeft("trip")
+            val size = with(dens) {
+                var size = hudSize; val wide = 104.dp.toPx()
                 // (no wider than what's left beside the speedometer, and no taller than what's left under the buttons)
-                if (speedWPx > 0) size = minOf(size, (boxW - speedWPx - 48.dp.toPx()) / wide.toPx())
-                val x0 = if (onLeft) 16.dp.toPx() else boxW - 16.dp.toPx() - wide.toPx() * size
-                val x1 = x0 + wide.toPx() * size
-                if (buttonsWPx > 0 && railRect.left < x1 && railRect.right > x0)
-                    size = minOf(size, (boxH - tripPx - 16.dp.toPx() - (railRect.top + railRect.height * 0.9f)) / high.toPx())
+                if (speedWPx > 0 && spotsNow.isLeft("speed") != onLeft) size = minOf(size, (boxW - speedWPx - 48.dp.toPx()) / wide)
+                val x0 = if (onLeft) 16.dp.toPx() else boxW - 16.dp.toPx() - wide * size
+                val x1 = x0 + wide * size
+                if (buttonsWPx > 0 && railRect.left < x1 && railRect.right > x0) size = minOf(size, (boxH - tripPx - 16.dp.toPx() - (railRect.top + railRect.height * 0.9f)) / wide)
                 size
             }
-            // (opened but no room for it: folded, rather than gone)
-            val opened = hudOpen && sizeOf(true) >= 0.6f
-            val size = sizeOf(opened)
             // (smaller than this it can't be read: better left out than drawn over the buttons)
-            if (size >= 0.6f) {
-                hudW = (tripHudWidth(opened).value * size).toInt()
-                TripHud(engine, hudStyle, opened, onLeft, sizeOf(false), sizeOf(true).coerceAtLeast(0.6f), Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp).graphicsLayer { alpha = 1f - gone() })
+            if (size >= 0.5f) {
+                hudW = if (tripOpened) (tripHudWidth(true).value * tripOpenSize).toInt() else (104 * size).toInt()
+                TripHud(engine, hudStyle, tripOpened, onLeft, size, tripOpenSize.coerceAtLeast(0.6f), Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
+                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp).then(raised("trip")).zIndex(if (mover.id == "trip" || mover.other == "trip") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
+                    Modifier.liftable(mover, "trip", !tripOpened, { hudTargets("trip") }) { t, _ -> hudDrop("trip", t) })
             }
         }
         // (for the road name pill along the bottom: how much room the speedometer takes in its corner, #421)
@@ -1315,15 +1364,17 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 val top = with(dens) { (anchor - boxTopPx).coerceAtLeast(0f).toDp() } + 8.dp
                 val room = with(dens) { (boxH - tripPx).toDp() } - top - 8.dp
                 // how far down the folded cover may be slid: above whatever sits in the bottom left corner
+                val musicRight = engine.prefs.s(PreferenceKeys.MUSIC_SIDE, "left") == "right"
                 val stopPx = with(dens) {
                     var y = boxH - tripPx - 8.dp.toPx()
-                    if (speedAtEff == "left" && speedTopPx > 0)
-                        y = minOf(y, speedTopPx - (if (engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off") 84.dp else 28.dp).toPx())
-                    else if (speedAtEff != "left") y = minOf(y, boxH - tripPx - hudReservePx - 8.dp.toPx())
+                    // (right down to the speedometer: warnings are in the card at the top now, and the weather circle makes way)
+                    if (spotsNow != null) y -= fixedPart(if (musicRight) spotsNow.right else spotsNow.left)
+                    else if (speedAtEff == "left" && speedTopPx > 0) y = minOf(y, speedTopPx - (if (speedFlush(engine)) 8f else 26f * hudSize).dp.toPx())
                     y
                 }
                 val stop = (with(dens) { stopPx.toDp() } - top).coerceIn(0.dp, room.coerceAtLeast(0.dp))
-                MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, Modifier.align(Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = 1f - gone() }.padding(start = 14.dp, top = top))
+                MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, musicRight, boxW - with(dens) { 28.dp.toPx() },
+                    Modifier.align(if (musicRight) Alignment.TopEnd else Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = 1f - gone() }.padding(start = 14.dp, end = 14.dp, top = top))
             }
         }
         // ---- the weather on the way: a circle at the side, a card when it's tapped (upright screen, while navigating)
@@ -1331,17 +1382,15 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             !previewing && !altFocus && !sheet && !tripOpen && engine.arrival == null && engine.nearbyKind == null) {
             val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
             if (anchor > 0f) {
-                val g = with(dens) { 8.dp.toPx() }
-                val topPx = (anchor - boxTopPx).coerceAtLeast(0f) + g
-                val hud = boxH - tripPx - g - hudReservePx
-                // (right over the speedometer; higher where its limit sign sticks out at the top)
+                val topPx = (anchor - boxTopPx).coerceAtLeast(0f) + gapPx
                 val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
-                val over = if (speedTopPx > 0) speedTopPx - with(dens) { (if (speedStyle(engine) == "sign") 8.dp else 26.dp * pct).toPx() } else hud
-                val onLeft = (speedAtEff == "left") == (engine.prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") != "other")
-                val overSpeed = onLeft == (speedAtEff == "left")
-                // (on the left the music button comes first, on the right the map's credit)
-                val room = if (onLeft) (if (musicDesign != "off" && com.headunit.launcher.MediaNow.showing()) with(dens) { 76.dp.toPx() } else 0f) else brandH
-                WeatherHud(engine, topPx, topPx + room, if (overSpeed) over else hud, !onLeft, pct, Modifier.zIndex(6f).graphicsLayer { alpha = 1f - gone() })
+                val now = spotsNow ?: com.headunit.launcher.HudSpots.of("", speedAtEff == "left", engine.prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") != "other")
+                val onLeft = now.isLeft("wx")
+                // (on the right the map's credit comes first)
+                val room = if (onLeft) 0f else brandH
+                WeatherHud(engine, topPx, topPx + room, boxH - tripPx - gapPx - stacked(now.under("wx")), !onLeft, pct, now.column("wx").last() == "wx", boxW,
+                    Modifier.zIndex(if (mover.id == "wx" || mover.other == "wx") 12f else 6f).graphicsLayer { alpha = 1f - gone() },
+                    mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }) { t -> hudDrop("wx", t) }
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
@@ -2084,7 +2133,9 @@ private fun SpeedWithNext(engine: NavEngine) {
     val atTop = LocalSpeedAtTop.current
     val nx = shownNext(engine)
     // (the compact pill on the car carries the next limit inside it: a second chip stacked on the pill looked like two odd bits)
-    if (nx == null || !engine.prefs.b(PreferenceKeys.NEXT_LIMIT, true) || carCompactSpeed(engine)) { SpeedBlock(engine); return }
+    // (the arc dials carry the next limit on them)
+    val onDial = !shownCar(engine) && engine.prefs.b(PreferenceKeys.MAPSPEED, true) && (LocalSampleDesign.current ?: speedStyle(engine)).let { it == "arc" || it == "duo" }
+    if (nx == null || !engine.prefs.b(PreferenceKeys.NEXT_LIMIT, true) || carCompactSpeed(engine) || onDial) { SpeedBlock(engine); return }
     val c = LocalVw.current
     val k = if (engine.imperial) 2.23694 else 3.6
     // with the speedometer ring, the limit sign pokes up above the ring's top corner: the gap leaves room for it, so the two

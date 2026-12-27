@@ -289,6 +289,21 @@ internal object PreferenceKeys {
     const val WX_HUD_Y = "wxhudup"
     const val WX_HUD_SIZE = "wxhudsize"
     const val WX_HUD_PAGE = "wxhudpage"
+    /** The colours for time gained and lost (GainColours.kt), and the two picked by hand (hue, saturation, brightness). */
+    const val GAIN_PAIR = "gainpair"
+    const val GAIN_OWN = "gainown"
+    const val LOSS_OWN = "lossown"
+    /** Which way a swipe on each round display goes: "v" up and down, "h" left and right. */
+    const val SWIPE_SPEED = "swipespeed"
+    const val SWIPE_TRIP = "swipetrip"
+    const val SWIPE_WX = "swipewx"
+    /** Where the round displays are, from the bottom up: "speed,wx|trip" (left|right); empty: worked out from the other settings. */
+    const val HUD_SPOTS = "hudspots"
+    const val MUSIC_SIDE = "musicside"
+    /** The weather's card under the turn card: whether it looks like the cameras' ("" yes, "own" not), and its own form and line. */
+    const val CARD_SAME = "cardsame"
+    const val WX_CARD = "wxcard"
+    const val WX_EDGE = "wxedge"
     /** The pins on the map: "shape" (each kind its own shape) or "capsule" (round, standing on its name). */
     const val MAP_PINS = "mappins"
     const val TURN_DESIGN = "turndesign"
@@ -609,7 +624,7 @@ internal object PreferenceKeys {
     const val SNAPROAD = "snaproad"
     const val SPEEDRING = "speedring"
     /** Settings > Speed display > Big speed limit sign: the limit sign big where the speedometer was, your speed small beside it (ole1993). */
-    const val SPEED_STYLE = "speedstyle"
+    const val SPEED_STYLE = "speeddial"
     const val SPEED_SWAP = "speedswap"
     const val SPEEDTILT = "speedtilt"
     const val SPEEDWARN = "speedwarn"

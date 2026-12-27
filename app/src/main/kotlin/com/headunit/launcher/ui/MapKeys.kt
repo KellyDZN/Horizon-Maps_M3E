@@ -265,7 +265,10 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
  * Press and hold, then slide up or down. Everything after the hold is taken before the buttons see it, so letting go doesn't
  * also press one.
  */
-internal fun Modifier.holdToSlide(onStart: () -> Unit, onEnd: () -> Unit, onSlide: (Float) -> Unit): Modifier = composed {
+internal fun Modifier.holdToSlide(onStart: () -> Unit, onEnd: () -> Unit, onSlide: (Float) -> Unit): Modifier = holdToDrag(onStart, onEnd) { onSlide(it.y) }
+
+/** The same, any way. */
+internal fun Modifier.holdToDrag(onStart: () -> Unit, onEnd: () -> Unit, onSlide: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = composed {
     val start by rememberUpdatedState(onStart)
     val end by rememberUpdatedState(onEnd)
     val slide by rememberUpdatedState(onSlide)
@@ -277,10 +280,10 @@ internal fun Modifier.holdToSlide(onStart: () -> Unit, onEnd: () -> Unit, onSlid
             try {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == held.id } ?: break
-                    val dy = change.positionChange().y
+                    val by = change.positionChange()
                     change.consume()
                     if (!change.pressed) break
-                    slide(dy)
+                    slide(by)
                 }
             } finally { end() }
         }

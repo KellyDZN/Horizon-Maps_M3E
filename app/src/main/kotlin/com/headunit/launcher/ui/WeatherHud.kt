@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -15,12 +14,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +50,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,13 +64,10 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,8 +80,8 @@ import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.RouteWeather
 import kotlinx.coroutines.delay
 
-/** Where the two map buttons are on the screen, and whether their menu is open: the weather circle keeps clear of them. */
-internal object KeysSpot { var rect by mutableStateOf(Rect.Zero); var open by mutableStateOf(false) }
+/** Where the two map buttons and the music player are on the screen, and whether the buttons' menu is open: the weather circle keeps clear of them. */
+internal object KeysSpot { var rect by mutableStateOf(Rect.Zero); var open by mutableStateOf(false); var music by mutableStateOf(Rect.Zero) }
 
 /** What falls: "0,8 mm", "1,5 cm" of snow; inches where degrees are in Fahrenheit. */
 internal fun fallen(v: Double, snow: Boolean, inches: Boolean): String =
@@ -93,21 +89,22 @@ internal fun fallen(v: Double, snow: Boolean, inches: Boolean): String =
 
 private val RainInk = Color(0xFF5BB8FF)
 private val IceInk = Color(0xFF9FE0FF)
-private fun kindTint(k: String) = when (k) { "ice" -> IceInk; "snow" -> Color(0xFFF1F4FF); "thunder" -> Color(0xFFC9B8FF); else -> RainInk }
-@Composable private fun kindWord(k: String) = when (k) { "ice" -> L.t("Ice"); "snow" -> L.t("Snow"); "thunder" -> L.t("Thunderstorm"); else -> L.t("Rain") }
+internal fun kindTint(k: String) = when (k) { "ice" -> IceInk; "snow" -> Color(0xFFF1F4FF); "thunder" -> Color(0xFFC9B8FF); else -> RainInk }
+@Composable internal fun kindWord(k: String) = when (k) { "ice" -> L.t("Ice"); "snow" -> L.t("Snow"); "thunder" -> L.t("Thunderstorm"); else -> L.t("Rain") }
 
 /** One page of the circle: its sign, the number, the unit small under it, and how full the ring is (none: no ring). */
 private class Face(val icon: ImageVector, val value: String, val unit: String, val tint: Color, val ring: Float?)
 
 /**
  * The weather on the way while navigating (upright screen): a circle at the side of the map. A swipe goes between the sky, what's falling
- * and how slippery it may be; tapped, it opens a card with the way's weather; held, it slides up and down. When something comes up
- * ahead it turns to that by itself and says where for a while.
+ * and how slippery it may be; tapped, it opens a card with the way's weather; held, it goes up, down or to the other side. What's
+ * coming up is said by a card under the turn card (WarnCard.kt); the circle always stays as small as it is.
  * [cardPx]: under the turn card, where the opened card goes; [lo], [end]: the room for the circle, both from the top of this box; [pct]: the
- * speedometer's size, which is the circle's too.
+ * speedometer's size, which is the circle's too; [onTop]: nothing stands on it, so it can be slid up; [wide]: the screen's width.
  */
 @Composable
-internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float, right: Boolean, pct: Float, modifier: Modifier) {
+internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float, right: Boolean, pct: Float, onTop: Boolean, wide: Float, modifier: Modifier,
+                       mover: HudMover, targets: () -> List<HudTarget>, drop: (HudTarget?) -> Boolean) {
     val wx = engine.driveWx ?: return
     val left = engine.eta?.dist ?: return
     val prefs = engine.prefs
@@ -119,13 +116,7 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
     val ahead = remember(wx, at) { RouteWeather.next(wx.points, at) }
     var open by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(prefs.i(PreferenceKeys.WX_HUD_PAGE, 0).coerceIn(0, 2)) }
-    // something new ahead: shown as a pill for ten seconds, and once more when it's ten kilometres off
-    var told by remember { mutableStateOf("") }
-    var telling by remember { mutableStateOf(false) }
-    val close = ahead != null && ahead.far in 1.0..10_000.0
-    LaunchedEffect(ahead?.kind, close) { if (ahead != null) { val k = ahead.kind + close; if (k != told) { told = k; telling = true; delay(10_000); telling = false } } else { told = ""; telling = false } }
-    val pill = ahead != null && !open && telling
-    val shown = if (pill) (if (ahead!!.kind == "ice") 2 else 1) else page
+    val shown = page
 
     val dens = LocalDensity.current
     var boxTop by remember { mutableFloatStateOf(0f) }
@@ -137,36 +128,41 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
         var place by remember { mutableIntStateOf(prefs.i(PreferenceKeys.WX_HUD_Y, 0).coerceIn(0, 1000)) }
         val saved = prefs.i(PreferenceKeys.WX_HUD_Y, 0).coerceIn(0, 1000)
         LaunchedEffect(saved) { place = saved }
-        fun y(): Float {
-            val keys = KeysSpot.rect
-            val ka = keys.top - boxTop - gap; val kb = keys.bottom - boxTop + gap
-            val want = hi - (hi - lo) * place / 1000f
-            if (!right || keys.height <= 0f || want >= kb || want + tall <= ka) return want
-            // (on the map buttons: just above or just below them, whichever is nearer and has room)
-            val up = ka - tall; val canUp = up >= lo; val canDown = kb <= hi
-            return if (canUp && (!canDown || want + tall / 2f < (ka + kb) / 2f)) up else if (canDown) kb else want
+        // (the buttons and the music player on the same side: it goes just above or just below them, whichever is nearer and has room)
+        fun busy(): List<Rect> = listOf(KeysSpot.rect, KeysSpot.music).filter { it.height > 0f && (it.center.x > wide / 2) == right }
+        fun y(at: Int): Float {
+            val want = hi - (hi - lo) * (if (onTop) at else 0) / 1000f
+            val taken = busy().map { (it.top - boxTop - gap) to (it.bottom - boxTop + gap) }
+            fun free(v: Float) = v >= lo - 1f && v <= hi + 1f && taken.none { v < it.second - 1f && v + tall > it.first + 1f }
+            if (free(want)) return want
+            return taken.flatMap { listOf(it.first - tall, it.second) }.filter { free(it) }.minByOrNull { Math.abs(it - want) } ?: want
         }
-        val glide by animateFloatAsState(y(), if (AppLook.anim) spring(0.85f, Spring.StiffnessMediumLow) else snap(), label = "wx")
-        var held by remember { mutableStateOf(false) }
-        val haptic = LocalHapticFeedback.current
-        AnimatedVisibility(!open && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, (if (held) y() else glide).toInt()) },
+        // (the opened player can take the whole side: then the circle goes until it's folded again)
+        val blocked = KeysSpot.music.let { m -> m.height > 0f && (m.center.x > wide / 2) == right && y(place).let { at -> at < m.bottom - boxTop && at + tall > m.top - boxTop } }
+        val glide = remember(mover.landed["wx"]) { androidx.compose.animation.core.Animatable(-1f) }
+        val goal = y(place)
+        LaunchedEffect(glide, goal) { if (glide.value < 0f || !AppLook.anim) glide.snapTo(goal) else glide.animateTo(goal, spring(0.85f, Spring.StiffnessMediumLow)) }
+        val slide = remember { androidx.compose.animation.core.Animatable(0f) }
+        val up = swipesUp(prefs, PreferenceKeys.SWIPE_WX)
+        AnimatedVisibility(!open && !blocked && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, (if (glide.value < 0f) goal else glide.value).toInt()) },
             enter = if (AppLook.anim) fadeIn(tween(200)) + scaleIn(spring(0.7f, 500f), 0.8f) else EnterTransition.None, exit = if (AppLook.anim) fadeOut(tween(120)) + scaleOut(tween(120), 0.9f) else ExitTransition.None) {
-            val pages by rememberUpdatedState(shown)
             // (in the middle over the speedometer, whatever their sizes)
             Column(Modifier.onSizeChanged { if (it.height > 0) tall = it.height }.padding(horizontal = (16f + 52f * (pct - size)).coerceAtLeast(8f).dp)
-                .holdToSlide(onStart = { held = true; try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) { }
-                        // (from where it is now, wherever that came from)
-                        place = if (hi > lo) ((hi - y()) / (hi - lo) * 1000).toInt().coerceIn(0, 1000) else 0; slid = place.toFloat() },
-                    onEnd = { held = false; prefs.put(PreferenceKeys.WX_HUD_Y, place) }) { dy -> if (hi > lo) { slid = (slid - dy / (hi - lo) * 1000f).coerceIn(0f, 1000f); place = slid.toInt() } }
-                .pointerInput(Unit) {
-                    var far = 0f
-                    detectVerticalDragGestures(onDragStart = { far = 0f }, onDragEnd = {
-                        if (Math.abs(far) > 20.dp.toPx()) { telling = false; page = (pages + (if (far < 0) 1 else 2)) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }
-                    }) { ch, d -> ch.consume(); far += d }
-                }) {
+                .liftable(mover, "wx", true, targets) { t, by ->
+                    if (t != null) drop(t)
+                    else if (!onTop || hi <= lo) false
+                    else {
+                        // (let go on its own side: it stays at that height)
+                        val at = (y(place) + by.y).coerceIn(lo, hi)
+                        val p = ((hi - at) / (hi - lo) * 1000).toInt().coerceIn(0, 1000)
+                        place = p; prefs.put(PreferenceKeys.WX_HUD_Y, p)
+                        true
+                    }
+                }
+                .swipeOn(up, slide) { d -> page = (page + d + 3) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }) {
                 val base = LocalDensity.current
                 androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density * size, 1f)) {
-                Bubble(engine, now, if (pill) ahead else null, shown, f, right, wx, at) { open = true }
+                Bubble(now, ahead, shown, up, f, wx, at) { open = true }
                 }
             }
         }
@@ -177,9 +173,6 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
         }
     }
 }
-
-/** (the slide in progress, finer than the thousandths that are kept) */
-private var slid = 0f
 
 private fun face(p: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, f: Boolean, points: List<RouteWeather.Point>, left: Double): Face {
     val q = ahead?.worst ?: p
@@ -194,17 +187,17 @@ private fun face(p: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, f
 }
 
 @Composable
-private fun Bubble(engine: NavEngine, now: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, f: Boolean, right: Boolean, wx: RouteWeather, left: Double, tap: () -> Unit) {
+private fun Bubble(now: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, up: Boolean, f: Boolean, wx: RouteWeather, left: Double, tap: () -> Unit) {
     val c = LocalVw.current
-    val fill = c.surface.copy(alpha = 1f)
-    // (the pill's text on the inner side, so the circle stays where it is)
-    Row(Modifier.panel(6.dp, RoundedCornerShape(52.dp), fill).clickable(remember { MutableInteractionSource() }, null) { tap() }.then(if (AppLook.anim) Modifier.animateContentSize(spring(0.8f, 420f)) else Modifier), verticalAlignment = Alignment.CenterVertically) {
-        if (right && ahead != null) Say(engine, ahead, f, Modifier.padding(start = 24.dp, end = 12.dp), Alignment.End)
+    // (what's coming up is on its card; here it only counts once it's close, so the figure is the weather you're in for)
+    val near = ahead?.takeIf { it.far <= 10_000.0 }
+    Box(Modifier.panel(6.dp, CircleShape, c.surface.copy(alpha = 1f)).clickable(remember { MutableInteractionSource() }, null) { tap() }) {
         AnimatedContent(page, transitionSpec = {
             if (!AppLook.anim) EnterTransition.None togetherWith ExitTransition.None
-            else { val d = if ((targetState - initialState + 3) % 3 == 1) 1 else -1; (slideInVertically(spring(0.8f, 420f)) { it * d } + fadeIn(tween(160)) togetherWith slideOutVertically(tween(180)) { -it * d } + fadeOut(tween(120))) using SizeTransform(clip = true) }
-        }, label = "page") { p -> Disc(face(now, ahead, p, f, wx.points, left)) }
-        if (!right && ahead != null) Say(engine, ahead, f, Modifier.padding(start = 12.dp, end = 24.dp), Alignment.Start)
+            else { val d = if ((targetState - initialState + 3) % 3 == 1) 1 else -1
+                (if (up) slideInVertically(spring(0.8f, 420f)) { it * d } + fadeIn(tween(160)) togetherWith slideOutVertically(tween(180)) { -it * d } + fadeOut(tween(120))
+                else slideInHorizontally(spring(0.8f, 420f)) { it * d } + fadeIn(tween(160)) togetherWith slideOutHorizontally(tween(180)) { -it * d } + fadeOut(tween(120))) using SizeTransform(clip = true) }
+        }, label = "page") { p -> Disc(face(now, near, p, f, wx.points, left)) }
     }
 }
 
@@ -234,19 +227,8 @@ private fun Snug(s: String, f: androidx.compose.ui.unit.TextUnit, high: androidx
         lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)))
 
 @Composable
-private fun headline(x: RouteWeather.Ahead, engine: NavEngine) =
+internal fun headline(x: RouteWeather.Ahead, engine: NavEngine) =
     if (x.far > 0) L.t("{0} in {1}", kindWord(x.kind), Geo.fmtDist(x.far, engine.imperial)) else if (x.mins >= 10) L.t("{0} for about {1} min", kindWord(x.kind), Math.round(x.mins / 5.0) * 5) else kindWord(x.kind)
-
-@Composable
-private fun Say(engine: NavEngine, x: RouteWeather.Ahead, f: Boolean, modifier: Modifier, side: Alignment.Horizontal) {
-    val c = LocalVw.current
-    val town = engine.wxTowns[x.first.cell].orEmpty()
-    LaunchedEffect(x.first.cell) { engine.nameRoutePoints(listOf(x.first)) }
-    Column(modifier, horizontalAlignment = side, verticalArrangement = Arrangement.spacedBy((-2).dp)) {
-        Words(headline(x, engine), 20.sp, kindTint(x.kind).read())
-        Words(when (x.kind) { "ice" -> (if (town.isEmpty()) "" else "$town, ") + degrees(x.worst.temp, f); else -> L.t("up to {0}", fallen(if (x.kind == "snow") x.worst.cm else x.worst.mm, x.kind == "snow", f) + "/h") }, 16.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
-    }
-}
 
 /** Opened: what matters in short, and a swipe further the places on the way with the weather when you're there. */
 @Composable
