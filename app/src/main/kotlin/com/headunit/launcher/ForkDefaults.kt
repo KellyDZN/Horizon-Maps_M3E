@@ -55,6 +55,8 @@ internal object ForkDefaults {
         PreferenceKeys.MUSIC_SIDE to "left",
         PreferenceKeys.KEYS_SIDE to "right",
         PreferenceKeys.START_LOOK to "a1",
+        PreferenceKeys.KEYS_MENU to "grid",
+        PreferenceKeys.LOGO_PLACE to "pill",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
 
@@ -67,6 +69,8 @@ internal object ForkDefaults {
 
     /** Once: a new standard design is shown even where an older one had been picked, unless the thing was switched off or left as in the original. */
     fun renew(prefs: Prefs) {
+        // (the older designs of the map menu are gone: it's always the pill now)
+        if (prefs.s(PreferenceKeys.MAP_KEYS, "pillar") !in setOf("pillar", "stock")) prefs.clear(listOf(PreferenceKeys.MAP_KEYS))
         if (prefs.has(LOOKS)) return
         prefs.clear(listOfNotNull(PreferenceKeys.MUSIC_HUD.takeIf { prefs.s(it, "7") != "off" }, PreferenceKeys.MAP_KEYS.takeIf { prefs.s(it, "pillar") != "stock" }, PreferenceKeys.MUSIC_Y))
         prefs.put(LOOKS, "14")
@@ -75,5 +79,5 @@ internal object ForkDefaults {
 
     /** Back to the standard design. Places, contacts, keys, trips and your own saved colours stay. */
     fun reset(prefs: Prefs) = prefs.clear(own.keys + listOf(PreferenceKeys.CUSTOM_NIGHT, PreferenceKeys.CUSTOM_DAY, PreferenceKeys.CUSTOM_BASE, PreferenceKeys.CUSTOM_ROUTE_W,
-        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.KEYS_PLACE, PreferenceKeys.KEYS_PLACE_HOME, PreferenceKeys.MUSIC_Y, PreferenceKeys.WX_HUD_Y, PreferenceKeys.HUD_SPOTS, PreferenceKeys.GAIN_OWN, PreferenceKeys.LOSS_OWN, PreferenceKeys.WX_CARD, PreferenceKeys.WX_EDGE, PreferenceKeys.APP_STYLE))
+        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.KEYS_PLACE, PreferenceKeys.KEYS_PLACE_HOME, PreferenceKeys.PACE_CARD, PreferenceKeys.PACE_TURN, PreferenceKeys.PACE_HUD, PreferenceKeys.PACE_START, PreferenceKeys.PACE_MENU, PreferenceKeys.MUSIC_Y, PreferenceKeys.WX_HUD_Y, PreferenceKeys.HUD_SPOTS, PreferenceKeys.GAIN_OWN, PreferenceKeys.LOSS_OWN, PreferenceKeys.WX_CARD, PreferenceKeys.WX_EDGE, PreferenceKeys.APP_STYLE))
 }

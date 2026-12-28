@@ -1,7 +1,7 @@
 package com.headunit.launcher.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

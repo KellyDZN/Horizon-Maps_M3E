@@ -166,7 +166,7 @@ fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
     val v = remember(base) { settingsVw(navVw(base)) }
     CompositionLocalProvider(LocalVw provides v, LocalMapVw provides remember(base) { navVw(base) }) {
-        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } }; if (GainPage.open) GainSettings(prefs, engine) }
+        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } }; if (GainPage.open) GainSettings(prefs, engine); if (PacePage.open) PaceSettings(prefs, engine) }
     }
 }
 
@@ -260,7 +260,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                     val last = if (n == group.lastIndex) 28.dp else 9.dp
                     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     val held = src.held()
-                    val press = androidx.compose.animation.core.animateFloatAsState(if (held && com.headunit.launcher.AppLook.anim) 1f else 0f, androidx.compose.animation.core.spring(0.5f, 600f), label = "row")
+                    val press = androidx.compose.animation.core.animateFloatAsState(if (held && com.headunit.launcher.AppLook.anim) 1f else 0f, springMenu(0.5f, 600f), label = "row")
                     Row(
                         Modifier.fillMaxWidth().onGloballyPositioned { rows[i] = it.boundsInRoot() }.graphicsLayer { val k = 1f - 0.025f * press.value; scaleX = k; scaleY = k }
                             .clip(RoundedCornerShape(first, first, last, last)).background(if (on) s.tint.copy(alpha = 0.24f).compositeOver(c.panel) else c.panel)
@@ -285,7 +285,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             modifier = paneModifier.fillMaxHeight(),
             transitionSpec = {
                 if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, 70)) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
+                else androidx.compose.animation.fadeIn(tweenMenu(200, 70)) togetherWith androidx.compose.animation.fadeOut(tweenMenu(90))
             },
             label = "section",
         ) { cat ->
@@ -1665,9 +1665,13 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SDesigns(L.t("Bottom bar while navigating"), L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"),
                 listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")),
                 tripCardStyle(prefs), SampleSize(290, 150, 400, 207), { prefs.put(PreferenceKeys.TRIP_BAR, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter)) { TripCardSample(engine, it) } }
-            SDesigns(L.t("Map buttons while navigating"), L.t("How the map menu opens, at the middle of the right side"),
-                listOf("pillar" to "Design 4", "column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
-                prefs.s(PreferenceKeys.MAP_KEYS, "pillar").let { if (it == "dock" || it == "tiles") "column" else it }, SampleSize(170, 262, 275, 424), { prefs.put(PreferenceKeys.MAP_KEYS, it) }) { MapGround(); MapKeysSample(engine, it) }
+            SDesigns(L.t("Map menu, opened"), L.t("Folded it's always the slim pill with the compass"),
+                listOf("grid" to "Design 1", "list" to "Design 2", "stock" to L.t("Original")),
+                if (prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "stock") "stock" else prefs.s(PreferenceKeys.KEYS_MENU, "grid"), SampleSize(238, 262, 415, 457),
+                { if (it == "stock") prefs.put(PreferenceKeys.MAP_KEYS, "stock") else { prefs.put(PreferenceKeys.MAP_KEYS, "pillar"); prefs.put(PreferenceKeys.KEYS_MENU, it) } }) { MapGround(); MapKeysSample(engine, it) }
+            SDesigns(L.t("Mapbox logo"), L.t("Mapbox's terms ask for it to be seen, so Off is at your own risk (upright screen)"),
+                listOf("pill" to L.t("Under the pill"), "bottom" to L.t("Bottom centre"), "top" to L.t("Under the turn card"), "off" to L.t("Off")),
+                logoPlace(prefs), SampleSize(176, 372, 440, 930), { prefs.put(PreferenceKeys.LOGO_PLACE, it) }) { LogoSample(engine, it) }
             SDesigns(L.t("Trip values"), null,
                 listOf("arc" to L.t("Arc"), "seg" to L.t("Segments"), "time" to L.t("Time large"), "r" to L.t("Race"), "off" to L.t("Off")),
                 tripStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.TRIP_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); TripHudSample(engine, it) } }
@@ -2398,7 +2402,7 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
             val tabs = listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now"))
             tabs.forEachIndexed { i, (id, label) ->
                 val sel = id == mode
-                val spec: androidx.compose.animation.core.AnimationSpec<androidx.compose.ui.unit.Dp> = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.6f, 420f) else androidx.compose.animation.core.snap()
+                val spec: androidx.compose.animation.core.AnimationSpec<androidx.compose.ui.unit.Dp> = if (com.headunit.launcher.AppLook.anim) springMenu(0.6f, 420f) else androidx.compose.animation.core.snap()
                 val a by androidx.compose.animation.core.animateDpAsState(if (sel || i == 0) 20.dp else 8.dp, spec, label = "left")
                 val b by androidx.compose.animation.core.animateDpAsState(if (sel || i == 2) 20.dp else 8.dp, spec, label = "right")
                 val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.bg.copy(alpha = 1f), label = "tab")

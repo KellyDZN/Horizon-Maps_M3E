@@ -9,8 +9,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.springHud as spring
+import com.headunit.launcher.ui.tweenHud as tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -123,7 +123,7 @@ internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, acr
     LaunchedEffect(full, KeysSpot.menu) { if (full || KeysSpot.menu) open = false }
     // (the trip card on its way up: it folds and fades)
     val hidden by rememberUpdatedState(hide)
-    LaunchedEffect(Unit) { snapshotFlow { hidden() > 0f }.collect { if (it) open = false } }
+    LaunchedEffect(Unit) { snapshotFlow { hidden() > 0f || HudShow.away }.collect { if (it) open = false } }
     SideEffect { KeysSpot.player = open }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val margin = 14f * d.density
@@ -141,7 +141,7 @@ internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, acr
             layout(c.maxWidth, c.maxHeight) { p.place(((if (right) c.maxWidth - margin - p.width else margin) + perch.x.value + (if (perch.held) perch.pulled.x else 0f)).roundToInt(), at.roundToInt()) }
         }, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             CompositionLocalProvider(LocalDensity provides Density(d.density * size, 1f)) { TextSides { FixedSides {
-                Box(Modifier.fades(hide, right).graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 0f) }) {
+                Box(Modifier.fades(hide, right).swings(right) { HudShow.music.value }.graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 0f) }) {
                     DialDisc(right, open, { if (!it || !full) open = it }, perch) {
                         if (perch.drop(rightNow, way)) sideNow(!rightNow)
                         prefs.put(PreferenceKeys.MUSIC_Y, (perch.place * 1000).toInt())
@@ -248,7 +248,7 @@ private fun DialDisc(right: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, 
             .drawBehind { val w = 1.4.dp.toPx(); drawRoundRect(edge, Offset(w / 2, w / 2), Size(this.size.width - w, this.size.height - w), CornerRadius(mix(52f, 36f, go.value.coerceIn(0f, 1f)) * density - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }) {
             Canvas(Modifier.align(corner).size(DISC.dp).graphicsLayer { val q = go.value.coerceIn(0f, 1f); alpha = (1f - 2.6f * q).coerceAtLeast(0f); scaleX = 1f + 0.3f * q; scaleY = scaleX }) {
                 if (go.value > 0.45f) return@Canvas
-                val t = turn.value; val to = -135f + 270f * level().coerceIn(0f, 1f); val w = 7.5f + 3.5f * t
+                val t = turn.value; val to = -135f + 270f * level().coerceIn(0f, 1f) * (if (sample) 1f else HudShow.ring.value); val w = 7.5f + 3.5f * t
                 if (to + 14f + 3f * t < 135f) dialArc(track, to + 14f + 3f * t, 135f, RING, w)
                 dialArc(c.accent, -135f, maxOf(to, -134.9f), RING, w)
                 if (t > 0.02f) { val a = Math.toRadians(to - 90.0); drawCircle(Color.White, 7.6f * t.coerceIn(0f, 1.1f) * density, center + Offset(cos(a).toFloat(), sin(a).toFloat()) * (RING * density)) }
@@ -266,7 +266,7 @@ private fun DialDisc(right: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, 
             }.background(track).then(if (open && !sample) Modifier.pointerInput(Unit) { detectTapGestures { buzz(HapticFeedbackType.TextHandleMove); setOpen(false) } } else Modifier), contentAlignment = Alignment.Center) {
                 val art = MediaNow.art
                 Icon(MusicGlyphs.next, null, tint = c.accent, modifier = Modifier.size(30.dp).graphicsLayer { val s = hand.swipe.value; alpha = (kotlin.math.abs(s) / 40f).coerceIn(0f, 1f); scaleX = if (s > 0f) -1f else 1f })
-                Box(Modifier.size(64.dp).graphicsLayer { translationX = hand.swipe.value * density; rotationZ = hand.swipe.value * 0.12f }.background(c.tile), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(64.dp).graphicsLayer { translationX = hand.swipe.value * density; rotationZ = hand.swipe.value * 0.12f + (if (sample) 0f else HudShow.cover.value) }.background(c.tile), contentAlignment = Alignment.Center) {
                     if (art != null) Image(art, L.t("Music player"), Modifier.size(64.dp), contentScale = ContentScale.Crop) else Icon(MusicGlyphs.note, L.t("Music player"), tint = c.sub, modifier = Modifier.size(32.dp))
                 }
                 Box(Modifier.size(64.dp).drawBehind { val a = maxOf(paused.value * 0.48f, turn.value * 0.6f, flash.value * 0.35f).coerceIn(0f, 0.7f); if (a > 0.01f) drawRect(Color.Black, alpha = a) })

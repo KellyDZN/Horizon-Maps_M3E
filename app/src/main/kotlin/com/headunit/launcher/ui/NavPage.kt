@@ -16,7 +16,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -857,8 +857,8 @@ internal fun laneMatches(dir: String, maneuver: String): Boolean {
 internal fun LaneRow(sec: LaneSec, maneuver: String, near: Boolean = false) {
     val anyFollow = sec.lanes.any { it.follow != null }
     // fades and settles in once when the strip appears; nothing pulses or bounces afterwards
-    val appear by androidx.compose.animation.core.animateFloatAsState(1f, androidx.compose.animation.core.tween(320), label = "laneIn")
-    val grow by androidx.compose.animation.core.animateFloatAsState(if (near) 1f else 0f, androidx.compose.animation.core.tween(350), label = "laneBig")
+    val appear by androidx.compose.animation.core.animateFloatAsState(1f, tweenMenu(320), label = "laneIn")
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (near) 1f else 0f, tweenMenu(350), label = "laneBig")
     val cellW = (42 + 6 * grow).dp
     val n = sec.lanes.size
     androidx.compose.foundation.Canvas(Modifier.width(cellW * n + 16.dp).height((58 + 8 * grow).dp)) {
@@ -984,7 +984,7 @@ private fun roadArrow(deg: Float, alpha: Float): RoadArrow {
 internal fun LaneRoad(sec: LaneSec, maneuver: String, advice: String?, k: Float = 1f,
     maxH: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified) {
     val anyFollow = sec.lanes.any { it.follow != null }
-    val appear by androidx.compose.animation.core.animateFloatAsState(1f, androidx.compose.animation.core.tween(380), label = "roadIn")
+    val appear by androidx.compose.animation.core.animateFloatAsState(1f, tweenMenu(380), label = "roadIn")
     val n = sec.lanes.size
     val sky = Color(0xFF0B1722)
     Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(sky, Color(0xFF13283A)))).padding(top = 4.dp, bottom = 6.dp),

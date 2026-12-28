@@ -72,7 +72,7 @@ fun Modifier.pressClick(onClick: () -> Unit): Modifier = this.composed {
     val pressed by src.collectIsPressedAsState()
     val anim = com.headunit.launcher.AppLook.anim
     val s by androidx.compose.animation.core.animateFloatAsState(if (pressed && anim) 0.88f else 1f,
-        androidx.compose.animation.core.spring<Float>(0.4f, 550f), label = "press")
+        springMenu<Float>(0.4f, 550f), label = "press")
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     this.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = src, indication = null, onClick = {
         try { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
@@ -162,8 +162,8 @@ fun RollText(
         targetState = text,
         modifier = modifier.clipToBounds(),
         transitionSpec = {
-            (androidx.compose.animation.slideInVertically { it / 2 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(170))) togetherWith
-                (androidx.compose.animation.slideOutVertically { -it / 2 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
+            (androidx.compose.animation.slideInVertically { it / 2 } + androidx.compose.animation.fadeIn(tweenMenu(170))) togetherWith
+                (androidx.compose.animation.slideOutVertically { -it / 2 } + androidx.compose.animation.fadeOut(tweenMenu(120)))
         },
         label = "roll",
     ) { t -> Text(t, color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
@@ -210,7 +210,7 @@ fun Pill(
 ) {
     val c = LocalVw.current
     val sel = selectedColor ?: c.accent
-    val bg by androidx.compose.animation.animateColorAsState(if (selected) sel else c.tile, androidx.compose.animation.core.tween(160), label = "pill")
+    val bg by androidx.compose.animation.animateColorAsState(if (selected) sel else c.tile, tweenMenu(160), label = "pill")
     val fg = if (selected) (if (sel.luminance() > 0.6f) Color(0xFF14171C) else Color.White) else c.text
     Box(
         modifier
@@ -552,7 +552,7 @@ fun rememberPulse(active: Boolean, ms: Int, from: Float = 0f, to: Float = 1f): a
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse")
     return t.animateFloat(
         from, to,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        androidx.compose.animation.core.infiniteRepeatable(tweenMenu(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
         label = "pulseV",
     )
 }

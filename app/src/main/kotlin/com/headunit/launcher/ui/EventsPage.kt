@@ -2,7 +2,7 @@ package com.headunit.launcher.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import com.headunit.launcher.ui.springMenu as spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -99,7 +99,7 @@ internal fun EventsPage(engine: NavEngine, list: List<Coming>, look: String, hei
 @Composable
 private fun RestAreas(engine: NavEngine, onTouch: () -> Unit) {
     val c = LocalVw.current; val on = engine.servicesOn
-    val fill by androidx.compose.animation.animateColorAsState(if (on) lerp(c.tile, c.accent, 0.2f).copy(alpha = 1f) else c.tile, androidx.compose.animation.core.tween(220), label = "rest")
+    val fill by androidx.compose.animation.animateColorAsState(if (on) lerp(c.tile, c.accent, 0.2f).copy(alpha = 1f) else c.tile, tweenMenu(220), label = "rest")
     Row(Modifier.padding(top = 3.dp).fillMaxWidth().height(50.dp).background(fill, RoundedCornerShape(25.dp)).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(BoldGlyphs.cafe, null, tint = if (on) c.accent else c.sub, modifier = Modifier.size(23.dp))
         Words(L.t("Look for rest areas"), 15.sp, c.text, Modifier.weight(1f).padding(horizontal = 11.dp))

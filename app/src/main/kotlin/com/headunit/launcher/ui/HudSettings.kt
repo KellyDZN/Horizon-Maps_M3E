@@ -3,8 +3,8 @@ package com.headunit.launcher.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.springMenu as spring
+import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -126,7 +126,7 @@ private fun PickRow(icon: ImageVector, title: String, options: List<Triple<Strin
 
 /** A picture of the map screen, [w] units wide whatever the width it gets, with [content] at its real size in those units. */
 @Composable
-private fun Stage(h: Int, w: Int, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun Stage(h: Int, w: Int, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val map = LocalMapVw.current ?: LocalVw.current
     BoxWithConstraints(modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(24.dp)).background(if (map.dark) Color(0xFF0B0C10) else Color(0xFFE9ECF2)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         val d = LocalDensity.current; val k = maxWidth / w.dp
@@ -148,6 +148,15 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
                 if (isNewSetting("Time gained and lost")) NewBadge()
             }
             gainLoss().let { GainDiscs(it.gain, it.loss, 28, c.surface2) }
+            Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.padding(start = 8.dp).size(26.dp))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.text.copy(alpha = 0.08f)))
+        Row(Modifier.fillMaxWidth().clickable { PacePage.open = true }.padding(start = 18.dp, end = 14.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(MenuGlyphs.demo, null, tint = c.accent.read(), modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                Words(L.t("Animation speed"), 16.5.sp, c.text, weight = FontWeight.Bold)
+                if (isNewSetting("Animation speed")) NewBadge()
+            }
             Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.padding(start = 8.dp).size(26.dp))
         }
     }

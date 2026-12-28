@@ -99,7 +99,7 @@ private fun SetupBody(prefs: Prefs, engine: NavEngine, onDone: () -> Unit) {
             // progress dots
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 setupSteps.indices.forEach { i ->
-                    val w by androidx.compose.animation.core.animateDpAsState(if (i == step) 28.dp else 8.dp, androidx.compose.animation.core.tween(220), label = "dot")
+                    val w by androidx.compose.animation.core.animateDpAsState(if (i == step) 28.dp else 8.dp, tweenMenu(220), label = "dot")
                     Box(Modifier.height(8.dp).width(w).clip(RoundedCornerShape(50)).background(if (i <= step) c.accent else c.tile))
                 }
                 Box(Modifier.weight(1f))
@@ -109,9 +109,9 @@ private fun SetupBody(prefs: Prefs, engine: NavEngine, onDone: () -> Unit) {
                 targetState = step,
                 transitionSpec = {
                     val dir = if (targetState > initialState) 1 else -1
-                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) +
-                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { dir * it / 12 }) togetherWith
-                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                    (androidx.compose.animation.fadeIn(tweenMenu(220, delayMillis = 60)) +
+                        androidx.compose.animation.slideInHorizontally(tweenMenu(260)) { dir * it / 12 }) togetherWith
+                        androidx.compose.animation.fadeOut(tweenMenu(120))
                 },
                 label = "setup",
             ) { s ->

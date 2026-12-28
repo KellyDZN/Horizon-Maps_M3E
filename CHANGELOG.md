@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Map menu, redesigned: a slim pill with the compass, opening into tiles or a list (Settings, HUD), with new bolder icons
+- Mapbox logo: choose where it stands on the upright screen
+- Animation speed: for the whole app or each part by itself, with a live preview
 - Start page with the map in a window: weather on top, search, places and contacts under it, in three designs (Settings, HUD). Swipe up for your recent places and routes, sideways for your drives (upright screen)
 - Weather on the start page opens to more: ice, wind, sunset and the next three days
 - Shops nearby, next to parking and fuel
@@ -102,6 +105,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Opening the turn card leaves the weather where it is; the music and the map menu slide out to their sides and swing back in as it folds
+- Start page and history are as dark as the cards while navigating, and swiping on the list goes between recent places and routes
 - Pulling the trip card up follows your finger, with everything moving as one: the round displays ride on it, the music and the map menu fade, the turn card folds to one line and your arrow stays above it
 - Volume sliders are plain bars without a handle, and slimmer
 - The curve display stays up the whole way: with no curve near it shows the road ahead as a grey arrow, and arrows never reach into the ring

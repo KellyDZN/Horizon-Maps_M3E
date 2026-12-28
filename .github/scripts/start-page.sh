@@ -39,7 +39,15 @@ tapon() { # text
 import re,sys
 m=re.search(r'text=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',open('d.xml').read())
 print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None")
-  [ -n "$at" ] && adb shell input tap $at && sleep 2
+  [ -n "$at" ] && [ "$at" != None ] && adb shell input tap $at && sleep 2
+}
+tapdesc() { # content description
+  adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml > d.xml
+  at=$(python3 -c "
+import re
+m=re.search(r'content-desc=\"$1\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',open('d.xml').read())
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None")
+  echo "desc $1: $at"; [ -n "$at" ] && [ "$at" != None ] && adb shell input tap $at && sleep 2
 }
 fresh() { adb shell am start -W -n $P/com.headunit.launcher.MainActivity > /dev/null; sleep 14; tapon Later; tapon Done; tapon Close; }
 gone() { adb logcat -d | grep -E "FATAL EXCEPTION|VerifyError|Process: $P" | head -5 > crash.txt; if [ -s crash.txt ]; then echo "PAGE CRASHED ($1)"; adb logcat -d -s AndroidRuntime:E | tail -60; exit 1; fi; adb shell pidof $P > /dev/null || { echo "PAGE NOT RUNNING ($1)"; exit 1; }; }
@@ -59,7 +67,7 @@ for n in 0 1 2 4; do
 done
 adb shell chown -R $U:$U $D; adb shell restorecon -R $D
 adb logcat -c
-for look in a1 a2 a3; do
+for look in a1; do
   adb shell am force-stop $P; want startlook $look; fresh; gone "$look"; pic $look
   H=$(python3 -c "from PIL import Image; print(Image.open('s.png').height)"); at() { echo $((H * $1 / 1000)); }
   if [ $look = a1 ]; then
@@ -72,5 +80,12 @@ for look in a1 a2 a3; do
     adb shell input keyevent 4; sleep 2; pic again
   fi
 done
-adb shell input tap 300 $(at 740); sleep 3; gone "search page"; pic search
+adb shell am force-stop $P; want startlook a2; want keysmenu grid; fresh; tapdesc More; gone "menu"; pic menugrid
+adb shell am force-stop $P; want keysmenu list; want logoplace bottom; fresh; tapdesc More; gone "menu list"; pic menulist
+adb shell am force-stop $P; want logoplace top; fresh; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; adb shell input swipe 800 $(at 800) 200 $(at 800) 300; sleep 2; gone "routes"; pic routes
+adb shell am force-stop $P; want settingscat 13; fresh; tapdesc Settings; sleep 2; gone "settings"; pic settings
+tapon "Animation speed"; sleep 1; gone "speed page"; pic speed
+adb shell input keyevent 4; sleep 2
+for n in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 $(at 850) 540 $(at 250) 300; sleep 1; adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "Mapbox logo" && break; done
+sleep 1; gone "designs"; pic designs
 echo "PAGE FINE"

@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 16
+    const val NUMBER = 17
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,14 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Neuer Kompass und eigenes Tempo", "A new compass, at your own speed", listOf(
+            Item("arrow", "Kompass und Menü neu" to "Eingeklappt eine schmale, ruhige Pille. Ausgeklappt wählst du unter Einstellungen, HUD zwischen Kacheln und Liste. Alle Icons sind neu gezeichnet.", "New compass and menu" to "Folded it's a slim, quiet pill. Opened it's tiles or a list, picked under Settings, HUD. All icons are redrawn."),
+            Item("palette", "Mapbox-Logo" to "Unter der Pille, unten in der Mitte, unter der Navikarte oder aus. Umschaltbar mit Bildern.", "Mapbox logo" to "Under the pill, bottom centre, under the turn card, or off. Picked from pictures."),
+            Item("star", "Navikarte aufklappen" to "Das Wetter bleibt stehen. Musik und Kompass gehen zur Seite und kommen beim Einklappen mit Schwung zurück.", "Opening the turn card" to "The weather stays. Music and compass leave to their sides and swing back in as it folds."),
+            Item("speed", "Tempo der Animationen" to "Unter Einstellungen, HUD: Ruhig, Normal, Flott oder Sofort, oder jeden Bereich einzeln.", "Animation speed" to "Under Settings, HUD: calm, normal, brisk or instant, or each part by itself."),
+            Item("place", "Startseite" to "So dunkel wie beim Navigieren, der Verlauf auch. Auf der Liste wechselt Wischen zwischen letzten Zielen und Routen.", "Start page" to "As dark as while navigating, the history too. Swiping on the list goes between recent places and routes."),
+            Item("fix", "Behoben" to "Unten auf der Startseite schaut nichts mehr unter dem Rand hervor.", "Fixed" to "Nothing shows below the edge at the bottom of the start page any more."),
+        )),
         Release("28.12.2026", "Neue Startseite", "A new start page", listOf(
             Item("star", "Karte im Fenster" to "Oben das Wetter, in der Mitte die Karte mit runden Ecken, darunter Suche, Orte und Kontakte. Drei Designs zur Wahl unter Einstellungen, HUD, Startseite.", "The map in a window" to "The weather on top, the map with round corners, and the search, places and contacts under it. Three designs under Settings, HUD, Start page."),
             Item("clock", "Hochwischen" to "Die Karte wird kleiner, letzte Ziele und letzte Routen kommen dazu. Noch weiter hoch, und die Liste hat den ganzen Platz. Lange drücken entfernt einen Eintrag.", "Swipe up" to "The map gets smaller and your recent places and routes come in. Further up, and the list has all the room. Hold an entry to remove it."),

@@ -14,8 +14,8 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
+import com.headunit.launcher.ui.tweenHud as tween
+import com.headunit.launcher.ui.springHud as spring
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -103,13 +103,16 @@ internal fun CompassNeedle(engine: NavEngine, ink: Color, size: androidx.compose
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
         if (north.isEmpty) {
-            north.moveTo(w / 2, 0f); north.lineTo(w * 0.73f, h / 2); north.lineTo(w * 0.27f, h / 2); north.close()
-            south.moveTo(w / 2, h); south.lineTo(w * 0.73f, h / 2); south.lineTo(w * 0.27f, h / 2); south.close()
+            north.moveTo(w / 2, h * 0.09f); north.lineTo(w * 0.66f, h * 0.455f); north.lineTo(w * 0.34f, h * 0.455f); north.close()
+            south.moveTo(w / 2, h * 0.91f); south.lineTo(w * 0.66f, h * 0.545f); south.lineTo(w * 0.34f, h * 0.545f); south.close()
         }
         rotate(-engine.compassDeg.toFloat()) {
-            drawPath(north, Bad)
+            // (the edges rounded by a line of its own colour)
+            val round = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.09f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            drawPath(north, Bad); drawPath(north, Bad, style = round)
             // (blue while north stays up)
-            drawPath(south, if (engine.northUp && ink != c.onAccent) c.accent else ink)
+            val low = if (engine.northUp && ink != c.onAccent) c.accent else ink
+            drawPath(south, low); drawPath(south, low, style = round)
         }
     }
 }
@@ -363,7 +366,11 @@ internal fun MapKeysSample(engine: NavEngine, style: String) {
         MapKey(L.t("Overview"), MenuGlyphs.overview, act = {})) }
     val plus = MapKey("+", MenuGlyphs.plus, act = {}); val minus = MapKey("−", MenuGlyphs.minus, act = {})
     when (style) {
-        "pillar" -> MapPillarSample(engine, listOf(keys[1], MapKey(L.t("Sound"), MenuGlyphs.sound, act = {}), MapKey(L.t("Routes"), MenuGlyphs.routes, act = {}), MapKey(L.t("View"), MenuGlyphs.eye, act = {}), keys[2], MapKey(L.t("Demo"), MenuGlyphs.demo, act = {}), plus, minus))
+        "grid", "list" -> {
+            val all = listOf(keys[1], MapKey(L.t("Routes"), MenuGlyphs.routes, act = {}), MapKey(L.t("Demo"), MenuGlyphs.demo, act = {}), MapKey(L.t("Options"), BoldGlyphs.gear, act = {}), keys[2],
+                MapKey("−", MenuGlyphs.minus, act = {}), MapKey("0", MenuGlyphs.reset, tint = SavedInk, act = {}), MapKey("+", MenuGlyphs.plus, act = {})).map { if (it === keys[1]) MapKey(it.label, it.icon, act = {}) else it }
+            MapPillarPicture(engine, all, style == "list", true, logoPlace(engine.prefs), 395.dp, 440.dp)
+        }
         "cookie" -> PillMenu(engine, keys, {}, {})
         "sheet" -> SheetMenu(engine, keys, plus, minus, 0.0, {}, {})
         "stock" -> Column(Modifier.panel(6.dp, RoundedCornerShape(26.dp), c.surface), horizontalAlignment = Alignment.CenterHorizontally) {

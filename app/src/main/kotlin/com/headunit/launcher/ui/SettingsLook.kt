@@ -7,8 +7,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.springMenu as spring
+import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  * The settings added in the version being made, by their English titles: they carry a "NEW" badge, and so does their page in the list.
  * Only ever the newest version's: empty this and start again with each new version.
  */
-internal val NEW_SETTINGS = setOf("Start page")
+internal val NEW_SETTINGS = setOf("Map menu, opened", "Mapbox logo", "Animation speed")
 
 private val newShown: Set<String> get() = NEW_SETTINGS + NEW_SETTINGS.map { L.t(it) }
 internal fun isNewSetting(title: String) = NEW_SETTINGS.isNotEmpty() && title in newShown

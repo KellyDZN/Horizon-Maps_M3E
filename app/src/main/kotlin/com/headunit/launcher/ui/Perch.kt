@@ -1,7 +1,7 @@
 package com.headunit.launcher.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import com.headunit.launcher.ui.springHud as spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

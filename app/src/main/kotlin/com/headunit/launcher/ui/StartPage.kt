@@ -10,8 +10,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.springStart as spring
+import com.headunit.launcher.ui.tweenStart as tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -220,9 +220,8 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
 @Composable
 private fun startVw(): Vw {
     val c = LocalVw.current
-    // (the nearly black colours are also the map's: there the page is a shade lighter, or its window couldn't be seen)
-    return remember(c) { val base = c.surface.copy(alpha = 1f); val page = if (c.low && !c.amoled) c.sub.copy(alpha = 0.06f).compositeOver(base) else base
-        c.copy(surface = page, tile = if (c.dark) c.sub.copy(alpha = if (c.low) 0.09f else 0.11f).compositeOver(page) else c.tile.compositeOver(page)) }
+    // (as dark as the cards while navigating; a fine line round the window keeps it apart from the map)
+    return remember(c) { val page = c.surface.copy(alpha = 1f); c.copy(surface = page, tile = if (c.dark && !c.low) c.sub.copy(alpha = 0.09f).compositeOver(page) else c.tile.compositeOver(page)) }
 }
 private fun onCard(c: Vw): Vw = c.copy(surface = c.tile, tile = c.sub.copy(alpha = 0.12f).compositeOver(c.tile))
 
@@ -265,7 +264,7 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
         snapshotFlow { StartUi.pull.coerceAtMost(1f) }.collect { engine.cardMoves(it.toDouble()) }
     }
     // a trip to carry on with, or a place sent from your phone: the list comes up, so it's seen
-    LaunchedEffect(engine.resume != null, engine.phoneDest) { if (up && (engine.resume != null || engine.phoneDest != null)) { move.beside(0f); if (StartUi.pull < 1f) move.to(1f) } }
+    LaunchedEffect(engine.resume != null, engine.phoneDest) { if (up && (engine.resume != null || engine.phoneDest != null)) engine.prefs.put(PreferenceKeys.START_LIST, "places"); if (up && (engine.resume != null || engine.phoneDest != null)) { move.beside(0f); if (StartUi.pull < 1f) move.to(1f) } }
     val raised by remember { derivedStateOf { StartUi.pull > 0.5f } }
     val aside by remember { derivedStateOf { StartUi.side != 0f } }
     val listed by remember { derivedStateOf { StartUi.pull > 0f } }
@@ -275,6 +274,7 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
     BackHandler(enabled = up && !hidden && (raised || aside)) { if (aside) move.beside(0f) else move.to(0f) }
     var shut by remember { mutableIntStateOf(0) }
 
+    val line = presetEdge(c.surface) ?: androidx.compose.ui.graphics.lerp(c.surface, c.text, 0.1f)
     CompositionLocalProvider(LocalVw provides c, LocalDensity provides dens) {
         Box(Modifier.matchParentSize().drawBehind {
             // the page, with the map showing through its window
@@ -289,8 +289,8 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
                 geo.path.addRoundRect(RoundRect(box, CornerRadius(round)))
             }
             drawPath(geo.path, c.surface)
-            // (pure black: a fine line instead)
-            if (c.amoled && o == 1f && b - a > 2f && abs(dx) < size.width) drawRoundRect(AmoledEdge, Offset(m + dx, a), Size(size.width - 2 * m, b - a), CornerRadius(minOf(r, (b - a) / 2)), style = androidx.compose.ui.graphics.drawscope.Stroke(u))
+            if (c.dark && b - a > 2f && abs(dx) < size.width) drawRoundRect(line, Offset(m + dx, a), Size(size.width - 2 * m, b - a), CornerRadius(minOf(r, (b - a) / 2)), alpha = ((o - 0.8f) * 5f).coerceIn(0f, 1f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f * u))
         })
         Box(Modifier.matchParentSize().graphicsLayer { val o = on(); translationY = (1f - o) * (size.height - StartUi.edge()).coerceAtLeast(0f); alpha = (o * 1.4f).coerceAtMost(1f)
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
@@ -328,13 +328,17 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
         }
         if (aside) Box(Modifier.matchParentSize().layout { m, k -> val p = m.measure(k); layout(p.width, p.height) {
                 val s = StartUi.side; val x = ((if (s >= 0f) 1f - s else -1f - s) * p.width).roundToInt(); geo.hx = x.toFloat(); p.place(x, 0) } }
-            .moves(geo, move, false).background(c.surface)) { CompositionLocalProvider(LocalDensity provides bar) { HistoryPage(engine, 40.dp) } }
+            .moves(geo, move, false).background(c.surface)) { CompositionLocalProvider(LocalDensity provides bar) { HistoryPage(engine, 70.dp) } }
+        // the list runs out softly, down to the very edge of the screen
+        if (listed || aside) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp).graphicsLayer { alpha = on() * maxOf((StartUi.pull * 1.8f).coerceIn(0f, 1f), abs(StartUi.side)) }.drawBehind {
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to c.surface.copy(alpha = 0f), 0.66f to c.surface.copy(alpha = 0.93f), 1f to c.surface))
+            drawRect(c.surface, Offset(0f, size.height - 1f), Size(size.width, 600f))
+        })
         // which of the two pages it is
         val lit = c.accent; val dim = c.sub.copy(alpha = 0.4f)
-        Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp).graphicsLayer { alpha = on() * (2f - StartUi.pull).coerceIn(0f, 1f) }) {
+        Canvas(Modifier.align(Alignment.BottomCenter).size(96.dp, 22.dp).graphicsLayer { alpha = on() * (2f - StartUi.pull).coerceIn(0f, 1f) }.clickable(remember { MutableInteractionSource() }, null) { move.beside(if (StartUi.side == 0f) 1f else 0f) }) {
             val s = abs(StartUi.side); val d = 6.dp.toPx(); val a = d + 14.dp.toPx() * (1f - s); val b = d + 14.dp.toPx() * s; val g = 6.dp.toPx()
             val x = (size.width - a - b - g) / 2; val y = size.height / 2 - d / 2
-            if (StartUi.pull > 0f || s > 0f) drawRect(c.surface.copy(alpha = 0.92f))
             drawRoundRect(androidx.compose.ui.graphics.lerp(lit, dim, s), Offset(x, y), Size(a, d), CornerRadius(d / 2))
             drawRoundRect(androidx.compose.ui.graphics.lerp(dim, lit, s), Offset(x + a + g, y), Size(b, d), CornerRadius(d / 2))
         }
@@ -385,11 +389,11 @@ private fun shade(t: Color): Color = if (LocalVw.current.dark) t else androidx.c
 
 /** One of a few, the picked one under a pill that glides over to it. */
 @Composable
-private fun Seg(items: List<Pair<ImageVector, String>>, at: Int, modifier: Modifier, pick: (Int) -> Unit) {
+private fun Seg(items: List<Pair<ImageVector, String>>, at: Int, modifier: Modifier, follow: (() -> Float)? = null, pick: (Int) -> Unit) {
     val c = LocalVw.current
     val go = animateFloatAsState(at.toFloat(), if (AppLook.anim) spring(0.78f, 420f) else snap(), label = "seg")
     Row(modifier.height(42.dp).background(c.tile, CircleShape).padding(4.dp).drawBehind {
-        val w = size.width / items.size; drawRoundRect(c.accent, Offset(w * go.value, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
+        val w = size.width / items.size; drawRoundRect(c.accent, Offset(w * (follow?.invoke() ?: go.value), 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
         items.forEachIndexed { i, (icon, text) ->
             val ink by animateColorAsState(if (i == at) accentInk(c) else c.text.copy(alpha = 0.78f), tween(if (AppLook.anim) 180 else 0), label = "ink")
             Row(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(remember { MutableInteractionSource() }, null) { pick(i) }.padding(horizontal = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
@@ -503,11 +507,34 @@ private fun Upright(who: Boolean, pick: (Int) -> Unit) {
 
 private class StartRow(val key: String, val title: String, val sub: String, val end: String, val route: Boolean, val go: () -> Unit, val drop: (() -> Unit)?)
 
-/** What's under it all: the notices, then where you went last, or the routes you drove. */
+/** What's under it all: where you went last, and the routes you drove, a swipe apart; the notices on top. */
 @Composable
 private fun StartList(engine: NavEngine, move: StartMove, notices: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val pages = androidx.compose.foundation.pager.rememberPagerState(if (engine.prefs.s(PreferenceKeys.START_LIST, "places") == "routes") 1 else 0) { 2 }
+    LaunchedEffect(pages) { snapshotFlow { pages.settledPage }.collect { engine.prefs.put(PreferenceKeys.START_LIST, if (it == 1) "routes" else "places") } }
+    val join = remember(move) { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || available.y >= 0f || StartUi.pull >= 2f) return Offset.Zero
+            move.hold(false); return Offset(0f, move.drag(available.y))
+        }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+            move.hold(false); return Offset(0f, move.drag(available.y))
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity { if (!move.between) return Velocity.Zero; move.drop(available.y, 1000f); return Velocity(0f, available.y) }
+    } }
+    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        Seg(listOf(BoldGlyphs.clock to L.t("Recent places"), BoldGlyphs.route to L.t("Recent routes")), pages.targetPage, Modifier.fillMaxWidth().padding(horizontal = 10.dp), { pages.currentPage + pages.currentPageOffsetFraction }) { i ->
+            scope.launch { if (AppLook.anim) pages.animateScrollToPage(i, animationSpec = spring(0.9f, 420f)) else pages.scrollToPage(i) }
+        }
+        androidx.compose.foundation.pager.HorizontalPager(pages, Modifier.fillMaxWidth().weight(1f).nestedScroll(join), beyondViewportPageCount = 1) { p -> Rows(engine, p == 1, notices) }
+    }
+}
+
+@Composable
+private fun Rows(engine: NavEngine, routes: Boolean, notices: @Composable () -> Unit) {
     val c = LocalVw.current; val scope = rememberCoroutineScope()
-    val routes = engine.prefs.s(PreferenceKeys.START_LIST, "places") == "routes"
     val rawRecent = engine.prefs.s(PreferenceKeys.PLACES_RECENT, ""); val rawTrips = engine.prefs.s("journey_history", "[]")
     val recents = remember(rawRecent) { engine.places.recents() }
     val trips = remember(rawTrips) { engine.journeyHistory() }
@@ -518,23 +545,12 @@ private fun StartList(engine: NavEngine, move: StartMove, notices: @Composable (
             heads.filter { it.to.isNotBlank() }.distinctBy { it.from to it.to }.take(30).map { h -> StartRow("d${h.id}", driveTitle(h), driveDay(h.id), Geo.fmtDist(h.metres, engine.imperial), true, {
                 scope.launch { withContext(Dispatchers.IO) { engine.drives.store.read(h.id)?.pts?.lastOrNull() }?.let { engine.startRoute(Place(h.to, "", it)) } } }, null) }
     } else recents.mapIndexed { i, p -> StartRow("r$i${p.pos.lat},${p.pos.lon}", p.name, p.sub, "", false, { engine.startRoute(p) }, { engine.places.removeRecent(p); gone(p) }) }
-    val join = remember(move) { object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput || available.y >= 0f || StartUi.pull >= 2f) return Offset.Zero
-            move.hold(false); return Offset(0f, move.drag(available.y))
-        }
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
-            move.hold(false); return Offset(0f, move.drag(available.y))
-        }
-        override suspend fun onPreFling(available: Velocity): Velocity { if (!move.between) return Velocity.Zero; move.drop(available.y, 1000f); return available }
-    } }
-    LazyColumn(Modifier.fillMaxSize().nestedScroll(join), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        item("notices") { CompositionLocalProvider(LocalVw provides remember(c) { onCard(c).let { it.copy(surface = it.surface.copy(alpha = 0.985f)) } }) { notices() } }
-        item("which") { Seg(listOf(BoldGlyphs.clock to L.t("Recent places"), BoldGlyphs.route to L.t("Recent routes")), if (routes) 1 else 0, Modifier.fillMaxWidth().padding(bottom = 5.dp)) { engine.prefs.put(PreferenceKeys.START_LIST, if (it == 1) "routes" else "places") } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 76.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        // (on the one page only: some of them do something by themselves after a while)
+        if (!routes) item("notices") { CompositionLocalProvider(LocalVw provides remember(c) { onCard(c).let { it.copy(surface = it.surface.copy(alpha = 0.985f)) } }) { notices() } }
         if (rows.isEmpty()) item("none") { Words(if (routes) L.t("Your drives appear here by themselves") else L.t("Places you drive to show up here"), 14.sp, c.sub, Modifier.padding(16.dp)) }
         itemsIndexed(rows, key = { _, r -> r.key }) { i, r -> GoneRow(engine, r, if (!r.route) recents.getOrNull(i) else null, i, rows.size) }
-        item("park") { Box(Modifier.padding(top = 5.dp)) { val here = engine.fix?.pos; if (parkedAt(engine) == null || here == null || Geo.dist(here, parkedAt(engine)!!.first) < 80.0) ParkHere(engine) } }
+        if (!routes) item("park") { Box(Modifier.padding(top = 5.dp)) { val here = engine.fix?.pos; if (parkedAt(engine) == null || here == null || Geo.dist(here, parkedAt(engine)!!.first) < 80.0) ParkHere(engine) } }
     }
 }
 

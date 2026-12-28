@@ -306,6 +306,15 @@ internal object PreferenceKeys {
     /** The map menu as one pill: which side it's on, and how far down (thousandths of the way). */
     const val KEYS_SIDE = "keysside"
     const val KEYS_PLACE = "keysplace"
+    /** The map pill opened: "grid" or "list"; where Mapbox's logo stands: "pill", "bottom", "top" or "off" (ui/MapPillar.kt). */
+    const val KEYS_MENU = "keysmenu"
+    const val LOGO_PLACE = "logoplace"
+    /** How fast each part moves, in percent (ui/Pace.kt). */
+    const val PACE_CARD = "pacecard"
+    const val PACE_TURN = "paceturn"
+    const val PACE_HUD = "pacehud"
+    const val PACE_START = "pacestart"
+    const val PACE_MENU = "pacemenu"
     const val KEYS_PLACE_HOME = "keysplacehome"
     /** The upright start page: "a1", "a2", "a3" (ui/StartPage.kt) or "stock", and what its list shows: "places" or "routes". */
     const val START_LOOK = "startlook"

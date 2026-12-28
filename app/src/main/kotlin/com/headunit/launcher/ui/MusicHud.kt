@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
+import com.headunit.launcher.ui.tweenHud as tween
+import com.headunit.launcher.ui.springHud as spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith

@@ -74,7 +74,7 @@ internal fun Segment(content: @Composable () -> Unit) {
 /** A connected button group's corners: the chosen one fully round, the others square between each other. */
 @Composable
 private fun connectedShape(selected: Boolean, first: Boolean, last: Boolean): RoundedCornerShape {
-    val spec: androidx.compose.animation.core.AnimationSpec<Dp> = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.55f, 500f) else androidx.compose.animation.core.snap()
+    val spec: androidx.compose.animation.core.AnimationSpec<Dp> = if (com.headunit.launcher.AppLook.anim) springMenu(0.55f, 500f) else androidx.compose.animation.core.snap()
     val start by androidx.compose.animation.core.animateDpAsState(if (selected || first) 20.dp else 6.dp, spec, label = "segStart")
     val end by androidx.compose.animation.core.animateDpAsState(if (selected || last) 20.dp else 6.dp, spec, label = "segEnd")
     val a = start.coerceAtLeast(0.dp); val b = end.coerceAtLeast(0.dp)
@@ -90,7 +90,7 @@ internal fun SGroup(title: String? = null, footer: String? = null, content: @Com
         if (title != null) Text(title, color = look?.tint?.read() ?: c.sub, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp, bottom = 7.dp))
         androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides true) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                .animateContentSize(if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.9f, 420f) else androidx.compose.animation.core.snap()),
+                .animateContentSize(if (com.headunit.launcher.AppLook.anim) springMenu(0.9f, 420f) else androidx.compose.animation.core.snap()),
                 verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
         }
         if (footer != null) Text(footer, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
@@ -115,9 +115,9 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
         androidx.compose.runtime.LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(380)   // let the section finish sliding in first
             try { req.bringIntoView() } catch (e: Exception) { }
-            glow.animateTo(1f, androidx.compose.animation.core.tween(250))
+            glow.animateTo(1f, tweenMenu(250))
             kotlinx.coroutines.delay(900)
-            glow.animateTo(0f, androidx.compose.animation.core.tween(900))
+            glow.animateTo(0f, tweenMenu(900))
         }
         hlMod = Modifier.bringIntoViewRequester(req).clip(RoundedCornerShape(14.dp)).drawBehind { drawRect(c.accent.copy(alpha = 0.18f * glow.value)) }
     }
@@ -209,7 +209,7 @@ internal fun SToggle(prefs: Prefs, title: String, key: String, def: Boolean, sub
 @Composable
 private fun Modifier.rowPress(src: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
     val held by src.collectIsPressedAsState()
-    val s = androidx.compose.animation.core.animateFloatAsState(if (held && com.headunit.launcher.AppLook.anim) 1f else 0f, androidx.compose.animation.core.spring(0.5f, 600f), label = "row")
+    val s = androidx.compose.animation.core.animateFloatAsState(if (held && com.headunit.launcher.AppLook.anim) 1f else 0f, springMenu(0.5f, 600f), label = "row")
     return graphicsLayer { val k = 1f - 0.025f * s.value; scaleX = k; scaleY = k }
 }
 
@@ -221,8 +221,8 @@ internal fun Segmented(options: List<Pair<String, String>>, value: String, onPic
         .padding(if (c.m3e) 0.dp else 3.dp), horizontalArrangement = Arrangement.spacedBy(if (c.m3e) 2.dp else 0.dp)) {
         for ((k, label) in options) {
             val sel = k == value
-            val bg by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.accent.copy(alpha = 0f), androidx.compose.animation.core.tween(180), label = "seg")
-            val fg by androidx.compose.animation.animateColorAsState(if (sel) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, androidx.compose.animation.core.tween(180), label = "segT")
+            val bg by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.accent.copy(alpha = 0f), tweenMenu(180), label = "seg")
+            val fg by androidx.compose.animation.animateColorAsState(if (sel) (if (c.m3e) c.onAccent else if (c.accent.luminance() > 0.6f) Color(0xFF10131C) else Color.White) else c.text, tweenMenu(180), label = "segT")
             val shape = if (c.m3e) connectedShape(sel, k == options.first().first, k == options.last().first) else pillShape(c.rich, 34.dp)
             Box(
                 Modifier.clip(shape).background(if (c.m3e && !sel) c.tile else bg).clickable { onPick(k) }.padding(horizontal = 14.dp, vertical = if (c.m3e) 10.dp else 8.dp),
@@ -250,7 +250,7 @@ internal fun SChoice(title: String, options: List<Pair<String, String>>, value: 
             else {
                 val c = LocalVw.current
                 SItem(title, sub, onClick = { open = !open }) {
-                    val turn = androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.5f, 420f) else androidx.compose.animation.core.snap(), label = "chevron")
+                    val turn = androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, if (com.headunit.launcher.AppLook.anim) springMenu(0.5f, 420f) else androidx.compose.animation.core.snap(), label = "chevron")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ValuePill(options.firstOrNull { it.first == value }?.second.orEmpty(), Modifier.widthIn(max = 150.dp))
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = turn.value })
@@ -281,14 +281,14 @@ internal fun Joined(options: List<Pair<String, String>>, value: String, onPick: 
     Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         options.forEachIndexed { i, (k, label) ->
             val sel = k == value
-            val spec: androidx.compose.animation.core.AnimationSpec<Float> = if (anim) androidx.compose.animation.core.spring(0.6f, 420f) else androidx.compose.animation.core.snap()
-            val dp: androidx.compose.animation.core.AnimationSpec<Dp> = if (anim) androidx.compose.animation.core.spring(0.6f, 420f) else androidx.compose.animation.core.snap()
+            val spec: androidx.compose.animation.core.AnimationSpec<Float> = if (anim) springMenu(0.6f, 420f) else androidx.compose.animation.core.snap()
+            val dp: androidx.compose.animation.core.AnimationSpec<Dp> = if (anim) springMenu(0.6f, 420f) else androidx.compose.animation.core.snap()
             // (by the length of its name, so a long one isn't cut short beside short ones)
             val wide by androidx.compose.animation.core.animateFloatAsState((label.length + 4f) * (if (sel) 1.18f else 1f), spec, label = "wide")
             val a by androidx.compose.animation.core.animateDpAsState(if (sel || i == 0) 23.dp else 8.dp, dp, label = "left")
             val b by androidx.compose.animation.core.animateDpAsState(if (sel || i == options.size - 1) 23.dp else 8.dp, dp, label = "right")
-            val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, androidx.compose.animation.core.tween(if (anim) 200 else 0), label = "back")
-            val ink by androidx.compose.animation.animateColorAsState(if (sel) accentInk(c) else c.text, androidx.compose.animation.core.tween(if (anim) 200 else 0), label = "ink")
+            val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, tweenMenu(if (anim) 200 else 0), label = "back")
+            val ink by androidx.compose.animation.animateColorAsState(if (sel) accentInk(c) else c.text, tweenMenu(if (anim) 200 else 0), label = "ink")
             MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight(wide.coerceAtLeast(0.1f)).height(46.dp), { onPick(k) }, endCorner = b.coerceAtLeast(0.dp)) {
                 Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp))
             }
@@ -310,9 +310,9 @@ private fun WrappedChoices(options: List<Pair<String, String>>, value: String, o
             val anim = com.headunit.launcher.AppLook.anim
             // (they pop up one after another as the setting opens)
             val come = remember { androidx.compose.animation.core.Animatable(if (anim) 0f else 1f) }
-            androidx.compose.runtime.LaunchedEffect(Unit) { if (anim) { kotlinx.coroutines.delay(i * 28L); come.animateTo(1f, androidx.compose.animation.core.spring(0.6f, 420f)) } }
-            val corner by androidx.compose.animation.core.animateDpAsState(if (sel) 22.dp else 13.dp, if (anim) androidx.compose.animation.core.spring(0.55f, 420f) else androidx.compose.animation.core.snap(), label = "corner")
-            val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, androidx.compose.animation.core.tween(if (anim) 200 else 0), label = "back")
+            androidx.compose.runtime.LaunchedEffect(Unit) { if (anim) { kotlinx.coroutines.delay(i * 28L); come.animateTo(1f, springMenu(0.6f, 420f)) } }
+            val corner by androidx.compose.animation.core.animateDpAsState(if (sel) 22.dp else 13.dp, if (anim) springMenu(0.55f, 420f) else androidx.compose.animation.core.snap(), label = "corner")
+            val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, tweenMenu(if (anim) 200 else 0), label = "back")
             MorphBox(back, corner.coerceAtLeast(0.dp), Modifier.graphicsLayer { val v = come.value; alpha = v.coerceIn(0f, 1f); val s = 0.7f + 0.3f * v; scaleX = s; scaleY = s }, { onPick(k) }) {
                 Text(label, color = if (sel) accentInk(c) else c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp))
             }
@@ -333,7 +333,7 @@ internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRang
         SItem(title, sub) {
             if (reset != null && v.roundToInt() != reset.roundToInt()) SButton(L.t("Reset")) {
                 // (it glides back, then is saved)
-                scope.launch { if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.animate(v, reset, animationSpec = androidx.compose.animation.core.tween(260)) { x, _ -> v = x } else v = reset; onDone(reset.roundToInt()) }
+                scope.launch { if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.animate(v, reset, animationSpec = tweenMenu(260)) { x, _ -> v = x } else v = reset; onDone(reset.roundToInt()) }
             }
             SliderFigure("${v.roundToInt()}$unit", held)
         }

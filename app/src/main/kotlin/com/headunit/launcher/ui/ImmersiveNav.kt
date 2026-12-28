@@ -22,7 +22,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.tween
+import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -202,7 +202,7 @@ internal fun turnCardPair(engine: NavEngine): Pair<Color, Color> {
 /** The deeper colour of the turn card, fading across with it, for the lines under it. */
 @Composable
 internal fun turnCardDeep(engine: NavEngine): Color =
-    androidx.compose.animation.animateColorAsState(turnCardPair(engine).second, androidx.compose.animation.core.tween(900), label = "cardDeepExtras").value
+    androidx.compose.animation.animateColorAsState(turnCardPair(engine).second, tweenMenu(900), label = "cardDeepExtras").value
 
 private val TealDeep = GmGreenDeep
 
@@ -228,7 +228,7 @@ private fun ImmCircle(onClick: () -> Unit, size: Dp = 52.dp, active: Boolean = f
         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         val pressed by src.collectIsPressedAsState()
         val corner by androidx.compose.animation.core.animateDpAsState(if (pressed) size * 0.22f else if (active) size * 0.3f else size * 0.42f,
-            androidx.compose.animation.core.spring<Dp>(0.5f, 600f), label = "morph")
+            springMenu<Dp>(0.5f, 600f), label = "morph")
         val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
         val inRail = LocalInRail.current
         Box((if (inRail) Modifier.size(size).padding(3.dp) else Modifier.size(size).shadow(6.dp, shape)).clip(shape)
@@ -655,7 +655,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val landColW = 380.dp * landK * turnWK + 36.dp
         // (still "up" while the list of turns folds away)
         var listUp by remember { mutableStateOf(false) }
-        LaunchedEffect(engine.itineraryOpen) { if (engine.itineraryOpen) listUp = true else { delay(450); listUp = false } }
+        LaunchedEffect(engine.itineraryOpen) { if (engine.itineraryOpen) listUp = true else { delay((450 / Pace.turn).toLong()); listUp = false } }
+        HudShowWatch(engine.itineraryOpen && routing)
         if (engine.chain == null && !engine.chainBusy) Column(Modifier.align(if (routeSheet) Alignment.TopCenter else side(Alignment.TopStart)).padding(16.dp).then(if (compact) Modifier else if (narrow) Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth(if (routeSheet) 1f else turnWK.coerceAtMost(1f)).sides(end = if (railBelow || sheetMode) 0.dp else 52.dp * mainButtonScale + 10.dp) else Modifier.width(if (!routing && !previewing && !walking) landColW else 380.dp * landK * turnWK))
             .onGloballyPositioned { report(0, it.boundsInParent()) }
             .graphicsLayer { translationY = -(size.height + 24.dp.toPx()) * gone() }
@@ -751,9 +752,10 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                             // the list of turns grows out of the turn card and folds back into it
                             androidx.compose.animation.AnimatedContent(engine.itineraryOpen, label = "turns", transitionSpec = {
                                 if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                                else (fadeIn(tween(180)) togetherWith fadeOut(tween(220))) using
-                                    androidx.compose.animation.SizeTransform(clip = true) { _, _ -> androidx.compose.animation.core.spring(0.75f, 380f) }
-                            }) { listOpen -> if (listOpen) {
+                                else if (targetState) (fadeIn(tweenTurn(180)) togetherWith fadeOut(tweenTurn(220))) using androidx.compose.animation.SizeTransform(clip = true) { _, _ -> springTurn(0.78f, 340f) }
+                                // (folding, the list stays solid until it's nearly the turn card again: no map through it)
+                                else (fadeIn(tweenTurn(70, 150)) togetherWith fadeOut(tweenTurn(130, 170))) using androidx.compose.animation.SizeTransform(clip = true) { _, _ -> springTurn(0.94f, 320f) }
+                            }, modifier = if (listUp) Modifier.clip(RoundedCornerShape(30.dp)) else Modifier) { listOpen -> if (listOpen) {
                                 val itineraryDensity = LocalDensity.current
                                 val itineraryScale = engine.prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).coerceIn(70, 150) / 100f
                                 CompositionLocalProvider(LocalDensity provides Density(itineraryDensity.density * itineraryScale, itineraryDensity.fontScale)) { ItineraryCard(engine) }
@@ -848,7 +850,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (the home sheet pulled up: the buttons make way, as the sheet covers most of the map then)
         val sheetOpenUp = homeSheetUp && engine.homeSheetOpen
         // the speed rides on the home sheet and fades as it opens, with the finger too: 0 there, 1 gone (read only while drawing)
-        val sheetGo = androidx.compose.animation.core.animateFloatAsState(if (sheetOpenUp) 1f else 0f, if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.95f, 450f) else androidx.compose.animation.core.snap(), label = "speedGo")
+        val sheetGo = androidx.compose.animation.core.animateFloatAsState(if (sheetOpenUp) 1f else 0f, if (com.headunit.launcher.AppLook.anim) springMenu(0.95f, 450f) else androidx.compose.animation.core.snap(), label = "speedGo")
         val speedGone by remember { androidx.compose.runtime.derivedStateOf { sheetGo.value - homePull.floatValue > 0.985f } }
         val withSheet = Modifier.graphicsLayer {
             val g = if (homeSheetUp) (sheetGo.value - homePull.floatValue).coerceIn(0f, 1f) else sheetGo.value.coerceIn(0f, 1f)
@@ -863,15 +865,18 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // Mapbox's logo in a pill at the top right (unless another corner is picked in Settings): under the weather bar, or under the turn
         // card on a route; the map buttons keep below it
         // (the map menu as one pill has the logo inside it)
+        val logoAt = logoPlace(engine.prefs)
         val pillar = engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar" && !previewing && !walking && (sheetMode || (routeSheet && routing))
-        val brandAt = if (pillar || engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
+        val brandAt = if (if (pillar) logoAt != "top" else engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr") 0f else if ( (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
             else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) (if (startUp) StartUi.top + StartUi.inset / 2 else with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() })
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
         if (brandAt > 0f) {
             val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
-            MapboxPill(engine, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).graphicsLayer { translationY = at.value }.padding(horizontal = 14.dp))
+            MapboxPill(engine, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).graphicsLayer { translationY = at.value; if (startUp) { val o = StartUi.slide(0f); translationX = o.x; alpha = 1f - StartUi.hides() } }.padding(horizontal = if (startUp) with(dens) { StartUi.inset.toDp() } else 14.dp))
         }
+        else if (pillar && logoAt == "bottom" && tripPx > 0) BrandBottom(engine, Modifier.align(Alignment.BottomCenter).then(if (routeSheet) Modifier.riding(rise) else Modifier)
+            .graphicsLayer { if (startUp) { val o = StartUi.slide(1f); translationX = o.x; translationY = o.y; alpha = 1f - StartUi.hides() } }.padding(bottom = tripH + if (startUp) 10.dp else 7.dp))
         val brandH = if (brandAt > 0f) with(dens) { 34.dp.toPx() } else 0f
         // ---- the round displays: what stands on what in each column, in pixels from the bottom up
         val mover = remember { HudMover() }
@@ -1049,7 +1054,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 val keysTop1 = if (homeKeys) keysTop else maxOf(keysTop, (if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx) - boxTopPx)
                 val keysEnd = if (startUp) StartUi.end - StartUi.inset / 2 else boxH - gapPx - (if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
                     else maxOf(sheetPx.toFloat(), tripPx + (if (spots != null) stacked(if (keysRight) spots.right else spots.left) else 0f)))
-                androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(if (keysOpen && keysStyle == "pillar") 8f else 5f),
+                androidx.compose.animation.AnimatedVisibility(!altFocus && (keysStyle == "pillar" || (!listUp && !engine.itineraryOpen)) && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(if (listUp) 1f else if (keysOpen && keysStyle == "pillar") 8f else 5f),
                     enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
                     MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, if (keysStyle == "pillar") keysTop1 else keysTop, tripPx.toFloat(), lift, away, sheet, cleanView,
                         onClean = {
@@ -1210,7 +1215,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (read while placing only, so nothing is rebuilt while one glides up or down)
         @Composable fun raised(id: String): Modifier { val to = spotsNow?.let { stacked(it.under(id)) } ?: 0f
             val y = remember(mover.landed[id]) { androidx.compose.animation.core.Animatable(to) }
-            LaunchedEffect(y, to) { if (com.headunit.launcher.AppLook.anim) y.animateTo(to, androidx.compose.animation.core.spring(0.85f, 420f)) else y.snapTo(to) }
+            LaunchedEffect(y, to) { if (com.headunit.launcher.AppLook.anim) y.animateTo(to, springMenu(0.85f, 420f)) else y.snapTo(to) }
             return Modifier.absoluteOffset { androidx.compose.ui.unit.IntOffset(0, -Math.round(y.value)) } }
         // (Card positions: on the other side if chosen, and lifted above the trip card when they share a corner)
         val speedShareTrip = !narrow && tripPx > 0 && tripAt == speedAt
@@ -1285,7 +1290,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val size = with(dens) { val free = boxH - tripPx - stacked(spotsNow.under("bend")) - (maxOf(turnBottomPx, cardBottomPx) - boxTopPx).coerceAtLeast(0f) - 24.dp.toPx(); minOf(hudSize, free / 104.dp.toPx()) }
             AnimatedVisibility(bendUp && size >= 0.5f, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd).padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp)
                 .riding(rise).then(raised("bend")).zIndex(if (mover.id == "bend" || mover.other == "bend") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
-                enter = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.7f, 420f), 0.6f) else androidx.compose.animation.EnterTransition.None,
+                enter = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.scaleIn(springMenu(0.7f, 420f), 0.6f) else androidx.compose.animation.EnterTransition.None,
                 exit = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(180), 0.7f) else androidx.compose.animation.ExitTransition.None) {
                 BendHud(engine, bendLook, size.coerceAtLeast(0.5f), Modifier, Modifier.liftable(mover, "bend", true, { hudTargets("bend") }) { t, _ -> hudDrop("bend", t) })
             }
@@ -1399,7 +1404,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         FollowMedia(mediaOn || musicDesign != "off")
         Apart {
         // ---- the music button under the turn card (upright screen, while navigating, while something plays or did a moment ago)
-        if (musicDesign != "off" && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
+        if (musicDesign != "off" && narrow && routing && !hudOff && !hudMin && hasTurn && (musicDesign == "7" || !engine.itineraryOpen) && engine.results.isEmpty() &&
             !previewing && !altFocus && !sheet && !(!cardRises && rise.open) && engine.arrival == null && engine.nearbyKind == null && com.headunit.launcher.MediaNow.showing()) {
             val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
             if (anchor > 0f) {
@@ -1417,7 +1422,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if (musicDesign == "7") {
                     // (above all the round displays of its side, the weather too: it moves none of them)
                     val end = if (spotsNow != null) boxH - tripPx - gapPx - stacked(if (musicRight) spotsNow.right else spotsNow.left) else stopPx
-                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx, end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(3f).graphicsLayer { alpha = 1f - gone() }, { rise.share }) { toRight ->
+                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx + (if (musicRight) brandH else 0f), end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(if (listUp) 1f else 3f).graphicsLayer { alpha = 1f - gone() }, { rise.share }) { toRight ->
                         engine.prefs.put(PreferenceKeys.MUSIC_SIDE, if (toRight) "right" else "left")
                         // (never both on one side: the map menu goes to the other one)
                         if (engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar") engine.prefs.put(PreferenceKeys.KEYS_SIDE, if (toRight) "left" else "right")
@@ -1430,7 +1435,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             }
         }
         // ---- the weather on the way: a circle at the side, a card when it's tapped (upright screen, while navigating)
-        if (engine.prefs.b(PreferenceKeys.WX_HUD, true) && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
+        if (engine.prefs.b(PreferenceKeys.WX_HUD, true) && narrow && routing && !hudOff && !hudMin && hasTurn && engine.results.isEmpty() &&
             !previewing && !altFocus && !sheet && !(!cardRises && rise.open) && engine.arrival == null && engine.nearbyKind == null) {
             val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
             if (anchor > 0f) {
@@ -1568,12 +1573,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (upright, with the new turn cards: a card at the top, where the turn card was)
         val newArr = narrow && engine.parkLook()
         AnimatedVisibility(curArr != null && newArr, modifier = Modifier.align(Alignment.TopCenter).zIndex(10f).padding(16.dp),
-            enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(420)) { -it / 2 } + fadeIn(), exit = androidx.compose.animation.slideOutVertically { -it / 2 } + fadeOut()) {
+            enter = androidx.compose.animation.slideInVertically(tweenMenu(420)) { -it / 2 } + fadeIn(), exit = androidx.compose.animation.slideOutVertically { -it / 2 } + fadeOut()) {
             lastArr.value?.let { a -> ArrivedCard(engine, a) } }
         AnimatedVisibility(
             visible = curArr != null && !newArr,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-            enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(520)) { it } + fadeIn(),
+            enter = androidx.compose.animation.slideInVertically(tweenMenu(520)) { it } + fadeIn(),
             exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(),
         ) { lastArr.value?.let { a -> ArrivalCard(engine, a) } }
 
@@ -1591,7 +1596,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheet = false },
         )
         AnimatedVisibility(optsUp, modifier = Modifier.align(Alignment.BottomCenter).zIndex(8f),
-            enter = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.82f, 380f)) { it } else androidx.compose.animation.EnterTransition.None,
+            enter = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideInVertically(springMenu(0.82f, 380f)) { it } else androidx.compose.animation.EnterTransition.None,
             exit = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideOutVertically(tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.7f, 0.6f))) { it } else androidx.compose.animation.ExitTransition.None) {
             OptionsDrawer(engine, Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { optsPx = it.height }, shareEta, { sheet = false; onSettings() }, voice) { sheet = false }
         }
@@ -2379,14 +2384,14 @@ private fun SpeedRing(engine: NavEngine, show: Boolean, k: Double) {
     val sp = shownSpeed(engine) ?: 0.0
     val full = if (lim != null && lim > 0) lim * 1.2 else 31.3          // the ring is full at 20% over the limit (or 70 mph with no limit)
     val target = (sp / full).toFloat().coerceIn(0f, 1f)
-    val frac by androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(350), label = "ring")
+    val frac by androidx.compose.animation.core.animateFloatAsState(target, tweenMenu(350), label = "ring")
     val ratio = if (lim != null && lim > 0 && !shownEstimated(engine)) (sp / lim).toFloat() else 0f
     val col = when {
         shownOver(engine) || ratio > 1.04f -> Bad
         ratio >= 0.9f -> androidx.compose.ui.graphics.lerp(Warn, Bad, ((ratio - 0.9f) / 0.14f).coerceIn(0f, 1f))
         else -> c.accent
     }
-    val arcCol by androidx.compose.animation.animateColorAsState(col, androidx.compose.animation.core.tween(400), label = "ringCol")
+    val arcCol by androidx.compose.animation.animateColorAsState(col, tweenMenu(400), label = "ringCol")
     Box(contentAlignment = Alignment.Center) {
         if (show) Box(Modifier.size(104.dp).panel(10.dp, dialShape(c), c.surface), contentAlignment = Alignment.Center) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(8.dp)) {
@@ -2473,8 +2478,8 @@ internal fun ImmTurnCard(
     // living card: it grows a touch and starts to glow as the turn comes up, and pulses in the last 80 m
     val alive = engine.prefs.b(PreferenceKeys.LIVECARD, true)
     val near = alive && t.dist < 300.0
-    val grow by androidx.compose.animation.core.animateFloatAsState(if (near) 1f + 0.035f * frac else 1f, androidx.compose.animation.core.tween(400), label = "grow")
-    val glow by androidx.compose.animation.core.animateFloatAsState(if (near) (0.25f + 0.55f * frac) else 0f, androidx.compose.animation.core.tween(500), label = "glow")
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (near) 1f + 0.035f * frac else 1f, tweenMenu(400), label = "grow")
+    val glow by androidx.compose.animation.core.animateFloatAsState(if (near) (0.25f + 0.55f * frac) else 0f, tweenMenu(500), label = "glow")
     // only runs in the last 80 m, so the screen isn't redrawn constantly the rest of the time
     // read only while drawing, so the pulse repaints the card without recomposing it 60 times a second
     val pulse = rememberPulse(alive && t.dist < 80.0, 650)
@@ -2486,8 +2491,8 @@ internal fun ImmTurnCard(
     // Settings › Map look › Turn card colour: all with white writing. "Match road signs": the colours of the country's signs for
     // the road you're on (motorway or not), fading across when that changes (desko1973 #431)
     val (teal0, deep0) = turnCardPair(engine)
-    val Teal by androidx.compose.animation.animateColorAsState(teal0, androidx.compose.animation.core.tween(900), label = "cardTop")
-    val TealDeep by androidx.compose.animation.animateColorAsState(deep0, androidx.compose.animation.core.tween(900), label = "cardDeep")
+    val Teal by androidx.compose.animation.animateColorAsState(teal0, tweenMenu(900), label = "cardTop")
+    val TealDeep by androidx.compose.animation.animateColorAsState(deep0, tweenMenu(900), label = "cardDeep")
     val ukSign = engine.prefs.b(PreferenceKeys.UKSIGNS, true) && (t.sign.isNotBlank() && t.sign != t.street || t.tag.startsWith("Exit") || t.exitNo.isNotBlank())
     // (worked out once per sign, not on every distance update)
     val signPlaces = remember(t.sign, t.street, ukSign) { if (ukSign) junctionSignPlaces(t.sign, t.street) else "" }
@@ -2721,7 +2726,7 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
         }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touched++ }
         .navigationBarsPadding()
-        .animateContentSize(if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.core.spring(0.75f, 420f) else androidx.compose.animation.core.snap())) {
+        .animateContentSize(if (com.headunit.launcher.AppLook.anim) springMenu(0.75f, 420f) else androidx.compose.animation.core.snap())) {
         if (!compact) Box(Modifier.fillMaxWidth().height(if (short) 14.dp else 20.dp).clickable { setOpen(!open); touched++ }, contentAlignment = Alignment.Center) {
             LookHandle()
         } else Spacer(Modifier.height(if (engine.faster != null) 14.dp else if (short) 8.dp else 12.dp))
@@ -2743,8 +2748,8 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
         if (showChips) SheetChips(engine)
         if (arriving && !engine.parkLook()) ArrivingRow(engine)
         AnimatedVisibility(open, enter = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None
-                else fadeIn(tween(200)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(0.65f, 380f)) +
-                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.6f, 380f)) { it / 5 },
+                else fadeIn(tween(200)) + androidx.compose.animation.expandVertically(springMenu(0.65f, 380f)) +
+                    androidx.compose.animation.slideInVertically(springMenu(0.6f, 380f)) { it / 5 },
             exit = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
             Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
@@ -3020,8 +3025,8 @@ private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline:
         if (draft != null) { PlaceEditor(engine, draft) { edit(null) }; return@SheetCard }
         search?.invoke()
         if (!rest) return@SheetCard
-        val grow = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(0.85f, 450f)) else androidx.compose.animation.EnterTransition.None
-        val shrink = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(110)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(0.9f, 500f)) else androidx.compose.animation.ExitTransition.None
+        val grow = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.expandVertically(springMenu(0.85f, 450f)) else androidx.compose.animation.EnterTransition.None
+        val shrink = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(110)) + androidx.compose.animation.shrinkVertically(springMenu(0.9f, 500f)) else androidx.compose.animation.ExitTransition.None
         AnimatedVisibility(size >= 1, Modifier.weight(1f, fill = false), enter = grow, exit = shrink) {
             Column(Modifier.padding(top = if (search != null) 10.dp else 0.dp)) {
                 if (engine.cruisePillWanted) Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) { CruisePill(engine) }

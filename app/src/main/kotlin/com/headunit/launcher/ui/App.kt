@@ -393,6 +393,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
             Box(Modifier.fillMaxSize().background(c.bg)) {
                 // first run: a short setup before the map (existing installs that are already set up skip it)
                 LaunchedEffect(Unit) { if (prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank()) prefs.put(PreferenceKeys.SETUP_DONE, true) }
+                PaceWatch(prefs)
                 val setupDone = !prefs.b(PreferenceKeys.FORCESETUP, false) && (prefs.b(PreferenceKeys.SETUP_DONE, false) || prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank())
                 BarColour(if (settings) PresetEditor.page ?: settingsVw(navVw(c)).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else StartUi.page ?: deepVw(navVw(c)).surface)
                 if (!setupDone) {
@@ -406,7 +407,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     // the map is taken off screen while the settings are open, so it is not drawing underneath them.
                     // The settings rise and fade in over a moment, so opening them doesn't feel like a jump.
                     val inA = remember { androidx.compose.animation.core.Animatable(if (com.headunit.launcher.AppLook.anim) 0f else 1f) }
-                    LaunchedEffect(Unit) { inA.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 380f)) }
+                    LaunchedEffect(Unit) { inA.animateTo(1f, springMenu(0.7f, 380f)) }
                     Box(Modifier.fillMaxSize().backShrink(settingsBack).graphicsLayer { alpha = inA.value.coerceIn(0f, 1f); val s = 0.9f + 0.1f * inA.value; scaleX = s; scaleY = s }) {
                         // (full screen: the settings' background runs on up behind the camera notch, their contents stay clear of it, GitHub #519)
                         Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(PresetEditor.page ?: settingsVw(navVw(c)).bg))
@@ -459,7 +460,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     LaunchedEffect(cruisePillUp, arrowNameOff) { map.setRoadNameHidden(cruisePillUp || arrowNameOff) }
                     // coming back from the settings, the map fades up from the background instead of flashing in
                     val back = remember { androidx.compose.animation.core.Animatable(1f) }
-                    LaunchedEffect(Unit) { back.animateTo(0f, androidx.compose.animation.core.tween(320)) }
+                    LaunchedEffect(Unit) { back.animateTo(0f, tweenMenu(320)) }
                     if (back.value > 0.01f) Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).graphicsLayer { alpha = back.value }.background(c.bg))
                 }
                 // once, after updating from the old map: what the Mapbox key adds, and where to paste it
@@ -477,8 +478,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 androidx.compose.animation.AnimatedVisibility(
                     visible = curMsg != null && !PipUi.on,
                     modifier = Modifier.align(if (settings) Alignment.BottomCenter else Alignment.TopCenter).padding(top = 12.dp, bottom = 18.dp),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(240)) { if (settings) it / 2 else -it / 2 },
-                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+                    enter = androidx.compose.animation.fadeIn(tweenMenu(180)) + androidx.compose.animation.slideInVertically(tweenMenu(240)) { if (settings) it / 2 else -it / 2 },
+                    exit = androidx.compose.animation.fadeOut(tweenMenu(200)),
                 ) {
                     val act = engine.msgAction
                     Row(
@@ -559,7 +560,7 @@ internal object BarUi { val color = mutableStateOf<androidx.compose.runtime.Stat
 private fun BarColour(color: Color) {
     val act = findActivity(LocalContext.current)
     // (handed over as it is and read where it's drawn: read here it wasn't followed, and the strips kept the colour before)
-    val now = androidx.compose.animation.animateColorAsState(color.copy(alpha = 1f), androidx.compose.animation.core.tween(if (com.headunit.launcher.AppLook.anim) 260 else 0), label = "bars")
+    val now = androidx.compose.animation.animateColorAsState(color.copy(alpha = 1f), tweenMenu(if (com.headunit.launcher.AppLook.anim) 260 else 0), label = "bars")
     androidx.compose.runtime.SideEffect { if (BarUi.color.value !== now) BarUi.color.value = now }
     LaunchedEffect(color, act) {
         val w = act?.window ?: return@LaunchedEffect
