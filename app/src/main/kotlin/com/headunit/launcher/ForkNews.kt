@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 13
+    const val NUMBER = 14
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,9 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Realistische Ankunftszeiten", "Realistic arrival times", listOf(
+            Item("clock", "Ankunftszeiten" to "Lange Autobahnfahrten waren viel zu kurz gerechnet. Jetzt kommt ein Anteil dazu, der mit Tempo und Strecke wächst. Kurze Landstraßenfahrten ändern sich kaum. Unter Einstellungen, Routen, Fahrzeug lassen sich kurze und lange Strecken getrennt nachstellen.", "Arrival times" to "Long motorway drives were timed far too short. Now a share is added that grows with speed and distance. Short country drives hardly change. Under Settings, Routes, Vehicle you can fine-tune short and long trips separately."),
+        )),
         Release("27.12.2026", "Kurven, Parkplätze, Tempolimits", "Curves, car parks, speed limits", listOf(
             Item("speed", "Quelle der Tempolimits" to "Unter Einstellungen, HUD: Auto, Mapbox, TomTom oder OpenStreetMap. Hier vergleichen zeigt, was jede Quelle für die Straße sagt, auf der du gerade bist.", "Speed limit source" to "Under Settings, HUD: Auto, Mapbox, TomTom or OpenStreetMap. Compare here shows what each source says about the road you're on."),
             Item("turn", "Kurvenanzeige" to "Auf Landstraßen sitzt über der Average HUD die nächste Kurve in ihrer genauen Form, mit Entfernung und angenehmem Tempo. Wischen wechselt zum Straßenverlauf der nächsten 500 m. Gedrückt halten verschiebt sie.", "Curve display" to "On country roads the next curve sits over the average display in its exact shape, with its distance and a comfortable speed. Swipe for the next 500 m of road. Hold to move it."),

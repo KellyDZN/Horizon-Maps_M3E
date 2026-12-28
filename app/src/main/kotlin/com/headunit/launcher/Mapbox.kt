@@ -969,7 +969,7 @@ object MapboxRest {
             for (i in part.indices) {
                 val d = dur?.optDouble(i + 1, Double.NaN) ?: Double.NaN
                 val m = dis?.optDouble(i + 1, Double.NaN) ?: Double.NaN
-                out += if (d.isNaN()) null else d to (if (m.isNaN()) Geo.dist(from, part[i]) else m)
+                out += if (d.isNaN()) null else (if (m.isNaN()) d else RealTimes.secs(d, m)) to (if (m.isNaN()) Geo.dist(from, part[i]) else m)
             }
         }
         return out

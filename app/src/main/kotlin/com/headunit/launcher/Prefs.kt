@@ -576,6 +576,10 @@ internal object PreferenceKeys {
     /** Top speed for arrival times (GitHub #134): the number, and whether it's in "mph" or "kmh"; 0 = off. */
     const val TOP_SPEED = "top_speed"
     const val TOP_SPEED_UNIT = "top_speed_unit"
+    /** Arrival times people really reach ([RealTimes]), and your own correction for short and long trips (percent). */
+    const val REAL_TIMES = "realtimes"
+    const val REAL_SHORT = "realshort"
+    const val REAL_LONG = "reallong"
     const val LORRY_HEIGHT = "lorryh"
     const val LORRY_WIDTH = "lorryw"
     const val LORRY_LENGTH = "lorryl"

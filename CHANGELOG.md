@@ -95,6 +95,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Arrival times are realistic now: the map service's own times were far too short on fast motorways and long trips. The share added grows with the speed and the length of the trip, with your own correction for short and long trips under Settings, Routes, Vehicle
 - Arriving shows a new card at the top with the driving time, average and time to plan, and buttons to remember the car and save the drive (upright screen)
 - Speed limit source is now under Settings, HUD
 - Cards under the turn card: the glowing line also with the round form, and the weather's can look different from the cameras'

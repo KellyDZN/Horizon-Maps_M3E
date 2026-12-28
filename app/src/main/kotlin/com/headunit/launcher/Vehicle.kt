@@ -31,6 +31,7 @@ object Vehicle {
     val TOP_KMH = listOf(0, 60, 70, 80, 90, 100, 110, 120)
 
     fun load(prefs: Prefs) {
+        RealTimes.load(prefs)
         lorry = prefs.s(PreferenceKeys.VEHICLE, "car") == "lorry"
         heightCm = prefs.i(PreferenceKeys.LORRY_HEIGHT, 400).coerceIn(150, 600)
         widthCm = prefs.i(PreferenceKeys.LORRY_WIDTH, 255).coerceIn(150, 400)

@@ -104,13 +104,26 @@ class Route(
     /** An offline route's own time before the usual-traffic estimate ([JourneyTimes]) was added; 0 for other routes. */
     @Volatile var baseTime: Double = 0.0
 
+    /** How much was added to the service's own time ([RealTimes]), 0 when nothing was looked at yet, and the length of the whole trip that was for. */
+    @Volatile var realK: Double = 0.0
+    @Volatile var tripLen: Double = 0.0
+
+    /** The same route with other times: [secs] in all and [segs] for each stretch, the traffic delay as it was. */
+    fun withTimes(secs: Double, segs: DoubleArray, k: Double, trip: Double): Route {
+        val n = Route(pts, cum, steps, len, secs, delay, lanes, sev)
+        n.delays = delays; n.segmentTimes = segs; n.tunnels = tunnels; n.limits = limits; n.incidents = incidents; n.lorry = lorry; n.from = from; n.simpler = simpler
+        n.minorM = minorM; n.mainRoads = mainRoads; n.toll = toll; n.noToll = noToll; n.mine = mine; n.mineId = mineId; n.mineVia = mineVia
+        n.parts = parts; n.joy = joy; n.nice = nice; n.skip = skip; n.tuned = tuned; n.baseTime = baseTime; n.realK = k; n.tripLen = trip
+        return n
+    }
+
     /** The same route taking [secs] (no live traffic), with everything else kept. */
     fun withTime(secs: Double): Route {
         val n = Route(pts, cum, steps, len, secs, 0.0, lanes, sev)
         n.delays = delays; n.segmentTimes = segmentTimes.copyOf(); n.tunnels = tunnels; n.limits = limits; n.incidents = incidents; n.lorry = lorry; n.from = from; n.simpler = simpler
         n.minorM = minorM; n.mainRoads = mainRoads; n.toll = toll; n.noToll = noToll
         n.parts = parts; n.joy = joy; n.nice = nice; n.skip = skip; n.tuned = tuned
-        n.baseTime = if (baseTime > 0) baseTime else time
+        n.baseTime = if (baseTime > 0) baseTime else time; n.realK = realK; n.tripLen = tripLen
         return n
     }
 }

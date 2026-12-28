@@ -852,6 +852,12 @@ private fun VehicleGroup(prefs: Prefs, imperial: Boolean) {
     SGroup(L.t("Vehicle"), footer = if (lorry) L.t("Used by TomTom and offline routes, and by Mapbox for height, width and weight. Limits come from the map data, so some may be missing: always follow the road signs.") else null) {
         SChoice(L.t("Vehicle"), listOf("car" to L.t("Car"), "lorry" to L.t("Lorry")), if (lorry) "lorry" else "car",
             if (lorry) L.t("Routes avoid low bridges, weight limits and lorry bans for your size") else null) { prefs.put(PreferenceKeys.VEHICLE, it) }
+        SToggle(prefs, L.t("Realistic arrival times"), PreferenceKeys.REAL_TIMES, true, L.t("Adds time for roadworks and busy stretches, most on long motorway trips. Off shows the map service's own times"))
+        if (prefs.b(PreferenceKeys.REAL_TIMES, true)) {
+            fun pct(v: Int) = (if (v > 0) "+" else if (v < 0) "−" else "±") + kotlin.math.abs(v) + " %"
+            SStep(L.t("Correction for short trips"), L.t("Up to about {0}", if (imperial) "25 mi" else "40 km"), prefs, PreferenceKeys.REAL_SHORT, 0, -20, 30, 1) { pct(it) }
+            SStep(L.t("Correction for long trips"), L.t("From about {0}", if (imperial) "250 mi" else "400 km"), prefs, PreferenceKeys.REAL_LONG, 0, -20, 30, 1) { pct(it) }
+        }
         // your top speed for arrival times (vans, lorries, towing), in the units you drive in (GitHub #134)
         run {
             val c = LocalVw.current

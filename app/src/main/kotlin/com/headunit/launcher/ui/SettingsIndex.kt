@@ -110,6 +110,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Tilt on Android Auto", "The 3D view's tilt on the car screen", "Map view", 1),
     SettingRef("FuelCheck API key (Australia)", "Live fuel prices in New South Wales and Tasmania", "Fuel prices outside the UK", 11),
     SettingRef("Vehicle", "Car or lorry: routes for a lorry's height, width, length and weight", "Vehicle", 5),
+    SettingRef("Realistic arrival times", "Correction for long trips", "Vehicle", 5),
     SettingRef("Hazardous goods", "Lorry routes that avoid roads closed to hazardous loads", "Vehicle", 5),
     SettingRef("Avoid toll roads", "", "Avoid", 5),
     SettingRef("Offer a route without tolls", "When the fastest route uses toll roads, also show one without them, with how much longer it takes", "Avoid", 5),

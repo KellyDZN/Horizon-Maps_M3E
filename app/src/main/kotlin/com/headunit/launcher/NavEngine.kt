@@ -639,6 +639,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         routesFromInner(p, from, to, alternatives, departAtMs, via, headingDeg, quick, skip).also { rs ->
             for (r in rs) r.from = p
             if (Vehicle.lorry) for (r in rs) r.lorry = if (p == "mapbox") "partial" else "full"
+        }.let { rs ->
+            // (the rest of the trip being driven keeps that trip's share, so nothing seems gained only because less of it is left)
+            val cur = route?.takeIf { c -> !previewing && c.realK > 0.0 && dest?.pos?.let { Geo.dist(it, to) < 150.0 } == true }
+            rs.map { r -> RealTimes.apply(r, cur?.tripLen ?: 0.0, if (cur != null && cur.from == p && cur.segmentTimes.isEmpty()) cur.realK else 0.0) }
         }
 
     private fun routesFromInner(p: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean, skip: List<LL>): List<Route> =
