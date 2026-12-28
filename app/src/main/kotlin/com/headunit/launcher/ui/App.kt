@@ -247,6 +247,11 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     LaunchedEffect(carModel) { map.setCarModel(carModel) }
     val trafficGreen = prefs.b(PreferenceKeys.TRAFFIC_GREEN, false)
     LaunchedEffect(trafficGreen) { map.setTrafficGreen(trafficGreen) }
+    val trafficOwn = if (!prefs.b(PreferenceKeys.TRAFFIC_OWN, false)) null else com.headunit.launcher.GainColours.now(prefs).let { g ->
+        fun hex(v: Int) = String.format("#%06X", v and 0xFFFFFF)
+        val loss = android.graphics.Color.rgb(android.graphics.Color.red(g.loss) * 2 / 3, android.graphics.Color.green(g.loss) * 2 / 3, android.graphics.Color.blue(g.loss) * 2 / 3)
+        listOf(hex(if (g.gain == com.headunit.launcher.GainColours.ACCENT) com.headunit.launcher.AppLook.preset.accent else g.gain), hex(g.jam), hex(g.loss), hex(loss)) }
+    LaunchedEffect(trafficOwn) { map.setTrafficColours(trafficOwn) }
     val blendTraffic = prefs.b(PreferenceKeys.BLEND_TRAFFIC, true)
     LaunchedEffect(blendTraffic) { map.setBlendTraffic(blendTraffic) }
     val richLook = com.headunit.launcher.AppLook.rich
@@ -320,7 +325,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
         onDispose { map.onFavTap = null }
     }
     // the extra 3D features (Settings > On the map)
-    val xFacades = prefs.b(PreferenceKeys.FACADES, com.headunit.launcher.DeviceClass.strong()); val xLand = prefs.b(PreferenceKeys.LANDMARKS3D, com.headunit.launcher.DeviceClass.strong()); val xPaths = prefs.b(PreferenceKeys.PATHS, true)
+    val xFacades = prefs.b(PreferenceKeys.FACADES, com.headunit.launcher.DeviceClass.strong()); val xLand = prefs.b(PreferenceKeys.LANDMARKS3D, com.headunit.launcher.DeviceClass.strong()); val xPaths = engine.walk != null
     val xTerrain = prefs.b(PreferenceKeys.TERRAIN, false); val xTap = prefs.b(PreferenceKeys.TAPSELECT, true); val xFurn = prefs.b(PreferenceKeys.FURNITURE3D, com.headunit.launcher.DeviceClass.strong()); val xClear = prefs.b(PreferenceKeys.CLEARVIEW, true)
     LaunchedEffect(xFacades, xLand, xPaths, xTerrain, xTap, xFurn, xClear) { map.setExtras(xFacades, xLand, xPaths, xTerrain, xTap, xFurn, xClear) }
     // Mapbox's HD roads (on by itself in the UK only: elsewhere they could leave the streets missing)

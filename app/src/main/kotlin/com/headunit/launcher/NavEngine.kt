@@ -2378,14 +2378,21 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var laneFor: Route? = null
     private var laneAll: List<LaneSec> = emptyList()
     private var laneOsm: List<LaneSec> = emptyList()
+    /** What turns off along the route, and the kinds of road on it. */
+    private var laneAround = LaneRules.Around()
     /** How far along the route they've been asked for, and when to ask again at the earliest. */
     private var laneTo = 0.0
     private var laneNext = 0L
     private var laneJob: Job? = null
     private fun lanesOf(r: Route) = if (laneFor === r) laneAll else r.lanes
 
+    /** The kind of road [off] metres along the route: from OpenStreetMap, the route, or by the speed limit here. */
+    private fun laneRoadAt(off: Double, sec: LaneSec?, fast: Boolean): LaneRules.Road = laneAround.road(off) ?: sec?.road
+        ?: if (fast) LaneRules.Road.MOTORWAY else if ((speedLimit ?: 99.0) < 15.0) LaneRules.Road.TOWN else LaneRules.Road.COUNTRY
+    private fun laneFromOn(road: LaneRules.Road): Double = prefs.laneFrom(road).toDouble()
+
     private fun tickLanes(r: Route, progress: Double) {
-        if (laneFor !== r) { laneFor = r; laneOsm = emptyList(); laneAll = r.lanes; laneTo = progress; laneNext = 0L; laneJob?.cancel(); laneJob = null }
+        if (laneFor !== r) { laneFor = r; laneOsm = emptyList(); laneAround = LaneRules.Around(); laneAll = r.lanes; laneTo = progress; laneNext = 0L; laneJob?.cancel(); laneJob = null }
         val now = android.os.SystemClock.elapsedRealtime()
         // (jumped ahead or back in a demo: from where you are now)
         if (laneTo < progress) laneTo = progress
@@ -2396,8 +2403,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val got = withContext(Dispatchers.IO) {
                 try {
                     val line = OsmLanes.thin(r.pts, r.cum, from, to)
-                    if (line.size < 2) emptyList() else {
-                        OsmLanes.sections(Overpass.ways(Overpass.query(OsmLanes.query(line), 8000, 20000, 2)), r.pts, r.cum, steps, from, to)
+                    if (line.size < 2) emptyList<LaneSec>() to LaneRules.Around() else {
+                        val ways = Overpass.ways(Overpass.query(OsmLanes.query(line), 8000, 20000, 2))
+                        OsmLanes.sections(ways, r.pts, r.cum, steps, from, to) to (OsmLanes.placer(r.pts, r.cum, from, to)?.let { LaneRules.read(ways, from, to, it) } ?: LaneRules.Around())
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
             }
@@ -2405,7 +2413,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (got == null) { laneNext = android.os.SystemClock.elapsedRealtime() + 45_000L; return@launch }
             laneTo = to
             // (the pieces overlap a little: the same junction isn't taken twice)
-            laneOsm = (laneOsm.filter { o -> got.none { abs(it.end - o.end) < 30.0 } } + got).filter { it.end > curProgress - 5_000.0 }
+            laneAround = laneAround.after(curProgress - 5_000.0) + got.second
+            laneOsm = (laneOsm.filter { o -> got.first.none { abs(it.end - o.end) < 30.0 } } + got.first).filter { it.end > curProgress - 5_000.0 }
             laneAll = OsmLanes.fill(r.lanes, laneOsm)
         }
     }
@@ -9215,7 +9224,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val fastRoad = seenFast || (laneFastFor == cur.off && laneFast)
             laneFast = fastRoad; laneFastFor = cur.off
             // (how early they show: Settings > HUD > Lanes)
-            val laneFrom = when (prefs.s(PreferenceKeys.LANE_WHEN, "normal")) { "late" -> if (fastRoad) 1200 else 500; "early" -> if (fastRoad) 3000 else 1500; else -> if (fastRoad) 1900 else 1000 }
+            val laneRoad = laneRoadAt(cur.off, null, fastRoad)
+            val laneFrom = laneFromOn(laneRoad)
             val realSec = if (d < laneFrom && !arriving) laneList.filter {
                 // a section has to run up to this junction: one ending well before it belongs to a junction on the way (an
                 // earlier slip road), and lit its exit lane as if that were the turn to take
@@ -9247,8 +9257,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
             // a junction with turning lanes on the way, where you go straight on: which lanes to stay in
             // (at every update: worked out only once a second it came and went between them)
-            val pass = if (!prefs.b(PreferenceKeys.LANES_STRAIGHT, true)) null
-                else RouteGuidancePolicy.passing(laneList, progress, cur.off, if (fastRoad) laneFrom * 0.5 else laneFrom * 0.35)?.takeIf { it !== realSec }
+            val level = prefs.laneLevel()
+            val pass = if (level == "turns") null
+                else RouteGuidancePolicy.passing(laneList, progress, cur.off, 1600.0) { s ->
+                    val road = laneRoadAt(s.end, s, fastRoad)
+                    s.end - progress < laneFromOn(road) * 0.5 && LaneRules.shown(level, road, laneAround.at(s.end), s, cur.off - s.end, prefs.laneKinds(road), prefs.laneLeast(road))
+                }?.takeIf { it !== realSec }
             updateTurnArrow(r, if (onApproach) k + 100_000 else k, cur, d, arriving)
             // (after an unnamed slip road the step's "street" is the exit sign's text, not a road: the map's own name is used then)
             onRoad = ins.getOrNull(k - 1)?.let { st -> if (st.exitNo.isNotBlank() || st.maneuver.uppercase().contains("RAMP")) "" else st.street } ?: ""

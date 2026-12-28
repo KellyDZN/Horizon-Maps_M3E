@@ -604,6 +604,18 @@ object MapboxRest {
         }
     }
 
+    /** The kind of road at a junction of the route. */
+    private fun roadOf(x: JSONObject): LaneRules.Road? {
+        val cls = x.optJSONObject("mapbox_streets_v8")?.optString("class").orEmpty(); val town = x.optBoolean("is_urban", false)
+        return when {
+            cls.startsWith("motorway") -> LaneRules.Road.MOTORWAY
+            cls.isEmpty() -> null
+            town -> LaneRules.Road.TOWN
+            cls.startsWith("trunk") || cls.startsWith("primary") -> LaneRules.Road.MAIN
+            else -> LaneRules.Road.COUNTRY
+        }
+    }
+
     private fun laneDir(ind: String, leftHand: Boolean): String = when (ind) {
         "uturn" -> if (leftHand) "RIGHT_U_TURN" else "LEFT_U_TURN"
         "sharp left" -> "SHARP_LEFT"; "left" -> "LEFT"; "slight left" -> "SLIGHT_LEFT"
@@ -788,7 +800,7 @@ object MapboxRest {
                         val gi = x.optInt("geometry_index", -1)
                         if (la.length() < 2 || gi < 0 || legPtStart + gi >= cum.size) continue
                         val end = cum[legPtStart + gi]; val out = lanesOf(la, leftHand)
-                        if (out.any { it.follow != null } && out.any { it.follow == null }) laneSecs += LaneSec(max(at, end - 300.0), end, out, way = true)
+                        if (out.any { it.follow != null } && out.any { it.follow == null }) laneSecs += LaneSec(max(at, end - 300.0), end, out, way = true, road = roadOf(x))
                     }
                 } catch (e: Exception) { }
                 prevOff = off

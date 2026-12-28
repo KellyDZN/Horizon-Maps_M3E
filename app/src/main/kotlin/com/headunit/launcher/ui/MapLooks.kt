@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.ArrowArt
 import com.headunit.launcher.L
-import com.headunit.launcher.MAP_FONTS
 import com.headunit.launcher.MapFonts
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
@@ -83,18 +82,19 @@ private fun DrawScope.streets(land: Color, road: Color, route: Color?) {
 private fun colour(hex: String, or: Color) = try { Color(android.graphics.Color.parseColor(hex)) } catch (e: Exception) { or }
 
 /** The map's names and roads, and the pill under your arrow. */
+/** [part]: 0 the roads' brightness, 1 the letters and signs, 2 the pins. */
 @Composable
-internal fun MapLooks(prefs: Prefs, engine: NavEngine) {
+internal fun MapLooks(prefs: Prefs, engine: NavEngine, part: Int) {
     CompositionLocalProvider(LocalFork provides true) {
-        MapFontGroup(prefs, engine)
-        SGroup("M3E Maps") {
+        if (part == 1) MapFontGroup(prefs, engine)
+        SGroup(null) {
             val c = LocalMapVw.current ?: LocalVw.current
             val land = colour(engine.map.landInk(), Color(0xFF07080A))
             val themed = prefs.s(PreferenceKeys.SIGN_COLS, "road")
             val shape = prefs.s(PreferenceKeys.ROAD_PILL, "split")
             // (the map's night light takes about half of every colour: shown here as it comes out)
             val night = remember(prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")) { com.headunit.launcher.CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")).colours["roads"] ?: "#232631" }
-            SDesigns(L.t("Roads on dark maps"), null, listOf("0" to L.t("Original"), "1" to L.t("A little lighter"), "2" to L.t("Lighter"), "3" to L.t("Strong")), prefs.s(PreferenceKeys.ROAD_LIGHT, "2"),
+            if (part == 0) SDesigns(L.t("Roads on dark maps"), null, listOf("0" to L.t("Original"), "1" to L.t("A little lighter"), "2" to L.t("Lighter"), "3" to L.t("Strong")), prefs.s(PreferenceKeys.ROAD_LIGHT, "2"),
                 SampleSize(116, 116, 132, 132), { prefs.put(PreferenceKeys.ROAD_LIGHT, it) }) { v ->
                 val road = lerp(Color.Black, colour(night, Color(0xFF232631)), 0.52f).let { r -> val k = when (v) { "0" -> 1f; "1" -> 1.58f; "3" -> 2.85f; else -> 2.15f }; Color((r.red * k).coerceAtMost(1f), (r.green * k).coerceAtMost(1f), (r.blue * k).coerceAtMost(1f)) }
                 val edge = prefs.s(PreferenceKeys.ARROW_EDGE, "15").toFloatOrNull() ?: 15f; val form = prefs.s(PreferenceKeys.ARROW_SHAPE, "a")
@@ -102,9 +102,9 @@ internal fun MapLooks(prefs: Prefs, engine: NavEngine) {
                 Canvas(Modifier.fillMaxSize()) { streets(Color(0xFF040406), road, c.accent) }
                 Image(pic, null, Modifier.align(Alignment.Center).padding(top = 22.dp).size(70.dp))
             }
-            SDesigns(L.t("Place names"), null, listOf("stock" to L.t("Original"), "pill" to L.t("Pill"), "dot" to L.t("With dot")), prefs.s(PreferenceKeys.TOWN_LOOK, "pill"),
+            if (part == 1) SDesigns(L.t("Place names"), null, listOf("stock" to L.t("Original"), "pill" to L.t("Pill"), "dot" to L.t("With dot")), prefs.s(PreferenceKeys.TOWN_LOOK, "pill"),
                 SampleSize(150, 104, 170, 118), { prefs.put(PreferenceKeys.TOWN_LOOK, it) }) { v -> TownSample(v, land, c.accent) }
-            SDesigns(L.t("Pins on the map"), L.t("Home, work, saved places, stops and your destination"), listOf("shape" to L.t("Shapes"), "capsule" to L.t("On the name")), prefs.s(PreferenceKeys.MAP_PINS, "shape"),
+            if (part == 2) SDesigns(L.t("Pins on the map"), L.t("Home, work, saved places, stops and your destination"), listOf("shape" to L.t("Shapes"), "capsule" to L.t("On the name")), prefs.s(PreferenceKeys.MAP_PINS, "shape"),
                 SampleSize(212, 124, 240, 140), { prefs.put(PreferenceKeys.MAP_PINS, it) }) { v ->
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val face = remember { (try { androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.gsflex_rounded_bold) } catch (e: Throwable) { null }) ?: android.graphics.Typeface.DEFAULT_BOLD }
@@ -113,10 +113,9 @@ internal fun MapLooks(prefs: Prefs, engine: NavEngine) {
                 Canvas(Modifier.matchParentSize()) { streets(land, lerp(land, Color.White, 0.14f), null) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Image(one, null); Image(two, null) }
             }
-            SToggle(prefs, L.t("Street names as written"), PreferenceKeys.STREET_CASE, true, L.t("Not in capitals, with road numbers as signs"))
-            SDesigns(L.t("Road you're on"), null, listOf("plain" to L.t("In one piece"), "split" to L.t("Two halves")), shape, SampleSize(212, 92, 240, 104), { prefs.put(PreferenceKeys.ROAD_PILL, it) }) { v ->
+            if (part == 1) SDesigns(L.t("Road you're on"), null, listOf("plain" to L.t("In one piece"), "split" to L.t("Two halves")), shape, SampleSize(212, 92, 240, 104), { prefs.put(PreferenceKeys.ROAD_PILL, it) }) { v ->
                 Box(Modifier.matchParentSize().background(land)); RoadPill("Hauptstraße", "L 353", v == "split", themed == "theme", c.accent, land) }
-            SDesigns(L.t("Road number colours"), null, listOf("road" to L.t("As on the road"), "theme" to L.t("Like the app")), themed, SampleSize(212, 92, 240, 104), { prefs.put(PreferenceKeys.SIGN_COLS, it) }) { v ->
+            if (part == 1) SDesigns(L.t("Road number colours"), null, listOf("road" to L.t("As on the road"), "theme" to L.t("Like the app")), themed, SampleSize(212, 92, 240, 104), { prefs.put(PreferenceKeys.SIGN_COLS, it) }) { v ->
                 Box(Modifier.matchParentSize().background(land))
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { for (r in listOf("A 81", "B 28", "L 353")) SignCapsule(r, SignArt.cols(RoadSigns.kind(r), v == "theme", c.accent.toArgb()), 18.sp) }
             }
@@ -172,8 +171,7 @@ private fun MapFontGroup(prefs: Prefs, engine: NavEngine) {
                 f.file.delete(); tick++
             }) { prefs.put(PreferenceKeys.MAP_FONT, f.id) }
         }
-        for (n in MAP_FONTS) FontRow(n, L.t("From Mapbox"), picked == n, null) { prefs.put(PreferenceKeys.MAP_FONT, n) }
-        FontRow(L.t("Standard"), L.t("From Mapbox"), picked.isEmpty(), null) { prefs.put(PreferenceKeys.MAP_FONT, "") }
+        for (n in listOf("Montserrat")) FontRow(n, L.t("From Mapbox"), picked == n, null) { prefs.put(PreferenceKeys.MAP_FONT, n) }
         Segment {
             val c = LocalVw.current
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(54.dp).clip(CircleShape).background(c.accent).clickable { try { pick.launch(arrayOf("*/*")) } catch (e: Exception) { } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -197,4 +195,13 @@ private fun FontRow(name: String, sub: String, on: Boolean, face: FontFamily?, o
             if (on) Box(Modifier.padding(start = 6.dp).size(28.dp).background(c.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, null, tint = accentInk(c), modifier = Modifier.size(18.dp)) }
         }
     }
+}
+
+/** A bit of map with only the town's name, or with the shops and stops as well. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.DetailSample(prefs: Prefs, labels: Boolean) {
+    val c = LocalVw.current; val ink = remember(prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")) { MapInk((com.headunit.launcher.ThemePresets.currentMap(prefs) ?: com.headunit.launcher.ThemePresets.current(prefs)).map) }
+    Canvas(Modifier.fillMaxSize()) { streets(ink.land, lerp(ink.roads, Color.White, 0.1f), c.accent) }
+    if (labels) { Words("Café", 10.sp, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 12.dp)); Words("Markt", 10.sp, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)); Words("Bahnhof", 10.sp, Color.White.copy(alpha = 0.75f), Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 10.dp)) }
+    Words("Nagold", 13.sp, Color.White, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp))
 }

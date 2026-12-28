@@ -277,6 +277,15 @@ internal object PreferenceKeys {
     const val MUSIC_Y = "musicy"
     /** Settings > HUD > Turn card design: "stock", "a" (default), "b", "d". */
     const val LANE_WHEN = "lanewhen"
+    /** Lanes: "all", "main", "turns" or "own"; and for each kind of road (LaneRules.Road.key) what's shown, from how many lanes, and from how far. */
+    const val LANE_LEVEL = "lanelevel"
+    const val LANE_KINDS = "lanekinds_"
+    const val LANE_LEAST = "laneleast_"
+    const val LANE_FROM = "lanefrom_"
+    /** The settings list's signs: "strong" (filled) or "soft". */
+    const val MENU_LOOK = "menulook"
+    /** The traffic on the roads in the colours for time gained and lost. */
+    const val TRAFFIC_OWN = "trafficown"
     /** Lanes also at junctions passed straight on. */
     const val LANES_STRAIGHT = "lanesstraight"
     /** The warning card under the turn card: "dock" (joined to it) or "ring" (apart); its line when docked: "glow" or "fine". */
@@ -765,10 +774,24 @@ class Prefs(ctx: Context) {
         val STATES = HashMap<String, MutableState<String?>>()
     }
 
+    /**
+     * What this version has settled: read as this wherever it's asked for, whatever was set before (or comes with a backup). The
+     * original's code for it stays, so nothing that leans on it breaks, but there's no setting left.
+     */
+    private object Settled {
+        private val off = listOf(PreferenceKeys.NIGHT_AS_DUSK, PreferenceKeys.MOONLIT, PreferenceKeys.SHADOWS, PreferenceKeys.SUN_REAL, "buildings3d", PreferenceKeys.FACADES, PreferenceKeys.LANDMARKS3D,
+            PreferenceKeys.TERRAIN, PreferenceKeys.HILLSHADE, PreferenceKeys.TREES, PreferenceKeys.CLEARVIEW, PreferenceKeys.TAPSELECT, PreferenceKeys.NIGHTSKY, PreferenceKeys.STOPPED_OVERVIEW, PreferenceKeys.ORBIT,
+            PreferenceKeys.SPEEDTILT, PreferenceKeys.WX_RAIN, PreferenceKeys.WX_SNOW, PreferenceKeys.WX_FOG, PreferenceKeys.SKYWEATHER, PreferenceKeys.OVERCAST, PreferenceKeys.WEATHER_LIGHT, PreferenceKeys.RAIN_RADAR,
+            PreferenceKeys.POI_EV, PreferenceKeys.ALPR_CAMS, PreferenceKeys.ZEBRAS, PreferenceKeys.BEACONS_3D, PreferenceKeys.FURNITURE3D, PreferenceKeys.LAMPS,
+            PreferenceKeys.FLAGS_3D, PreferenceKeys.RIBBON, PreferenceKeys.ROUTEFLOW, PreferenceKeys.ARROW_SIDE)
+        private val on = listOf(PreferenceKeys.STREET_CASE, PreferenceKeys.TURN2D, PreferenceKeys.RAIN_EFFECTS, PreferenceKeys.ROUTEWX, PreferenceKeys.WHATS_HERE, PreferenceKeys.BLEND_TRAFFIC, PreferenceKeys.SNAPROAD)
+        val all: Map<String, String> = off.associateWith { "false" } + on.associateWith { "true" } + mapOf(PreferenceKeys.HD_ROADS to "off", PreferenceKeys.LOCATOR to "m3e", PreferenceKeys.MAP_STYLE to "mapbox", PreferenceKeys.ALT_ROUTE_COLOUR to "#C4D9E6")
+    }
+
     private fun state(k: String): MutableState<String?> = synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
 
-    fun s(k: String, d: String) = state(k).value ?: ForkDefaults.of(this, k) ?: d
-    fun b(k: String, d: Boolean) = (state(k).value ?: ForkDefaults.of(this, k))?.toBooleanStrictOrNull() ?: d
+    fun s(k: String, d: String) = Settled.all[k] ?: state(k).value ?: ForkDefaults.of(this, k) ?: d
+    fun b(k: String, d: Boolean) = (Settled.all[k] ?: state(k).value ?: ForkDefaults.of(this, k))?.toBooleanStrictOrNull() ?: d
     /** Whether [k] was ever set here (or came with a backup). */
     fun has(k: String): Boolean = state(k).value != null
     fun i(k: String, d: Int) = state(k).value?.toIntOrNull() ?: d
@@ -947,8 +970,8 @@ fun Prefs.locatorSpec(): Pair<String, String> {
 fun Prefs.carArrowScale(): Float =
     carScreenFit * ((s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toIntOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT) / 100f).coerceIn(0.6f, 5f) * 0.9f * (i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f)
 
-/** Settings > Map > Map detail: "full", "lite" or "lightest" (the old "Light map" switch counts as lite). */
-fun Prefs.mapDetail(): String = s(PreferenceKeys.MAP_DETAIL, if (b(PreferenceKeys.MAP_LITE, false) || !DeviceClass.strong()) "lite" else "full")
+/** Settings > Map > Map detail: "full", "lite" or "lightest" (this version has "lite" and, with more names on it, "labels"). */
+fun Prefs.mapDetail(): String = if (s(PreferenceKeys.MAP_DETAIL, "lite") == "labels") "labels" else "lite"
 
 /** Your arrow: the real 3D model on a strong device, the 3D arrow (a picture of a 3D shape) on a weaker one, until you choose. */
 // (the Horizon theme starts with the flat arrow, drawn as the big blue one in Mapbox's demo; a locator you've picked is kept)
@@ -976,3 +999,9 @@ fun Prefs.mapWeather(code: Int?): Int? {
     }
     return if (off) 3 else c
 }
+
+// ---- lanes (Settings > Navigation > Lanes)
+fun Prefs.laneLevel(): String = s(PreferenceKeys.LANE_LEVEL, "main")
+fun Prefs.laneKinds(road: LaneRules.Road): Set<String> = s(PreferenceKeys.LANE_KINDS + road.key, "").let { if (it.isEmpty()) LaneRules.usual(road) else it.split(",").toSet() }
+fun Prefs.laneLeast(road: LaneRules.Road): Int = i(PreferenceKeys.LANE_LEAST + road.key, LaneRules.USUAL_LANES)
+fun Prefs.laneFrom(road: LaneRules.Road): Int = i(PreferenceKeys.LANE_FROM + road.key, road.from).coerceIn(200, 3000)

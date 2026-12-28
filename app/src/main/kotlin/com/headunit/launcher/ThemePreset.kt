@@ -71,6 +71,9 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
         // (the route in the app's own colour, the same one its buttons have)
         return CustomLook.Spec(m - "route", Hsl.hex(accent))
     }
+    /** The map's colours by day: light ones in the same hue, and the route in the app's colour for daylight. */
+    val dayMap: CustomLook.Spec get() = CustomLook.Spec(mapOf("land" to c(h, 0.30, 0.945), "green" to c(h, 0.26, 0.885), "buildings" to c(h, 0.22, 0.905), "water" to c(h, 0.48, 0.800),
+        "roads" to 0xFFFFFFFF.toInt(), "main" to c(h, 0.34, 0.760)).mapValues { Hsl.hex(it.value) }, Hsl.hex(dayAccent))
     /** The route's colour in the map colours before that, to find maps still saved with it. */
     internal val oldRoute: String? get() = (mapOwn ?: made())["route"]
 
@@ -159,6 +162,18 @@ object ThemePresets {
     fun currentMap(prefs: Prefs): ThemePreset? {
         if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") return null
         return like(prefs, CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")))
+    }
+
+    /** The one the map is in by day, or null for the map's own light colours (or others picked by hand). */
+    fun currentDay(prefs: Prefs): ThemePreset? {
+        if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") return null
+        val now = norm(CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_DAY, "")))
+        return all(prefs).firstOrNull { !it.dark && norm(it.dayMap) == now }
+    }
+    /** Puts the map's day into [p]'s colours; null: back to its own. */
+    fun pickDay(prefs: Prefs, p: ThemePreset?) {
+        if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") currentMap(prefs) ?: pickMap(prefs, current(prefs))
+        prefs.put(PreferenceKeys.CUSTOM_DAY, p?.dayMap?.toJson().orEmpty())
     }
 
     fun pickApp(prefs: Prefs, p: ThemePreset) {

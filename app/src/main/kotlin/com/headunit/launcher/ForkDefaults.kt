@@ -57,6 +57,7 @@ internal object ForkDefaults {
         PreferenceKeys.START_LOOK to "a1",
         PreferenceKeys.KEYS_MENU to "grid",
         PreferenceKeys.LOGO_PLACE to "pill",
+        PreferenceKeys.MENU_LOOK to "strong",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
 

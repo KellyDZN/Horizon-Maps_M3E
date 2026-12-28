@@ -182,8 +182,8 @@ private fun BoxScope.AppPicture(p: ThemePreset) {
 }
 
 @Composable
-private fun BoxScope.MapPicture(p: ThemePreset) {
-    val ink = remember(p) { MapInk(p.map) }
+private fun BoxScope.MapPicture(p: ThemePreset, day: Boolean = false) {
+    val ink = remember(p, day) { MapInk(if (day) p.dayMap else p.map) }
     TownGround(ink)
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         for (c in ink.all) Box(Modifier.size(22.dp).background(Color.White.copy(alpha = 0.25f), CircleShape).padding(1.5.dp).background(c, CircleShape))
@@ -220,9 +220,10 @@ private fun OwnRow(p: ThemePreset?, map: Boolean, prefs: Prefs, done: () -> Unit
 }
 
 @Composable
-private fun PresetRow(prefs: Prefs, title: String, sub: String, now: String, map: Boolean, room: SampleSize, onPick: (ThemePreset) -> Unit, picture: @Composable BoxScope.(ThemePreset) -> Unit) {
+private fun PresetRow(prefs: Prefs, title: String, sub: String, now: String, map: Boolean, room: SampleSize, onPick: (ThemePreset) -> Unit, picture: @Composable BoxScope.(ThemePreset) -> Unit, day: Boolean = false) {
     val own = ThemePresets.own(prefs)
-    val all = own + ThemePresets.builtIn
+    // (by day the light ones, for the map by night the dark ones, and whichever is in use)
+    val all = (own + ThemePresets.builtIn).filter { if (day) !it.dark else !map || it.dark || it.own || it.id == now }
     var held by remember { mutableStateOf<String?>(null) }
     val pick: (String) -> Unit = { id -> held = null; all.firstOrNull { it.id == id }?.let(onPick) }
     SDesigns(title, if (own.isEmpty()) sub else sub + ". " + L.t("Press and hold one of your own to change or delete it"), all.map { it.id to it.label() }, now, room, pick,
@@ -235,6 +236,12 @@ private fun PresetRow(prefs: Prefs, title: String, sub: String, now: String, map
 @Composable
 internal fun AppPresets(prefs: Prefs) = PresetRow(prefs, L.t("App colours"), L.t("The whole app in one colour: cards, menus, buttons and search. The dark ones are nearly black"),
     ThemePresets.current(prefs).id, false, SampleSize(172, 197, 410, 470), { ThemePresets.pickApp(prefs, it) }) { AppPicture(it) }
+
+/** The colours of the map by day: the light side of each preset. Tapping the one in use gives the map its own colours back. */
+@Composable
+internal fun DayPresets(prefs: Prefs) { val now = ThemePresets.currentDay(prefs)?.id ?: ""
+    PresetRow(prefs, L.t("Map colours by day"), L.t("The light map in one colour"), now, true, SampleSize(150, 178, 300, 356),
+        { PreviewLight.mode = "day"; ThemePresets.pickDay(prefs, if (it.id == now) null else it) }, { MapPicture(it, true) }, day = true) }
 
 /** The colours of the map by night. */
 @Composable

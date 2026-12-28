@@ -24,7 +24,7 @@ object OsmLanes {
     /** The request for the lanes, and the slip roads, along [line]. */
     fun query(line: List<LL>): String {
         val l = line.joinToString(",") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
-        return "[out:json][timeout:20];(way(around:14,$l)[highway][~\"^turn:lanes\"~\".\"];way(around:14,$l)[highway~\"_link$\"];);out tags geom qt 400;"
+        return "[out:json][timeout:20];(way(around:14,$l)[highway][~\"^turn:lanes\"~\".\"];way(around:14,$l)[highway~\"_link$\"];way(around:14,$l)[highway=motorway];);out tags geom qt 500;"
     }
 
     private fun dirs(s: String): List<String> = s.split(";").map { when (it.trim()) {
@@ -43,11 +43,10 @@ object OsmLanes {
     private fun side(maneuver: String): String? { val m = maneuver.uppercase()
         return if ("ROUNDABOUT" in m || "UTURN" in m || m.startsWith("ARRIVE") || m.startsWith("DEPART")) null else if ("LEFT" in m) "LEFT" else if ("RIGHT" in m) "RIGHT" else "STRAIGHT" }
 
-    /** [ways] laid onto the route between [from] and [to]. */
-    fun sections(ways: List<Way>, pts: List<LL>, cum: DoubleArray, steps: List<Step>, from: Double, to: Double): List<LaneSec> {
+    /** Tells where on the route between [from] and [to] a point is, or -1 when it's off it; null when there's no such stretch. */
+    fun placer(pts: List<LL>, cum: DoubleArray, from: Double, to: Double): ((LL) -> Double)? {
         val a = cum.indexOfFirst { it >= from - 50 }.coerceAtLeast(0); val b = cum.indexOfLast { it <= to + 50 }
-        if (b - a < 1) return emptyList()
-        /** Where on the route [p] is, or -1 when it's off it. */
+        if (b - a < 1) return null
         fun at(p: LL): Double {
             val k = Math.cos(Math.toRadians(p.lat)); var best = 13.0; var off = -1.0
             for (i in a until b) {
@@ -60,6 +59,12 @@ object OsmLanes {
             }
             return off
         }
+        return ::at
+    }
+
+    /** [ways] laid onto the route between [from] and [to]. */
+    fun sections(ways: List<Way>, pts: List<LL>, cum: DoubleArray, steps: List<Step>, from: Double, to: Double): List<LaneSec> {
+        val at = placer(pts, cum, from, to) ?: return emptyList()
         val links = ArrayList<Double>(); val found = ArrayList<Triple<Double, Double, String>>()
         for (w in ways) {
             if (w.pts.size < 2) continue

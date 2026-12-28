@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 18
+    const val NUMBER = 19
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Neue Einstellungen, Teil 1", "New settings, part 1", listOf(
+            Item("star", "Neues Menü" to "9 Kategorien statt 21, in Abstufungen deiner App-Farbe, mit Reitern statt langem Scrollen. Unter Design wählst du Zart oder Kräftig.", "New menu" to "9 categories instead of 21, in shades of your app colour, with tabs instead of long scrolling. Under Design it's soft or strong."),
+            Item("palette", "Karte" to "Eigene Farben für Tag und Nacht, Lite mit Labels, und die Nachthelligkeit wirkt jetzt auch auf fast schwarzen Karten.", "Map" to "Its own colours by day and by night, Lite with labels, and night brightness now works on nearly black maps too."),
+            Item("turn", "Fahrspuren je Straßenart" to "Unter Navigation, Spuren: Autobahn, Bundesstraße, Landstraße und Stadt einzeln. Wichtige zeigt Kreuze und Gabelungen, aber keine kleinen Ausfahrten.", "Lanes by road" to "Under Navigation, Lanes: motorway, main road, country road and town by themselves. Important shows interchanges and forks, but no small exits."),
+            Item("speed", "Verkehr in deinen Farben" to "Auf Wunsch in den Farben für gewonnene und verlorene Zeit.", "Traffic in your colours" to "If you like, in the colours for time gained and lost."),
+            Item("fix", "Aufgeräumt" to "Was du nicht brauchst, ist weg oder fest eingestellt: 3D, Android Auto, Wettereffekte und britische Extras.", "Tidied up" to "What isn't needed is gone or settled: 3D, Android Auto, weather effects and British extras."),
+        )),
         Release("28.12.2026", "Fahrt fortsetzen", "Carry on with a trip", listOf(
             Item("route", "Route aus Versehen geschlossen" to "Auf der Karte erscheint die Fahrt mit Zeit, Schnitt, gewonnenen Minuten und Rest. Ein Tipp, und alles läuft mit denselben Werten und Stopps weiter, bis zu 3 Stunden lang.", "Closed the route by mistake" to "The trip shows on the map with its time, average, minutes gained and what's left. One tap, and it goes on with the same figures and stops, for up to 3 hours."),
             Item("clock", "Auch nach einem Absturz" to "Zeit, Schnitt und Minuten bleiben erhalten. Im Verlauf ist es weiter eine einzige Fahrt.", "After a crash too" to "Time, average and minutes are kept. In the history it stays one single drive."),

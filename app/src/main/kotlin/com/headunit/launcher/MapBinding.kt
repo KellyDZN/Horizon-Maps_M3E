@@ -444,12 +444,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun <T : Layer> T.inSlot(s: String): T { if (slotsOn) slot(s); return this }
 
     fun setMapDetail(d: String) {
-        val v = if (d in setOf("full", "lite", "lightest")) d else "full"
+        val v = if (d in setOf("full", "lite", "labels", "lightest")) d else "full"
         if (v == mapDetail) return
-        val wasLightest = mapDetail == "lightest"
+        val before = mapDetail; val wasLightest = before == "lightest"
         mapDetail = v
-        lite = v != "full"
-        try { glowLayer?.visibility(vis(!lite)) } catch (e: Exception) { }
+        // ("labels": as flat as lite, with the names of shops and stops the full map has)
+        lite = v != "full" && v != "labels"
+        try { glowLayer?.visibility(vis(v == "full")) } catch (e: Exception) { }
         // to or from the classic map: a different style; between full and lite: just Standard's settings
         if (wasLightest || v == "lightest") { if (isMapboxStyle(wantedStyle)) setStyleUrl(baseStyle()) else if (ownLookMap() && style != null) reinstall() }
         else {
@@ -458,8 +459,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             setBase("showTransitLabels", Value.valueOf(!lite))
             setBase("showLandmarkIcons", Value.valueOf(!lite))
             setBase("showHdRoads", Value.valueOf(v == "full" && hdRoadsOn))
-            // the real 3D arrow only shows on the full map
-            if (style != null) reinstall()
+            // the real 3D arrow only shows on the full map (between the two flat ones nothing of it changes)
+            if (style != null && (v == "full" || before == "full")) reinstall()
         }
     }
 
@@ -588,7 +589,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val st = style ?: return
         val sp = customSpec()
         val want = HashMap<String, String>()
-        if (sp != null) for (part in CustomLook.parts) sp.colours[part.key]?.let { c -> for (k in part.config) want[k] = if (part.key == "roads") lighterRoad(c, sp) else c }
+        if (sp != null) for (part in CustomLook.parts) sp.colours[part.key]?.let { c -> for (k in part.config) want[k] = atNight(if (part.key == "roads") lighterRoad(c, sp) else c) }
         // a part that had its own colour and now doesn't (or the route colour changing between day and night): load again
         val routeNow = customRouteCol()
         if (customApplied.any { it !in want.keys } || routeNow != appliedRouteCol) {
@@ -612,6 +613,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val k = when (roadLight) { "0" -> return hex; "1" -> 1.58f; "3" -> 2.85f; else -> 2.15f }
         val c = android.graphics.Color.parseColor(hex)
         fun up(v: Int) = (v * k).toInt().coerceAtMost(235)
+        return String.format("#%02X%02X%02X", up(android.graphics.Color.red(c)), up(android.graphics.Color.green(c)), up(android.graphics.Color.blue(c)))
+    }
+
+    /** Night brightness on colours that are nearly black already: the light alone changes next to nothing there, so they're lifted (or sunk) themselves. */
+    private fun atNight(hex: String): String {
+        val k = lightOpts.nightBright / 80f
+        if (k == 1f || (lightPreset != "night" && lightPreset != "dusk")) return hex
+        val c = try { android.graphics.Color.parseColor(hex) } catch (e: Exception) { return hex }
+        fun up(v: Int) = (v * k + 16f * (k - 1f)).toInt().coerceIn(0, 245)
         return String.format("#%02X%02X%02X", up(android.graphics.Color.red(c)), up(android.graphics.Color.green(c)), up(android.graphics.Color.blue(c)))
     }
 
@@ -651,7 +661,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // (the map may only be changed on the main thread)
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { lightHandler.post { setLightOpts(o) }; return }
         if (destroyed) return
+        val brighter = o.nightBright != lightOpts.nightBright
         lightOpts = o
+        if (brighter) applyCustom()
         lightHandler.removeCallbacks(sunTick)
         if (o.sunReal) lightHandler.postDelayed(sunTick, 5 * 60_000L)
         applyLights()
@@ -2966,7 +2978,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val labelBelow = if (slotsOn) null else try { st.styleLayers.firstOrNull { it.type == "symbol" && !it.id.startsWith("dl-") }?.id } catch (e: Throwable) { null }
         addL(st, LineLayer("dl-traffic", "dl-traffic-src").sourceLayer("traffic").inSlot(MID)
             .filter(trafficFilter())
-            .lineColor(Expression.fromRaw("[\"match\",[\"get\",\"congestion\"],\"low\",\"#1EA362\",\"moderate\",\"#F9AB00\",\"heavy\",\"#E8453C\",\"severe\",\"#A51D1D\",\"#F9AB00\"]"))
+            .lineColor(trafficInk())
             .lineWidth(trafficWidth())
             .lineOffset(trafficOffset())
             .lineOpacity(trafficOpacity()).lineEmissiveStrength(1.0)
@@ -3086,7 +3098,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineTranslateAnchor(com.mapbox.maps.extension.style.layers.properties.generated.LineTranslateAnchor.VIEWPORT), labelBelow)
         // the wide blurred glow under the route is one of the most expensive things to draw; the light map leaves it out
         val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.45f else 1.3f)).lineBlur(4.0)
-            .lineOpacity(if (im) 0.62 else 0.4).visibility(vis(!lite))
+            .lineOpacity(if (im) 0.62 else 0.4).visibility(vis(mapDetail == "full"))
         addL(st, glow, labelBelow); glowLayer = glow
         // a thin edge in the route's own colour, darker or lighter
         addL(st, ln("dl-route-casing", "dl-route").lineColor(routeEdge(im, dayLook))
@@ -3427,6 +3439,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (trafficGreen) "[\"any\",[\"match\",[\"get\",\"congestion\"],[\"moderate\",\"heavy\",\"severe\"],true,false]," +
             "[\"all\",[\"==\",[\"get\",\"congestion\"],\"low\"],[\"match\",[\"get\",\"class\"],[\"motorway\",\"trunk\",\"primary\",\"secondary\"],true,false]]]"
         else "[\"match\",[\"get\",\"congestion\"],[\"moderate\",\"heavy\",\"severe\"],true,false]")
+    /** Free, slow, heavy, standing: the usual colours, or yours for time gained and lost. */
+    private var trafficOwn: List<String>? = null
+    private fun trafficInk(): Expression {
+        val c = trafficOwn ?: listOf("#1EA362", "#F9AB00", "#E8453C", "#A51D1D")
+        return Expression.fromRaw("[\"match\",[\"get\",\"congestion\"],\"low\",\"${c[0]}\",\"moderate\",\"${c[1]}\",\"heavy\",\"${c[2]}\",\"severe\",\"${c[3]}\",\"${c[1]}\"]")
+    }
+    fun setTrafficColours(c: List<String>?) {
+        if (c == trafficOwn) return
+        trafficOwn = c
+        main0.post { try { (layer("dl-traffic") as? LineLayer)?.lineColor(trafficInk()) } catch (e: Throwable) { } }
+    }
     fun setTrafficGreen(on: Boolean) {
         if (on == trafficGreen) return
         trafficGreen = on
