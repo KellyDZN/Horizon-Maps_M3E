@@ -74,8 +74,9 @@ internal fun TurnCardPreview(prefs: Prefs, engine: NavEngine) {
             line(road, 9f, -0.05f, 0.3f, 1.05f, 0.2f); line(road, 9f, 0.14f, -0.05f, 0.2f, 1.05f); line(main, 13f, -0.05f, 0.74f, 1.05f, 0.68f); line(road, 9f, 0.84f, -0.05f, 0.8f, 1.05f)
             for ((color, wide) in listOf(lerp(route, Color.Black, 0.45f) to 15f, route to 10f)) { line(color, wide, 0.5f, 1.05f, 0.5f, 0.714f); line(color, wide, 0.5f, 0.714f, 1.05f, 0.68f) }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { }) {
-            val d = LocalDensity.current; val k = maxWidth / 500.dp
+        // (never larger than leaves the switch free under the card)
+        BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { }, Alignment.TopCenter) {
+            val d = LocalDensity.current; val k = (maxWidth / 500.dp).coerceAtMost(0.8f)
             CompositionLocalProvider(LocalVw provides map, LocalPageLook provides null, LocalTiles provides false, LocalFork provides false, LocalDensity provides Density(d.density * k, 1f)) {
                 Box(Modifier.requiredSize(500.dp, 212.dp / k).padding(top = 14.dp, start = 14.dp, end = 14.dp), Alignment.TopCenter) { TurnSample(engine, turnDesign(engine)) }
             }
