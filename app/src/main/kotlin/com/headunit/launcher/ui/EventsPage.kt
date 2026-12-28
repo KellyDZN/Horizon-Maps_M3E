@@ -84,7 +84,31 @@ internal fun EventsPage(engine: NavEngine, list: List<Coming>, look: String, hei
     val state = rememberLazyListState()
     val drag by state.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(drag) { if (drag) onTouch() }
-    if (list.isEmpty()) { Clear(height); return }
+    val row = if (LocalSampleDesign.current == null) 53.dp else 0.dp
+    if (list.isEmpty()) {
+        Column(Modifier.fillMaxWidth().height(height)) { Clear(height - row); if (row > 0.dp) RestAreas(engine, onTouch) }
+        return
+    }
+    Column(Modifier.fillMaxWidth().height(height)) {
+    EventsList(engine, list, look, height - row, state, show)
+    if (row > 0.dp) RestAreas(engine, onTouch)
+    }
+}
+
+/** Rest areas along the way, looked for only while this is on (until the end of the route). */
+@Composable
+private fun RestAreas(engine: NavEngine, onTouch: () -> Unit) {
+    val c = LocalVw.current; val on = engine.servicesOn
+    val fill by androidx.compose.animation.animateColorAsState(if (on) lerp(c.tile, c.accent, 0.2f).copy(alpha = 1f) else c.tile, androidx.compose.animation.core.tween(220), label = "rest")
+    Row(Modifier.padding(top = 3.dp).fillMaxWidth().height(50.dp).background(fill, RoundedCornerShape(25.dp)).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(BoldGlyphs.cafe, null, tint = if (on) c.accent else c.sub, modifier = Modifier.size(23.dp))
+        Words(L.t("Look for rest areas"), 15.sp, c.text, Modifier.weight(1f).padding(horizontal = 11.dp))
+        SpringSwitch(on) { onTouch(); engine.showServices(it) }
+    }
+}
+
+@Composable
+private fun EventsList(engine: NavEngine, list: List<Coming>, look: String, height: Dp, state: androidx.compose.foundation.lazy.LazyListState, show: (Coming) -> Unit) {
     val sum = list.sumOf { it.delay }
     LazyColumn(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(if (look == "b") 32.dp else 26.dp)), state, verticalArrangement = Arrangement.spacedBy(if (look == "c") 0.dp else 3.dp)) {
         when (look) {

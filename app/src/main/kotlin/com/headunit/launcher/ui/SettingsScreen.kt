@@ -1666,8 +1666,8 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")),
                 tripCardStyle(prefs), SampleSize(290, 150, 400, 207), { prefs.put(PreferenceKeys.TRIP_BAR, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter)) { TripCardSample(engine, it) } }
             SDesigns(L.t("Map buttons while navigating"), L.t("How the map menu opens, at the middle of the right side"),
-                listOf("column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
-                prefs.s(PreferenceKeys.MAP_KEYS, "column").let { if (it == "dock" || it == "tiles") "column" else it }, SampleSize(170, 262, 275, 424), { prefs.put(PreferenceKeys.MAP_KEYS, it) }) { MapGround(); MapKeysSample(engine, it) }
+                listOf("pillar" to "Design 4", "column" to "Design 1", "cookie" to "Design 2", "sheet" to "Design 3", "stock" to L.t("Original")),
+                prefs.s(PreferenceKeys.MAP_KEYS, "pillar").let { if (it == "dock" || it == "tiles") "column" else it }, SampleSize(170, 262, 275, 424), { prefs.put(PreferenceKeys.MAP_KEYS, it) }) { MapGround(); MapKeysSample(engine, it) }
             SDesigns(L.t("Trip values"), null,
                 listOf("arc" to L.t("Arc"), "seg" to L.t("Segments"), "time" to L.t("Time large"), "r" to L.t("Race"), "off" to L.t("Off")),
                 tripStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.TRIP_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); TripHudSample(engine, it) } }
@@ -1690,9 +1690,9 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("a" to "Design A", "b" to "Design B", "c" to "Design C"),
                 eventsLook(engine), SampleSize(270, 208, 400, 308), { prefs.put(PreferenceKeys.EVENTS_LOOK, it) }) { EventsSample(engine, it) }
             SDesigns(L.t("Music player"), L.t("A cover button under the turn card while navigating. Tap it for back, pause, next and volume (upright screen)"),
-                listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
-                prefs.s(PreferenceKeys.MUSIC_HUD, "5"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }
-            if (prefs.s(PreferenceKeys.MUSIC_HUD, "5") != "off") SongAccessRow()
+                listOf("off" to L.t("Off"), "7" to "Design 7", "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
+                prefs.s(PreferenceKeys.MUSIC_HUD, "7"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }
+            if (prefs.s(PreferenceKeys.MUSIC_HUD, "7") != "off") SongAccessRow()
             val at = if (!prefs.b(PreferenceKeys.WX_HUD, true)) "off" else if (prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") == "other") "other" else "speed"
             SDesigns(L.t("Weather while navigating"), L.t("The weather, rain and ice ahead in a circle. Swipe up or down: change, tap: more, hold: move (upright screen)"),
                 listOf("speed" to L.t("Over the speedometer"), "other" to L.t("Other side"), "off" to L.t("Off")), at, SampleSize(186, 178, 250, 240),

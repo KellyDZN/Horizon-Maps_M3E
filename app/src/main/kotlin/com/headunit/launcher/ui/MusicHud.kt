@@ -101,11 +101,11 @@ import kotlin.math.roundToInt
 
 /*
  * Settings > HUD > Music player: a cover button with the song's progress round it, under the turn card. Tapping it opens back,
- * pause, next and volume; it stays open until the cover is tapped again. Designs "1", "2", "4", "5", "5b" (5 with the volume beside the cover) and "6".
+ * pause, next and volume; it stays open until the cover is tapped again. Design "7", with the volume as its ring, is in MusicDial.kt. Designs "1", "2", "4", "5", "5b" (5 with the volume beside the cover) and "6".
  */
 
 /** The media volume of the device, as a share of its loudest. */
-private class Volume(ctx: Context) {
+internal class MediaVolume(ctx: Context) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     var level by mutableStateOf(read())
@@ -114,6 +114,7 @@ private class Volume(ctx: Context) {
     fun refresh() { level = read() }
     fun set(f: Float) {
         val v = (f.coerceIn(0f, 1f) * max).roundToInt()
+        if (v == (level * max).roundToInt()) return
         // (some devices refuse in Do Not Disturb)
         try { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0) } catch (e: Exception) { }
         level = v.toFloat() / max
@@ -122,7 +123,7 @@ private class Volume(ctx: Context) {
 }
 
 /** Tap or drag anywhere on a slider. */
-private fun Modifier.slide(vertical: Boolean, onValue: () -> (Float) -> Unit): Modifier = pointerInput(vertical) {
+internal fun Modifier.slide(vertical: Boolean, onValue: () -> (Float) -> Unit): Modifier = pointerInput(vertical) {
     awaitEachGesture {
         fun send(p: Offset) = onValue()(if (vertical) 1f - p.y / size.height else p.x / size.width)
         val down = awaitFirstDown()
@@ -137,7 +138,7 @@ private fun Modifier.slide(vertical: Boolean, onValue: () -> (Float) -> Unit): M
 
 /** The thick Material 3 slider: filled part, a handle line, the rest of the track. */
 @Composable
-private fun VolumeSlider(vol: Volume, vertical: Boolean, track: Color, modifier: Modifier, onTouch: () -> Unit) {
+private fun VolumeSlider(vol: MediaVolume, vertical: Boolean, track: Color, modifier: Modifier, onTouch: () -> Unit) {
     val c = LocalVw.current
     val set by rememberUpdatedState<(Float) -> Unit>({ onTouch(); vol.set(it) })
     Box(modifier.slide(vertical) { set }, contentAlignment = Alignment.BottomCenter) {
@@ -168,7 +169,7 @@ private fun VolumeSlider(vol: Volume, vertical: Boolean, track: Color, modifier:
 
 /** Designs 5 and 5B: one wide, thick slider with the speaker inside its filled part and the level in figures beside it. */
 @Composable
-private fun VolumeBar(vol: Volume, width: Dp, onTouch: () -> Unit) {
+private fun VolumeBar(vol: MediaVolume, width: Dp, onTouch: () -> Unit) {
     val c = LocalVw.current
     val surface = c.surface.copy(alpha = 1f)
     val deep = lerp(surface, Color.Black, if (c.dark) 0.38f else 0.07f)
@@ -202,7 +203,7 @@ private fun VolumeBar(vol: Volume, width: Dp, onTouch: () -> Unit) {
  * and [kick] nudges the picture the way it skips.
  */
 @Composable
-private fun Key(icon: ImageVector, desc: String, fill: Color, tint: Color, width: Dp, height: Dp, shape: Shape, iconSize: Dp, kick: Int = 0, onClick: () -> Unit) {
+internal fun MusicKey(icon: ImageVector, desc: String, fill: Color, tint: Color, width: Dp, height: Dp, shape: Shape, iconSize: Dp, kick: Int = 0, onClick: () -> Unit) {
     val anim = com.headunit.launcher.AppLook.anim
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
@@ -332,7 +333,7 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
     val modifier: Modifier = Modifier
     val c = LocalVw.current
     val ctx = LocalContext.current
-    val vol = remember { Volume(ctx) }
+    val vol = remember { MediaVolume(ctx) }
     val surface = c.surface.copy(alpha = 1f)
     val deep = lerp(surface, Color.Black, if (c.dark) 0.38f else 0.07f)
     // (kept: it stays open over turn lists, restarts and pauses until you close it)
@@ -364,9 +365,9 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
                 androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
                 Column(gap(6.dp).width(70.dp).panel(8.dp, RoundedCornerShape(35.dp), surface).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = -1) { press("prev") }
-                    Key(playIcon, playDesc, c.accent, c.onAccent, 58.dp, 65.dp, RoundedCornerShape(20.dp), 36.dp) { press("toggle") }
-                    Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = 1) { press("next") }
+                    MusicKey(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = -1) { press("prev") }
+                    MusicKey(playIcon, playDesc, c.accent, c.onAccent, 58.dp, 65.dp, RoundedCornerShape(20.dp), 36.dp) { press("toggle") }
+                    MusicKey(Icons.Rounded.SkipNext, next, c.tile, c.text, 52.dp, 52.dp, CircleShape, 30.dp, kick = 1) { press("next") }
                     VolumeSlider(vol, true, deep, Modifier.padding(top = 4.dp).size(46.dp, 112.dp)) { touched++ }
                 }
             }
@@ -378,10 +379,10 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
                 androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
                 Column(gap(7.dp).width(76.dp).panel(8.dp, RoundedCornerShape(24.dp), surface).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val w = 64.dp
-                    Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, w, 56.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 32.dp, kick = -1) { press("prev") }
-                    Key(playIcon, playDesc, c.accent, c.onAccent, w, 74.dp, RoundedCornerShape(7.dp), 40.dp) { press("toggle") }
-                    Key(Icons.Rounded.SkipNext, next, c.tile, c.text, w, 56.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 32.dp, kick = 1) { press("next") }
-                    Key(Icons.Rounded.Add, L.t("Volume") + " +", deep, c.text, w, 46.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 28.dp) { touched++; vol.step(1) }
+                    MusicKey(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, w, 56.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 32.dp, kick = -1) { press("prev") }
+                    MusicKey(playIcon, playDesc, c.accent, c.onAccent, w, 74.dp, RoundedCornerShape(7.dp), 40.dp) { press("toggle") }
+                    MusicKey(Icons.Rounded.SkipNext, next, c.tile, c.text, w, 56.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 32.dp, kick = 1) { press("next") }
+                    MusicKey(Icons.Rounded.Add, L.t("Volume") + " +", deep, c.text, w, 46.dp, RoundedCornerShape(20.dp, 20.dp, 7.dp, 7.dp), 28.dp) { touched++; vol.step(1) }
                     Box(Modifier.width(w).height(16.dp), contentAlignment = Alignment.Center) {
                         // how loud it is, as a little bar
                         Canvas(Modifier.size(40.dp, 6.dp)) {
@@ -389,7 +390,7 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
                             drawRoundRect(c.accent, size = Size(size.width * vol.level, size.height), cornerRadius = CornerRadius(size.height / 2))
                         }
                     }
-                    Key(Icons.Rounded.Remove, L.t("Volume") + " −", deep, c.text, w, 46.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 28.dp) { touched++; vol.step(-1) }
+                    MusicKey(Icons.Rounded.Remove, L.t("Volume") + " −", deep, c.text, w, 46.dp, RoundedCornerShape(7.dp, 7.dp, 20.dp, 20.dp), 28.dp) { touched++; vol.step(-1) }
                 }
             }
             }
@@ -409,9 +410,9 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
                     val more: @Composable () -> Unit = {
                         androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
                         Column(Modifier.padding(top = if (up) 8.dp else 6.dp, bottom = if (up) 6.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Key(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(26.dp, 26.dp, 9.dp, 9.dp), 34.dp, kick = -1) { press("prev") }
-                            Key(playIcon, playDesc, c.accent, c.onAccent, 62.dp, 84.dp, RoundedCornerShape(31.dp), 42.dp) { press("toggle") }
-                            Key(Icons.Rounded.SkipNext, next, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(9.dp, 9.dp, 26.dp, 26.dp), 34.dp, kick = 1) { press("next") }
+                            MusicKey(Icons.Rounded.SkipPrevious, prev, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(26.dp, 26.dp, 9.dp, 9.dp), 34.dp, kick = -1) { press("prev") }
+                            MusicKey(playIcon, playDesc, c.accent, c.onAccent, 62.dp, 84.dp, RoundedCornerShape(31.dp), 42.dp) { press("toggle") }
+                            MusicKey(Icons.Rounded.SkipNext, next, c.tile, c.text, 62.dp, 70.dp, RoundedCornerShape(9.dp, 9.dp, 26.dp, 26.dp), 34.dp, kick = 1) { press("next") }
                         }
                     }
                     }
@@ -424,9 +425,9 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
             val more: @Composable () -> Unit = {
                 androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
                 Column(Modifier.width(76.dp).padding(top = if (up) 8.dp else 0.dp, bottom = if (up) 0.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Key(Icons.Rounded.SkipPrevious, prev, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = -1) { press("prev") }
-                    Key(playIcon, playDesc, c.accent, c.onAccent, 64.dp, 86.dp, RoundedCornerShape(32.dp), 42.dp) { press("toggle") }
-                    Key(Icons.Rounded.SkipNext, next, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = 1) { press("next") }
+                    MusicKey(Icons.Rounded.SkipPrevious, prev, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = -1) { press("prev") }
+                    MusicKey(playIcon, playDesc, c.accent, c.onAccent, 64.dp, 86.dp, RoundedCornerShape(32.dp), 42.dp) { press("toggle") }
+                    MusicKey(Icons.Rounded.SkipNext, next, Color.Transparent, c.text, 64.dp, 52.dp, CircleShape, 36.dp, kick = 1) { press("next") }
                     Box(Modifier.size(34.dp, 2.dp).background(c.tile))
                     VolumeSlider(vol, true, deep, Modifier.padding(top = 6.dp).size(46.dp, 104.dp)) { touched++ }
                 }
@@ -453,13 +454,13 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
                     androidx.compose.animation.AnimatedVisibility(open, enter = opening, exit = closing) {
                     Column(gap(8.dp).width(76.dp).panel(8.dp, RoundedCornerShape(38.dp), surface).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Key(Icons.Rounded.SkipPrevious, prev, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = -1) { press("prev") }
+                        MusicKey(Icons.Rounded.SkipPrevious, prev, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = -1) { press("prev") }
                         Box(contentAlignment = Alignment.Center) {
-                            Key(playIcon, playDesc, c.accent, c.onAccent, 66.dp, 66.dp, CircleShape, 32.dp) { press("toggle") }
+                            MusicKey(playIcon, playDesc, c.accent, c.onAccent, 66.dp, 66.dp, CircleShape, 32.dp) { press("toggle") }
                             Canvas(Modifier.size(50.dp)) { drawCircle(c.onAccent, size.minDimension / 2, style = Stroke(3.dp.toPx())) }
                         }
-                        Key(Icons.Rounded.SkipNext, next, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = 1) { press("next") }
-                        Key(Icons.Rounded.VolumeUp, L.t("Volume"), if (volOpen) c.accent else deep, if (volOpen) c.onAccent else c.accent, 56.dp, 56.dp, CircleShape, 30.dp) {
+                        MusicKey(Icons.Rounded.SkipNext, next, deep, c.accent, 56.dp, 56.dp, CircleShape, 32.dp, kick = 1) { press("next") }
+                        MusicKey(Icons.Rounded.VolumeUp, L.t("Volume"), if (volOpen) c.accent else deep, if (volOpen) c.onAccent else c.accent, 56.dp, 56.dp, CircleShape, 30.dp) {
                             touched++; volOpen = !volOpen
                         }
                     }
@@ -476,4 +477,4 @@ private fun Player(prefs: Prefs, design: String, up: Boolean, handle: Modifier, 
 
 /** The player opened, in [design], for the settings. */
 @Composable
-internal fun MusicSample(prefs: Prefs, design: String) { Player(prefs, design, false, Modifier, sample = true) }
+internal fun MusicSample(prefs: Prefs, design: String) { if (design == "7") MusicDialSample() else Player(prefs, design, false, Modifier, sample = true) }

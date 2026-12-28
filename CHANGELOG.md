@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Music while navigating, redesigned: a larger cover in a ring that is the volume. Tap to pause, swipe to skip, turn along the ring for the volume, hold for large buttons that fold away by themselves
+- Map menu as one pill with the compass and Mapbox's logo in it; it opens sideways and can be moved to the other side
+- Rest areas are listed and shown only once switched on, on the warnings page of the trip card, until the end of the route
 - Curve display on country roads: the next curve in its exact shape with how far it is and a comfortable speed, or the next 500 m of road with each curve in its colour. Swipe to change, hold to move (upright screen)
 - Destination card: for the last 500 m the turn card shows your destination and which side of the road it's on
 - Car parks near your destination unfold under it, with the walk from each. Tap for an overview on the map; once parked, the car is remembered and the walk is ready
@@ -95,6 +98,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- The curve display stays up the whole way: with no curve near it shows the road ahead as a grey arrow, and arrows never reach into the ring
+- The music and the map menu glide down when the turn card needs the room and back up afterwards, and never push the round displays aside
 - Arrival times are realistic now: the map service's own times were far too short on fast motorways and long trips. The share added grows with the speed and the length of the trip, with your own correction for short and long trips under Settings, Routes, Vehicle
 - Arriving shows a new card at the top with the driving time, average and time to plan, and buttons to remember the car and save the drive (upright screen)
 - Speed limit source is now under Settings, HUD
@@ -164,6 +169,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- The weather circle no longer disappears while the music player is open
 - Lanes at junctions you cross straight on no longer flicker, and more of them show: at exits along the way, and at motorway splits where they end before the turn itself
 - Speed limit: it stays when the route's data has a short gap with the same limit on both sides
 - Music button: it can be slid right down to the speedometer again, and the weather circle makes way for it

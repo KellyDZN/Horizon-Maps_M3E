@@ -350,6 +350,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** The average speed check you are in (or about to enter), or null. */
     var avgInfo by mutableStateOf<AvgInfo?>(null)
     /** The next motorway services ahead on the route (up to two). */
+    /** Rest areas are only looked for once switched on, on the trip card's page of warnings (upright screen), and until the end of the route. */
+    var servicesOn by mutableStateOf(false)
+        private set
+    private var servicesOnFor: LL? = null
+    fun showServices(on: Boolean) { servicesOn = on; servicesOnFor = if (on) dest?.pos else null; barSig = 0; servicesSig = -1; servicesRetryAt = 0L; if (!on) servicesAhead = emptyList() }
+    private val servicesWanted: Boolean get() = servicesOn || isCar || !(alertsUnderTurn || portraitSheetOn) || !prefs.s(PreferenceKeys.TRIP_BAR, "n5").startsWith("n")
     var servicesAhead by mutableStateOf<List<ServiceAhead>>(emptyList())
     /** Markers for the route bar, and how far along the route you are (updated about once a second). */
     var barEvents by mutableStateOf<List<BarEvent>>(emptyList())
@@ -2356,35 +2362,46 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     // ---- the curves ahead, for the curve display (ui/BendHud.kt)
-    /** The curve you're in or coming to, [dist] metres away (0 in it), and how far along the route you are. */
-    class CurveAhead(val curve: Curves.Curve, val dist: Double, val at: Double)
+    /**
+     * The curve you're in or coming to, [dist] metres away (0 in it), and how far along the route you are. With no [curve] the road is
+     * calm: [shape] is then the road just ahead, [straight] or in a gentle bend, and [dist] how far it is to the next curve. [open]: a country road.
+     */
+    class CurveAhead(val curve: Curves.Curve?, val dist: Double, val at: Double, val shape: FloatArray, val straight: Boolean, val open: Boolean)
     var curveAhead by mutableStateOf<CurveAhead?>(null)
         private set
-    /** Whether the display is up: on a country road with a curve in the next kilometre. */
+    /** Whether the display is up: the whole way, once the route's shape is known. */
     var curveShown by mutableStateOf(false)
         private set
     @Volatile var course: Curves.Course? = null
         private set
     private var courseFor: Route? = null
+    private var courseReady: Route? = null
+    private var calmAt = -1e9; private var calm = FloatArray(0); private var calmStraight = true
 
-    private fun dropCurves() { if (curveShown) curveShown = false; if (curveAhead != null) curveAhead = null; course = null; courseFor = null }
+    private fun dropCurves() { if (curveShown) curveShown = false; if (curveAhead != null) curveAhead = null; course = null; courseFor = null; courseReady = null }
 
     private fun tickCurves(r: Route, progress: Double) {
         if (isCar || walk != null || prefs.s(PreferenceKeys.BEND_HUD, "next") == "off") { if (courseFor != null) dropCurves(); return }
         if (courseFor !== r) {
-            courseFor = r; course = null
-            scope.launch { val c = withContext(Dispatchers.Default) { try { Curves.of(r) } catch (e: Exception) { null } }; if (courseFor === r) course = c }
+            // (the old one stays up until the new route's is worked out, or it would blink)
+            courseFor = r
+            scope.launch { val c = withContext(Dispatchers.Default) { try { Curves.of(r) } catch (e: Exception) { null } }; if (courseFor === r) { course = c; courseReady = r; calmAt = -1e9 } }
         }
         val c = course ?: return
-        // (silent in towns and on motorways)
+        if (courseReady !== r) return
+        if (c.x.size < 3) { if (curveShown) curveShown = false; return }
+        // (in towns and on motorways it only shows the road, in grey)
         val part = r.parts.firstOrNull { progress >= it.from && progress < it.to }
         val open = if (part != null) part.kind == RoadPart.LAND else (limitAt(r, progress) ?: speedLimit)?.let { it > 16.0 && it < 31.0 } ?: r.parts.isEmpty()
         val n = Curves.next(c.curves, progress); val dist = if (n == null) 1e9 else max(0.0, n.start - progress)
-        val show = open && dist < (if (curveShown) 1_100.0 else 900.0)
-        if (show != curveShown) curveShown = show
-        if (!show || n == null) return
         val was = curveAhead
-        if (was == null || was.curve !== n || abs(was.at - progress) >= 3.0) curveAhead = CurveAhead(n, dist, progress)
+        if (n != null && open && dist < (if (was?.curve != null) 1_100.0 else 900.0)) {
+            if (was == null || was.curve !== n || abs(was.at - progress) >= 3.0) curveAhead = CurveAhead(n, dist, progress, n.shape, false, true)
+        } else {
+            if (abs(progress - calmAt) >= 25.0) { calm = Curves.ahead(c, progress); calmStraight = Curves.straight(calm); calmAt = progress }
+            if (was == null || was.curve != null || was.shape !== calm || was.open != open || abs(was.at - progress) >= 5.0) curveAhead = CurveAhead(null, dist, progress, calm, calmStraight, open)
+        }
+        if (!curveShown) curveShown = true
     }
 
     /** What each source says about the road you're on: its limit (m/s), 0 when it has none, and whether it could be asked. */
@@ -5108,7 +5125,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         turnArrowKey = -1; map.setTurnArrow(emptyList())
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
-        sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); barEvents = emptyList()
+        sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); servicesOn = false; servicesOnFor = null; barEvents = emptyList()
         rawServices = emptyList(); servicesFor = null; rawHz = emptyList(); rawAvg = emptyList(); hzWinRoute = null; hzWinEnd = -1.0; avgWinRoute = null; avgWinEnd = -1.0; avgCacheFor = null
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         jamSig = 0; map.showJams(emptyList())
@@ -10064,7 +10081,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         barProgress = progress
         val d = dest
         // motorway services: once per destination, for longer trips
-        if (d != null && servicesFor !== d && !servicesBusy && r.len > 15_000 && now > servicesRetryAt && online()) {
+        if (servicesOn && d != null && servicesOnFor?.let { Geo.dist(it, d.pos) > 500.0 } != false) showServices(false)
+        if (d != null && servicesWanted && servicesFor !== d && !servicesBusy && r.len > 15_000 && now > servicesRetryAt && online()) {
             servicesBusy = true
             val line = RouteExtras.line(r, progress, progress + 400_000.0, 2000.0, 220)
             scope.launch {
@@ -10333,7 +10351,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (one entry per services: the map data often has the same services twice, as the services and as its fuel station or car park,
         // or once per side of the motorway, which showed the same name twice)
         val nextSvc = ArrayList<PoiOnRoute>()
-        for (sv in pl.services.filter { it.off > progress + 150.0 && it.off - progress < 130_000.0 && it.side < 400.0 }.sortedBy { it.off }) {
+        if (servicesWanted) for (sv in pl.services.filter { it.off > progress + 150.0 && it.off - progress < 130_000.0 && it.side < 400.0 }.sortedBy { it.off }) {
             val nm = sv.poi.name.lowercase().replace(Regex("\\b(services|service area|motorway services|moto|welcome break|roadchef|extra)\\b"), "").replace(Regex("[^a-z0-9]"), "")
             if (nextSvc.any { o -> Math.abs(o.off - sv.off) < 2500.0 || (nm.isNotEmpty() && o.poi.name.lowercase().replace(Regex("\\b(services|service area|motorway services|moto|welcome break|roadchef|extra)\\b"), "").replace(Regex("[^a-z0-9]"), "") == nm) }) continue
             nextSvc += sv
@@ -10366,7 +10384,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             for ((i, o) in pl.stops.withIndex()) ev += BarEvent(o, "stop", if (pl.stops.size == via.size) via[i].name else "")
             for ((name, o) in pl.zones) ev += BarEvent(o, "zone", name)
             // (services only with the services card on: switching that off in Settings didn't take them off the bar)
-            if (prefs.b(PreferenceKeys.SERVICESCARD, true)) for (s in pl.services) if (s.side < 400.0) ev += BarEvent(s.off, "services", s.poi.name)
+            if (servicesWanted && (servicesOn || prefs.b(PreferenceKeys.SERVICESCARD, true))) for (s in pl.services) if (s.side < 400.0) ev += BarEvent(s.off, "services", s.poi.name)
         }
         val shown = ev.filter { it.off >= progress - 30.0 && it.off <= r.len }
         var bs = shown.size

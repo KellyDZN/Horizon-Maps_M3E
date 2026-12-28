@@ -73,3 +73,35 @@ internal object BoldGlyphs {
     val jam = bold("M4.6 8.4H11V15.6H4.6ZM13.6 8.4H19.4V15.6H13.6Z", 2.4f)
     val plus = bold(lines = "M12 4.6V19.4M4.6 12H19.4", width = 4f)
 }
+
+/** The player's own signs, solid and round like the rest. */
+internal object MusicGlyphs {
+    val play = bold("M8 5.4L18.6 12L8 18.6Z", 3f)
+    val pause = bold("M7 5.6H8.6V18.4H7ZM15.4 5.6H17V18.4H15.4Z", 3.2f)
+    val next = bold("M5 6.4L13.6 12L5 17.6Z", 2.8f, "M18.8 6V18", 3.4f)
+    val back = bold("M19 6.4L10.4 12L19 17.6Z", 2.8f, "M5.2 6V18", 3.4f)
+    val note = bold("M5.2 17.4A2.5 2.5 0 1 0 10.2 17.4A2.5 2.5 0 1 0 5.2 17.4ZM14.4 15.4A2.5 2.5 0 1 0 19.4 15.4A2.5 2.5 0 1 0 14.4 15.4Z", 1.6f, "M9.8 17V6.4L19 4.4V15", 2.6f)
+}
+
+/** The signs of the map menu. */
+internal object MenuGlyphs {
+    val layers = bold("M12 3.6L20 8L12 12.4L4 8Z", 2.2f, "M4 12.4L12 16.8L20 12.4M4 16.6L12 21L20 16.6", 2.5f)
+    val routes = bold("M4.2 19A2 2 0 1 0 8.2 19A2 2 0 1 0 4.2 19ZM4.2 5A2 2 0 1 0 8.2 5A2 2 0 1 0 4.2 5ZM15.8 5A2 2 0 1 0 19.8 5A2 2 0 1 0 15.8 5Z", 2f, "M6.2 17V7M6.2 15.4C6.2 11.6 17.8 13.6 17.8 7", 2.8f)
+    private const val EYE = "M2.6 12C5.6 7.4 8.6 5.6 12 5.6S18.4 7.4 21.4 12C18.4 16.6 15.4 18.4 12 18.4S5.6 16.6 2.6 12ZM7.8 12A4.2 4.2 0 1 0 16.2 12A4.2 4.2 0 1 0 7.8 12Z"
+    val eye = bold(EYE, 1.8f, "M12 12H12.01", 3.8f)
+    val eyeOff = bold(EYE, 1.8f, "M4.4 3.8L19.6 20.2", 3.2f)
+    val overview = BoldGlyphs.route
+    val plus = BoldGlyphs.plus
+    val minus = bold(lines = "M4.6 12H19.4", width = 4f)
+    val close = bold(lines = "M6 6L18 18M18 6L6 18", width = 3.8f)
+    val save = bold("M6.6 4.2H17.4V19.8L12 16.2L6.6 19.8Z", 2.8f)
+    val reset = bold(lines = "M5.4 9.6A7.4 7.4 0 1 1 4.6 13M5 4.6V9.8H10.2", width = 3f)
+    val menu = bold("M5 5H9V9H5ZM15 5H19V9H15ZM5 15H9V19H5ZM15 15H19V19H15Z", 3.4f)
+    private const val SPEAKER = "M4 9.8H7L11.4 6V18L7 14.2H4Z"
+    val sound = bold(SPEAKER, 2.4f, "M15.4 9.2A4 4 0 0 1 15.4 14.8M18.2 6.2A8.2 8.2 0 0 1 18.2 17.8", 2.5f)
+    val alerts = bold(SPEAKER, 2.4f, "M17.6 6.4V13M17.6 17.6H17.61", 3f)
+    val mute = bold(SPEAKER, 2.4f, "M16 9.4L21 14.6M21 9.4L16 14.6", 2.7f)
+    val demo = bold("M5.6 5H18.4A2 2 0 0 1 20.4 7V17A2 2 0 0 1 18.4 19H5.6A2 2 0 0 1 3.6 17V7A2 2 0 0 1 5.6 5ZM9 7.4V16.6L17 12Z", 2f)
+    val report = bold("M12 4.4L20.8 19.2H3.2ZM10 8.6V14.8H14V8.6ZM10 14.8V18.2H14V14.8Z", 1.8f)
+    val centre = bold("M8.6 12A3.4 3.4 0 1 0 15.4 12A3.4 3.4 0 1 0 8.6 12Z", 1f, "M5.4 12A6.6 6.6 0 1 0 18.6 12A6.6 6.6 0 1 0 5.4 12M12 2.6V5M12 19V21.4M2.6 12H5M19 12H21.4", 2.6f)
+}

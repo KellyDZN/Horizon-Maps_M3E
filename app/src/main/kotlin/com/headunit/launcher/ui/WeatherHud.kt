@@ -81,7 +81,9 @@ import com.headunit.launcher.RouteWeather
 import kotlinx.coroutines.delay
 
 /** Where the two map buttons and the music player are on the screen, and whether the buttons' menu is open: the weather circle keeps clear of them. */
-internal object KeysSpot { var rect by mutableStateOf(Rect.Zero); var open by mutableStateOf(false); var music by mutableStateOf(Rect.Zero) }
+internal object KeysSpot { var rect by mutableStateOf(Rect.Zero); var open by mutableStateOf(false); var music by mutableStateOf(Rect.Zero)
+    /** The map pill's menu, and the music capsule: only one is open at a time. */
+    var menu by mutableStateOf(false); var player by mutableStateOf(false) }
 
 /** What falls: "0,8 mm", "1,5 cm" of snow; inches where degrees are in Fahrenheit. */
 internal fun fallen(v: Double, snow: Boolean, inches: Boolean): String =
@@ -138,7 +140,8 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
             return taken.flatMap { listOf(it.first - tall, it.second) }.filter { free(it) }.minByOrNull { Math.abs(it - want) } ?: want
         }
         // (the opened player can take the whole side: then the circle goes until it's folded again)
-        val blocked = KeysSpot.music.let { m -> m.height > 0f && (m.center.x > wide / 2) == right && y(place).let { at -> at < m.bottom - boxTop && at + tall > m.top - boxTop } }
+        // (only the tall ones of the older designs: with the others it always stays)
+        val blocked = KeysSpot.music.let { m -> m.height > 200f * dens.density && (m.center.x > wide / 2) == right && y(place).let { at -> at < m.bottom - boxTop && at + tall > m.top - boxTop } }
         val glide = remember(mover.landed["wx"]) { androidx.compose.animation.core.Animatable(-1f) }
         val goal = y(place)
         LaunchedEffect(glide, goal) { if (glide.value < 0f || !AppLook.anim) glide.snapTo(goal) else glide.animateTo(goal, spring(0.85f, Spring.StiffnessMediumLow)) }

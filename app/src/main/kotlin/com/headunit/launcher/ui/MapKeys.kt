@@ -77,35 +77,8 @@ import kotlinx.coroutines.delay
  */
 
 /** One button of the opened menu. [compass]: draws the live compass instead of [icon]. */
-private class MapKey(val label: String, val icon: ImageVector?, val tint: Color? = null, val active: Boolean = false,
-                     val compass: Boolean = false, val act: () -> Unit)
-
-// ---- the menu's own icons: round and solid, in the Material 3 Expressive manner ----
-private fun glyph(fill: String? = null, stroke: String? = null, width: Float = 2.8f): ImageVector {
-    val b = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-    if (fill != null) b.addPath(addPathNodes(fill), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black),
-        stroke = SolidColor(Color.Black), strokeLineWidth = 1.2f, strokeLineJoin = StrokeJoin.Round)
-    if (stroke != null) b.addPath(addPathNodes(stroke), stroke = SolidColor(Color.Black), strokeLineWidth = width,
-        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-    return b.build()
-}
-
-private fun dot(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
-
-private object Glyphs {
-    val layers = glyph("M12 3L21 8L12 13L3 8Z", "M3.5 13L12 17.7L20.5 13M3.5 17L12 21.7L20.5 17", 2.4f)
-    val routes = glyph(dot(6f, 19.5f, 2.6f) + dot(6f, 4.5f, 2.6f) + dot(18f, 5.5f, 2.6f), "M6 19V14Q6 11 9 11H15Q18 11 18 8V7M6 14V5")
-    val eye = glyph("M1.5 12Q6 4.5 12 4.5T22.5 12Q18 19.5 12 19.5T1.5 12Z" + dot(12f, 12f, 4.2f) + dot(12f, 12f, 2f))
-    val eyeOff = glyph("M1.5 12Q6 4.5 12 4.5T22.5 12Q18 19.5 12 19.5T1.5 12Z" + dot(12f, 12f, 4.2f), "M4 3L20 21")
-    val overview = glyph(dot(5f, 19f, 2.8f) + "M19 1.5a3.5 3.5 0 0 1 3.5 3.5c0 2.5-3.5 5.5-3.5 5.5s-3.5-3-3.5-5.5a3.5 3.5 0 0 1 3.5-3.5z",
-        "M8 19H15.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16")
-    val plus = glyph(stroke = "M12 4.5V19.5M4.5 12H19.5", width = 4f)
-    val minus = glyph(stroke = "M4.5 12H19.5", width = 4f)
-    val close = glyph(stroke = "M6 6L18 18M18 6L6 18", width = 3.6f)
-    val save = glyph("M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17.5L5 22ZM10.8 5.5H13.2V8.3H16V10.7H13.2V13.5H10.8V10.7H8V8.3H10.8Z")
-    val reset = glyph("M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17.5L5 22ZM8 8.3H16V10.7H8Z")
-    val menu = glyph("M3 3H11V11H3Z" + dot(17f, 7f, 4.2f) + dot(7f, 17f, 4.2f) + "M13 13H21V21H13Z")
-}
+internal class MapKey(val label: String, val icon: ImageVector?, val tint: Color? = null, val active: Boolean = false,
+                     val compass: Boolean = false, val short: String = label, val act: () -> Unit)
 
 /** A wavy round shape for the close button of the pill menu. */
 private val Cookie = GenericShape { size, _ ->
@@ -122,7 +95,7 @@ private val Cookie = GenericShape { size, _ ->
 
 /** The compass needle; the bearing is read only while drawing, so turning the map redraws without recomposing. */
 @Composable
-private fun CompassNeedle(engine: NavEngine, ink: Color, size: androidx.compose.ui.unit.Dp) {
+internal fun CompassNeedle(engine: NavEngine, ink: Color, size: androidx.compose.ui.unit.Dp) {
     val c = LocalVw.current
     val north = remember { androidx.compose.ui.graphics.Path() }
     val south = remember { androidx.compose.ui.graphics.Path() }
@@ -149,13 +122,13 @@ private fun KeyFace(engine: NavEngine, k: MapKey, ink: Color, size: androidx.com
 private fun zoomText(v: Double) = (if (v >= 0) "+" else "") + String.format(java.util.Locale.getDefault(), "%.1f", v)
 
 /**
- * [style]: "column", "cookie" or "sheet". [topPx] and [bottomPx] keep clear of the turn card and the trip values;
+ * [style]: "pillar" (MapPillar.kt: down to [endPx] at most, in a box [across] wide), "column", "cookie" or "sheet". [topPx] and [bottomPx] keep clear of the turn card and the trip values;
  * [home]: with no route, without the buttons that are about one. [hudPx] is the extra room the folded buttons leave for the speed and trip read-outs.
  */
 @Composable
 internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (Boolean) -> Unit, topPx: Float, bottomPx: Float, hudPx: Float,
                      away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onSettings: () -> Unit, onReport: () -> Unit,
-                     modifier: Modifier, home: Boolean = false) {
+                     modifier: Modifier, home: Boolean = false, endPx: Float = 0f, across: Float = 0f) {
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
     val dens = LocalDensity.current
@@ -166,9 +139,38 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(open, touched) { if (open) { delay(10_000L); setOpen(false) } }
     // (the weather circle keeps clear of them)
-    androidx.compose.runtime.SideEffect { KeysSpot.open = open }
+    androidx.compose.runtime.SideEffect { KeysSpot.open = open && style != "pillar" }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KeysSpot.open = false; KeysSpot.rect = androidx.compose.ui.geometry.Rect.Zero } }
     fun tap(act: () -> Unit) { touched++; act() }
+    fun shut(act: () -> Unit): () -> Unit = { setOpen(false); act() }
+    val keys = ArrayList<MapKey>()
+    if ("compass" !in hidden && style != "pillar") keys.add(MapKey(L.t("North up"), null, active = engine.northUp, compass = true) { engine.toggleNorthUp() })
+    keys.add(MapKey(L.t("Layers"), MenuGlyphs.layers, active = optionsOpen, short = L.t("Map"), act = shut(onOptions)))
+    if ("sound" !in hidden) keys.add(MapKey(L.t("Sound"), listOf(MenuGlyphs.sound, MenuGlyphs.alerts, MenuGlyphs.mute)[engine.soundMode.coerceIn(0, 2)], tint = if (engine.soundMode == 2) Bad else null) { engine.cycleSound() })
+    if (!home && "routes" !in hidden) keys.add(MapKey(L.t("Routes"), MenuGlyphs.routes, act = shut { engine.findAlternatives() }))
+    if (!home && "clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
+        if (cleanView == 0) MenuGlyphs.eye else MenuGlyphs.eyeOff, active = cleanView != 0, short = L.t("View"), act = onClean))
+    if (!home && "overview" !in hidden) keys.add(MapKey(L.t("Overview"), MenuGlyphs.overview, act = shut { engine.overview() }))
+    if (!home && engine.route != null && engine.walk == null) keys.add(MapKey(if (engine.simMode != 0) L.t("End demo") else L.t("Demo drive"), MenuGlyphs.demo, active = engine.simMode != 0, short = L.t("Demo"), act = shut { engine.cycleSim() }))
+    if (away) keys.add(MapKey(L.t("Re-centre"), MenuGlyphs.centre, tint = c.accent) { engine.recenter(byUser = true) })
+    if ("report" !in hidden) keys.add(MapKey(L.t("Report"), MenuGlyphs.report, tint = Warn, act = shut(onReport)))
+    // (on the home screen the weather bar has them)
+    if (!home) keys.add(MapKey(L.t("Settings"), BoldGlyphs.gear, short = L.t("Options"), act = shut(onSettings)))
+    // the zoom you set with + and -, kept for every route; with nothing changed the same button takes it back out
+    val changed = kotlin.math.abs(engine.zoomOffset) > 0.01
+    val saved = engine.navZoom
+    val save = if (home || engine.walk != null) null else {
+        val resets = !changed && saved != 0.0
+        MapKey(if (resets) L.t("Reset zoom") else L.t("Save zoom"), if (resets) MenuGlyphs.reset else MenuGlyphs.save,
+            tint = SavedInk, short = L.t(if (resets) "Reset" else "Save")) { engine.saveNavZoom() }
+    }
+    val closer = MapKey(L.t("Closer"), MenuGlyphs.plus) { engine.zoom(1.0) }
+    val further = MapKey(L.t("Further"), MenuGlyphs.minus) { engine.zoom(-1.0) }
+    if (style == "pillar") {
+        // (kept in one order, so a button stays where it was)
+        MapPillar(engine, keys + listOfNotNull(closer, further, save), open, setOpen, { touched++ }, topPx + with(dens) { 8.dp.toPx() }, endPx, across, home, "compass" !in hidden, modifier)
+        return
+    }
     Box(modifier.fillMaxSize()) {
         if (open && style == "cookie") Box(Modifier.fillMaxSize().background(Color(0x7305060A)).clickable { setOpen(false) })
         // where the folded buttons were dragged to: -1000 (just under the turn card) to 1000 (just above the trip read-outs),
@@ -203,7 +205,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                         contentAlignment = Alignment.Center) { CompassNeedle(engine, c.text, 32.dp) }
                     val shape = if ("compass" !in hidden) RoundedCornerShape(8.dp, 8.dp, 28.dp, 28.dp) else RoundedCornerShape(28.dp)
                     Box(Modifier.size(width = 56.dp, height = 60.dp).pressClick { setOpen(true) }.panel(6.dp, shape, c.accent),
-                        contentAlignment = Alignment.Center) { Icon(Glyphs.menu, L.t("More"), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
+                        contentAlignment = Alignment.Center) { Icon(MenuGlyphs.menu, L.t("More"), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
                 }
             }
           }
@@ -218,30 +220,6 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
                 exit = if (anim) androidx.compose.animation.fadeOut(tween(280)) +
                     androidx.compose.animation.scaleOut(tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), targetScale = 0.92f, transformOrigin = from)
                     else androidx.compose.animation.ExitTransition.None) {
-                fun shut(act: () -> Unit): () -> Unit = { setOpen(false); act() }
-                val keys = ArrayList<MapKey>()
-                if ("compass" !in hidden) keys.add(MapKey(L.t("North up"), null, active = engine.northUp, compass = true) { engine.toggleNorthUp() })
-                keys.add(MapKey(L.t("Layers"), Glyphs.layers, active = optionsOpen, act = shut(onOptions)))
-                if ("sound" !in hidden) keys.add(MapKey(L.t("Sound"), soundIcon(engine.soundMode), tint = if (engine.soundMode == 2) Bad else null) { engine.cycleSound() })
-                if (!home && "routes" !in hidden) keys.add(MapKey(L.t("Routes"), Glyphs.routes, act = shut { engine.findAlternatives() }))
-                if (!home && "clean" !in hidden) keys.add(MapKey(if (cleanView == 0) L.t("Full view") else L.t("Map only"),
-                    if (cleanView == 0) Glyphs.eye else Glyphs.eyeOff, active = cleanView != 0, act = onClean))
-                if (!home && "overview" !in hidden) keys.add(MapKey(L.t("Overview"), Glyphs.overview, act = shut { engine.overview() }))
-                if (!home && engine.route != null && engine.walk == null) keys.add(MapKey(if (engine.simMode != 0) L.t("End demo") else L.t("Demo drive"), Icons.Rounded.SmartDisplay, active = engine.simMode != 0, act = shut { engine.cycleSim() }))
-                if (away) keys.add(MapKey(L.t("Re-centre"), Icons.Rounded.MyLocation, tint = c.accent) { engine.recenter(byUser = true) })
-                if ("report" !in hidden) keys.add(MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Warn, act = shut(onReport)))
-                // (on the home screen the weather bar has them)
-                if (!home) keys.add(MapKey(L.t("Settings"), BoldGlyphs.gear, act = shut(onSettings)))
-                // the zoom you set with + and -, kept for every route; with nothing changed the same button takes it back out
-                val changed = kotlin.math.abs(engine.zoomOffset) > 0.01
-                val saved = engine.navZoom
-                val save = if (home || engine.walk != null) null else {
-                    val resets = !changed && saved != 0.0
-                    MapKey(if (resets) L.t("Reset zoom") else L.t("Save zoom"), if (resets) Glyphs.reset else Glyphs.save,
-                        tint = SavedInk) { engine.saveNavZoom() }
-                }
-                val closer = MapKey(L.t("Closer"), Glyphs.plus) { engine.zoom(1.0) }
-                val further = MapKey(L.t("Further"), Glyphs.minus) { engine.zoom(-1.0) }
                 val close = { setOpen(false) }
                 when (style) {
                     "cookie" -> PillMenu(engine, keys + listOfNotNull(closer, further, save), ::tap, close)
@@ -283,7 +261,7 @@ internal fun Modifier.holdToDrag(onStart: () -> Unit, onEnd: () -> Unit, onSlide
     }
 }
 
-private val SavedInk = Color(0xFF6FE08F)
+internal val SavedInk = Color(0xFF6FE08F)
 private val SavedFill = Color(0xFF213B37)
 
 private fun segment(i: Int, n: Int) = RoundedCornerShape(
@@ -307,7 +285,7 @@ private fun ColumnMenu(engine: NavEngine, keys: List<MapKey>, zoom: List<MapKey>
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) { group(keys) }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { group(zoom) }
         Box(Modifier.size(56.dp).pressClick { close() }.panel(6.dp, CircleShape, Bad), contentAlignment = Alignment.Center) {
-            Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(MenuGlyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -331,7 +309,7 @@ private fun PillMenu(engine: NavEngine, keys: List<MapKey>, tap: (() -> Unit) ->
             }
         }
         Box(Modifier.size(64.dp).clip(Cookie).background(Bad).clickable { close() }, contentAlignment = Alignment.Center) {
-            Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(28.dp))
+            Icon(MenuGlyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -346,7 +324,7 @@ private fun SheetMenu(engine: NavEngine, keys: List<MapKey>, closer: MapKey, fur
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(L.t("Map"), color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
             Box(Modifier.size(44.dp).clip(CircleShape).background(Bad).clickable { close() }, contentAlignment = Alignment.Center) {
-                Icon(Glyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(MenuGlyphs.close, L.t("Close"), tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -380,10 +358,11 @@ private fun SheetMenu(engine: NavEngine, keys: List<MapKey>, closer: MapKey, fur
 @Composable
 internal fun MapKeysSample(engine: NavEngine, style: String) {
     val c = LocalVw.current
-    val keys = remember(L.locale) { listOf(MapKey(L.t("Compass"), null, compass = true, act = {}), MapKey(L.t("Map"), Glyphs.layers, active = true, act = {}), MapKey(L.t("Report"), Icons.Rounded.Warning, tint = Color(0xFFFFB020), act = {}),
-        MapKey(L.t("Overview"), Glyphs.overview, act = {})) }
-    val plus = MapKey("+", Glyphs.plus, act = {}); val minus = MapKey("−", Glyphs.minus, act = {})
+    val keys = remember(L.locale) { listOf(MapKey(L.t("Compass"), null, compass = true, act = {}), MapKey(L.t("Map"), MenuGlyphs.layers, active = true, act = {}), MapKey(L.t("Report"), MenuGlyphs.report, tint = Color(0xFFFFB020), act = {}),
+        MapKey(L.t("Overview"), MenuGlyphs.overview, act = {})) }
+    val plus = MapKey("+", MenuGlyphs.plus, act = {}); val minus = MapKey("−", MenuGlyphs.minus, act = {})
     when (style) {
+        "pillar" -> MapPillarSample(engine, listOf(keys[1], MapKey(L.t("Sound"), MenuGlyphs.sound, act = {}), MapKey(L.t("Routes"), MenuGlyphs.routes, act = {}), MapKey(L.t("View"), MenuGlyphs.eye, act = {}), keys[2], MapKey(L.t("Demo"), MenuGlyphs.demo, act = {}), plus, minus))
         "cookie" -> PillMenu(engine, keys, {}, {})
         "sheet" -> SheetMenu(engine, keys, plus, minus, 0.0, {}, {})
         "stock" -> Column(Modifier.panel(6.dp, RoundedCornerShape(26.dp), c.surface), horizontalAlignment = Alignment.CenterHorizontally) {

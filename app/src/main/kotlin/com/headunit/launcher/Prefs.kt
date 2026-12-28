@@ -303,6 +303,9 @@ internal object PreferenceKeys {
     /** Where the round displays are, from the bottom up: "speed,wx|trip" (left|right); empty: worked out from the other settings. */
     const val HUD_SPOTS = "hudspots"
     const val MUSIC_SIDE = "musicside"
+    /** The map menu as one pill: which side it's on, and how far down (thousandths of the way). */
+    const val KEYS_SIDE = "keysside"
+    const val KEYS_PLACE = "keysplace"
     /** The weather's card under the turn card: whether it looks like the cameras' ("" yes, "own" not), and its own form and line. */
     const val CARD_SAME = "cardsame"
     const val WX_CARD = "wxcard"
@@ -733,7 +736,7 @@ class Prefs(ctx: Context) {
         }.also { RAW = it }
     }
     private val states get() = STATES
-    init { DeviceClass.init(ctx); AppLook.prefs = this }
+    init { DeviceClass.init(ctx); AppLook.prefs = this; ForkDefaults.renew(this) }
 
     private companion object {
         val LOCK = Any()

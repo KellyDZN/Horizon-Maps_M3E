@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,8 +47,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * The curve display on country roads: the next curve in its exact shape with how far it is and a comfortable speed ("next"), or the
- * next 500 m of road with each curve in its colour ("road"). Swiped, it changes to the other; held, it's moved like the others.
+ * The curve display: on country roads the next curve in its exact shape with how far it is and a comfortable speed ("next"), or the
+ * next 500 m of road with each curve in its colour ("road"). With no curve near, in towns and on
+ * motorways, the road ahead in grey. Swiped, it changes to the other; held, it's moved like the others.
  */
 
 internal fun bendStyle(prefs: Prefs): String = prefs.s(PreferenceKeys.BEND_HUD, "next").let { if (it == "road" || it == "off") it else "next" }
@@ -85,7 +87,8 @@ private fun Live(engine: NavEngine, style: String) {
     if (now != null) held[0] = now
     val a = now ?: held[0] ?: return
     val course = engine.course
-    if (style == "road" && course != null) RoadFace(a.curve, a.dist, course, a.at.toFloat(), engine.imperial) else NextFace(a.curve, a.dist, engine.imperial)
+    if (style == "road" && course != null) RoadFace(a.curve, a.dist, course, a.at.toFloat(), engine.imperial)
+    else NextFace(a.curve, a.shape, a.dist, if (!a.open) "–" else if (a.straight) L.t("straight") else L.t("gentle"), engine.imperial)
 }
 
 @Composable
@@ -101,32 +104,39 @@ internal fun BendSample(style: String) {
     val tight = remember { val s = FloatArray(32); var h = 0f; for (i in 1 until 16) { if (i in 4..11) h -= 16f; s[i * 2] = s[i * 2 - 2] + 8f * sin(h / 57.3f); s[i * 2 + 1] = s[i * 2 - 1] + 8f * cos(h / 57.3f) }
         Curves.Curve(0.0, 90.0, 11.2, Curves.TIGHT, false, false, s) }
     Box(Modifier.size(104.dp).background(surface, CircleShape).drawBehind { drawCircle(lerp(surface, c.text, 0.1f), (size.width - 1.4.dp.toPx()) / 2, style = Stroke(1.4.dp.toPx())) }) {
-        if (style == "road") RoadFace(course.curves[0], 120.0, course, 10f, false) else NextFace(tight, 120.0, false)
+        if (style == "road") RoadFace(course.curves[0], 120.0, course, 10f, false) else NextFace(tight, tight.shape, 120.0, "", false)
     }
 }
 
 private fun speedOf(mps: Double, imperial: Boolean) = "~${(Math.round(mps * (if (imperial) 2.23694 else 3.6) / 5.0) * 5)}"
 
-/** The next curve: a ring that fills as it comes closer, its shape as an arrow, how far it is, and a comfortable speed. */
+/** With no curve near: the arrow and the ring's figures in this grey. */
+private val Calm = Color(0xFF83838E)
+
+/**
+ * The next curve: a ring that fills as it comes closer, its shape as an arrow, how far it is, and a comfortable speed. With no [curve]
+ * near, the road just ahead ([shape]) in grey, with how far the next curve is and [word] for what the road does.
+ */
 @Composable
-private fun NextFace(curve: Curves.Curve, dist: Double, imperial: Boolean) {
-    val c = LocalVw.current; val ink = Inks[curve.level].read(); val dark = lerp(Color.Black, Inks[curve.level], 0.5f)
-    val fill by animateFloatAsState((1f - dist.toFloat() / 500f).coerceIn(0.04f, 1f), if (AppLook.anim) tween(400, easing = LinearEasing) else snap(), label = "near")
+private fun NextFace(curve: Curves.Curve?, shape: FloatArray, dist: Double, word: String, imperial: Boolean) {
+    val c = LocalVw.current; val anim = AppLook.anim
+    val tint = curve?.let { Inks[it.level] } ?: Calm
+    val color = animateColorAsState(tint, if (anim) tween(260) else snap(), label = "tint"); val ink = tint.read()
+    val fill = animateFloatAsState(if (curve == null) 0f else (1f - dist.toFloat() / 500f).coerceIn(0.04f, 1f), if (anim) tween(400, easing = LinearEasing) else snap(), label = "near")
+    val fit = remember(shape) { Curves.fit(shape, ARROW) }
     Box(Modifier.size(104.dp)) {
         Canvas(Modifier.size(104.dp)) {
             dialArc(c.tile, -135f, 135f, 43f, 9f)
-            val to = -135f + 270f * fill
-            dialArc(dark, -135f, to, 43f, 9f); dialArc(Inks[curve.level], -135f, to, 43f, 6.4f)
+            if (fill.value > 0.02f) {
+                val to = -135f + 270f * fill.value
+                dialArc(lerp(Color.Black, color.value, 0.5f), -135f, to, 43f, 9f); dialArc(color.value, -135f, to, 43f, 6.4f)
+            }
         }
         Box(Modifier.size(104.dp).drawWithCache {
-            val u = size.width / 104f; val lw = 6.4f; val s = curve.shape; val n = s.size / 2
-            // (into 50 x 42 with the arrow's head and the line's own width taken off)
-            var x0 = 1e9f; var x1 = -1e9f; var y0 = 1e9f; var y1 = -1e9f
-            for (i in 0 until n) { x0 = min(x0, s[i * 2]); x1 = max(x1, s[i * 2]); y0 = min(y0, s[i * 2 + 1]); y1 = max(y1, s[i * 2 + 1]) }
-            val pad = lw * 1.35f * 2; val k = min((50f - pad) / max(x1 - x0, 1f), (43f - pad) / max(y1 - y0, 1f)) * u
-            val cx = 52f * u - (x0 + x1) / 2 * k; val cy = 36f * u + (y0 + y1) / 2 * k
-            fun px(i: Int) = cx + s[i * 2] * k
-            fun py(i: Int) = cy - s[i * 2 + 1] * k
+            // (as large as goes in without touching the ring, the arrow's head and its edge counted)
+            val u = size.width / 104f; val lw = ARROW; val s = shape; val n = s.size / 2
+            fun px(i: Int) = (fit.x + s[i * 2] * fit.k) * u
+            fun py(i: Int) = (fit.y - s[i * 2 + 1] * fit.k) * u
             val line = Path().apply { moveTo(px(0), py(0)); for (i in 1 until n) lineTo(px(i), py(i)) }
             // the way it leaves, from its last few points
             var j = n - 2; while (j > 0 && hypot(px(n - 1) - px(j), py(n - 1) - py(j)) < 5 * u) j--
@@ -136,18 +146,22 @@ private fun NextFace(curve: Curves.Curve, dist: Double, imperial: Boolean) {
             fun st(w: Float) = Stroke(w * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val wide = st(lw + 2f); val thin = st(lw); val headWide = st(lw * 0.5f + 2f); val headThin = st(lw * 0.5f)
             onDrawBehind {
+                val col = color.value; val dark = lerp(Color.Black, col, 0.5f)
                 drawPath(line, dark, style = wide); drawPath(head, dark, style = headWide)
-                drawPath(line, Inks[curve.level], style = thin); drawPath(head, Inks[curve.level]); drawPath(head, Inks[curve.level], style = headThin)
+                drawPath(line, col, style = thin); drawPath(head, col); drawPath(head, col, style = headThin)
             }
         })
-        DialText(if (dist <= 0.0) L.t("Now") else Geo.fmtDist(dist, imperial), 14.5f, c.text, Modifier.centreAt(66f))
-        FootPill(speedOf(curve.mps, imperial), ink, 15f, 46f, 23f, Modifier.centreAt(87f))
+        // (nothing to count down to on the last stretch without a curve)
+        if (dist < 1e8) DialText(if (dist <= 0.0) L.t("Now") else Geo.fmtDist(dist, imperial), 14.5f, if (curve == null) lerp(c.text, c.sub, 0.45f) else c.text, Modifier.centreAt(66f))
+        if (curve != null) FootPill(speedOf(curve.mps, imperial), ink, 15f, 46f, 23f, Modifier.centreAt(87f))
+        else FootPill(word, c.sub, 14.5f, 58f, 22f, Modifier.centreAt(87f))
     }
 }
+private const val ARROW = 6.4f
 
 /** The next 500 m of road: you at the bottom of it, each curve in its colour. */
 @Composable
-private fun RoadFace(next: Curves.Curve, dist: Double, course: Curves.Course, at: Float, imperial: Boolean) {
+private fun RoadFace(next: Curves.Curve?, dist: Double, course: Curves.Course, at: Float, imperial: Boolean) {
     val c = LocalVw.current
     val glide by animateFloatAsState(at, if (AppLook.anim) tween(450, easing = LinearEasing) else snap(), label = "along")
     // (redrawn every two metres and no more often)
@@ -170,7 +184,10 @@ private fun RoadFace(next: Curves.Curve, dist: Double, course: Curves.Course, at
                 xs[n] = x; ys[n] = y; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); n++
             }
             if (n < 2) return@Canvas
-            val k = min(56f / max(x1 - x0, 1f), 58f / max(y1 - y0, 1f)).coerceAtMost(0.16f) * u
+            var k = min(56f / max(x1 - x0, 1f), 58f / max(y1 - y0, 1f)).coerceAtMost(0.16f) * u
+            // (and inside the display's round edge, its line's width counted)
+            var far = 0f; for (i in 0 until n) far = max(far, hypot((xs[i] - (x0 + x1) / 2) * k, (ys[i] - (y0 + y1) / 2) * k + 10f * u))
+            if (far > 43f * u) k *= 43f * u / far
             val cx = 52f * u - (x0 + x1) / 2 * k; val cy = 42f * u + (y0 + y1) / 2 * k
             fun px(i: Int) = cx + xs[i] * k
             fun py(i: Int) = cy - ys[i] * k
@@ -192,7 +209,7 @@ private fun RoadFace(next: Curves.Curve, dist: Double, course: Curves.Course, at
             arrow.rewind(); arrow.moveTo(ax, ay - 11f * u); arrow.lineTo(ax + 8.5f * u, ay + 9f * u); arrow.quadraticTo(ax, ay + 5f * u, ax - 8.5f * u, ay + 9f * u); arrow.close()
             drawPath(arrow, Color.Black, style = Stroke(4f * u, join = StrokeJoin.Round)); drawPath(arrow, Color.White); drawPath(arrow, Color.White, style = Stroke(1.2f * u, join = StrokeJoin.Round))
         }
-        FootPill(if (dist <= 0.0) L.t("Now") else Geo.fmtDist(dist, imperial), Inks[next.level].read(), 14.5f, 52f, 23f, Modifier.centreAt(87f))
+        FootPill(if (dist > 1e8) "–" else if (dist <= 0.0) L.t("Now") else Geo.fmtDist(dist, imperial), if (next != null) Inks[next.level].read() else c.sub, 14.5f, 52f, 23f, Modifier.centreAt(87f))
     }
 }
 private const val POINTS = 51

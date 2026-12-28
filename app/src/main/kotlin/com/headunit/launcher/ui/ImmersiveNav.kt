@@ -854,7 +854,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         }
         // Mapbox's logo in a pill at the top right (unless another corner is picked in Settings): under the weather bar, or under the turn
         // card on a route; the map buttons keep below it
-        val brandAt = if (engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
+        // (the map menu as one pill has the logo inside it)
+        val pillar = engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar" && !previewing && !walking && (sheetMode || (routeSheet && routing))
+        val brandAt = if (pillar || engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
             else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() }
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
@@ -914,7 +916,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { engine.hudCover = 0.0 } }
         HudPlaces(mover, Modifier.zIndex(11f))
         // (the upright home screen has the same buttons as a route, unless the original ones are picked; they stay with the sheet open)
-        val homeKeys = sheetMode && !walking && engine.prefs.s(PreferenceKeys.MAP_KEYS, "column") != "stock"
+        val homeKeys = sheetMode && !walking && engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") != "stock"
         if (!previewing && (!sheetOpenUp || homeKeys)) {
             val buttonBaseDensity = LocalDensity.current
             // just two buttons on the map: the compass and map options. 3D / 2D and sound are at the top of map options, voice and sound
@@ -978,7 +980,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             // Settings > HUD > Map buttons while navigating: the dock or the tiles above the trip values, or the usual column
             var keysOpen by remember { mutableStateOf(false) }
             BackHandler(enabled = keysOpen) { keysOpen = false }
-            val keysStyle = engine.prefs.s(PreferenceKeys.MAP_KEYS, "column")
+            val keysStyle = engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar")
             val newKeys = (routeSheet && routing && keysStyle != "stock") || homeKeys
             LaunchedEffect(railMore) { if (railMore) { delay(8_000L); railMore = false } }
             val railFolded = railFolds && !railMore
@@ -1030,9 +1032,14 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 val lift = if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else if (!homeKeys) hudReservePx.toFloat()
                     // (the speed at the bottom of the same side, driving with no route: above it)
                     else if (!sheetOpenUp && speedTopPx > 0 && speedRightPx > boxW / 2f) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f
-                androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(5f),
+                // (as one pill: down to just above the round displays of its side, the weather among them, so it never moves one)
+                val keysRight = engine.prefs.s(PreferenceKeys.KEYS_SIDE, "right") != "left"
+                val keysTop1 = if (homeKeys) keysTop else maxOf(keysTop, (if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx) - boxTopPx)
+                val keysEnd = boxH - gapPx - (if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
+                    else maxOf(sheetPx.toFloat(), tripPx + (if (spots != null) stacked(if (keysRight) spots.right else spots.left) else 0f)))
+                androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(if (keysOpen && keysStyle == "pillar") 8f else 5f),
                     enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
-                    MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, keysTop, tripPx.toFloat(), lift, away, sheet, cleanView,
+                    MapKeys(engine, keysStyle, keysOpen, { keysOpen = it }, if (keysStyle == "pillar") keysTop1 else keysTop, tripPx.toFloat(), lift, away, sheet, cleanView,
                         onClean = {
                             cleanView = if (cleanView == 0) 2 else 0
                             engine.prefs.put(PreferenceKeys.CLEAN_VIEW, cleanView)
@@ -1040,7 +1047,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         onOptions = { quickReportOpen = false; sheet = !sheet },
                         onReport = { sheet = false; quickReportOpen = !quickReportOpen },
                         onSettings = { sheet = false; onSettings() },
-                        modifier = Modifier, home = homeKeys)
+                        modifier = Modifier, home = homeKeys, endPx = keysEnd, across = boxW)
                 }
             } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
                 val rail: @Composable (List<@Composable () -> Unit>) -> Unit = { part ->
@@ -1366,7 +1373,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // space at the bottom between the trip card and the speedometer; where that's too narrow (or on a portrait screen, or with
         // the trip card in the middle) it sits just above the trip card instead
         val mediaOn = engine.prefs.b(PreferenceKeys.MEDIA_BAR, false)
-        val musicDesign = engine.prefs.s(PreferenceKeys.MUSIC_HUD, "5")
+        val musicDesign = engine.prefs.s(PreferenceKeys.MUSIC_HUD, "7")
         FollowMedia(mediaOn || musicDesign != "off")
         // ---- the music button under the turn card (upright screen, while navigating, while something plays or did a moment ago)
         if (musicDesign != "off" && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
@@ -1384,9 +1391,19 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     else if (speedAtEff == "left" && speedTopPx > 0) y = minOf(y, speedTopPx - (if (speedFlush(engine)) 8f else 26f * hudSize).dp.toPx())
                     y
                 }
+                if (musicDesign == "7") {
+                    // (above all the round displays of its side, the weather too: it moves none of them)
+                    val end = if (spotsNow != null) boxH - tripPx - gapPx - stacked(if (musicRight) spotsNow.right else spotsNow.left) else stopPx
+                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx, end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(3f).graphicsLayer { alpha = 1f - gone() }) { toRight ->
+                        engine.prefs.put(PreferenceKeys.MUSIC_SIDE, if (toRight) "right" else "left")
+                        // (never both on one side: the map menu goes to the other one)
+                        if (engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar") engine.prefs.put(PreferenceKeys.KEYS_SIDE, if (toRight) "left" else "right")
+                    }
+                } else {
                 val stop = (with(dens) { stopPx.toDp() } - top).coerceIn(0.dp, room.coerceAtLeast(0.dp))
                 MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, musicRight, boxW - with(dens) { 28.dp.toPx() },
                     Modifier.align(if (musicRight) Alignment.TopEnd else Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = 1f - gone() }.padding(start = 14.dp, end = 14.dp, top = top))
+                }
             }
         }
         // ---- the weather on the way: a circle at the side, a card when it's tapped (upright screen, while navigating)
