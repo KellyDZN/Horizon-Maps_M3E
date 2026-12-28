@@ -20,6 +20,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -256,7 +257,7 @@ private fun DialDisc(right: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, 
             Box(Modifier.align(corner).at({ mid() - 32f }, { mid() - 32f }).size(64.dp).graphicsLayer {
                 val q = go.value.coerceIn(0f, 1f); val s = mix(1f, 55f / 64f, go.value); scaleX = s; scaleY = s
                 shape = RoundedCornerShape(mix(32f, mix(19f, 20f, q), maxOf(paused.value, q).coerceIn(0f, 1f)).dp); clip = true
-            }.background(track).then(if (open && !sample) Modifier.pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures { buzz(HapticFeedbackType.TextHandleMove); setOpen(false) } } else Modifier), contentAlignment = Alignment.Center) {
+            }.background(track).then(if (open && !sample) Modifier.pointerInput(Unit) { detectTapGestures { buzz(HapticFeedbackType.TextHandleMove); setOpen(false) } } else Modifier), contentAlignment = Alignment.Center) {
                 val art = MediaNow.art
                 Icon(MusicGlyphs.next, null, tint = c.accent, modifier = Modifier.size(30.dp).graphicsLayer { val s = hand.swipe.value; alpha = (kotlin.math.abs(s) / 40f).coerceIn(0f, 1f); scaleX = if (s > 0f) -1f else 1f })
                 Box(Modifier.size(64.dp).graphicsLayer { translationX = hand.swipe.value * density; rotationZ = hand.swipe.value * 0.12f }.background(c.tile), contentAlignment = Alignment.Center) {
