@@ -142,7 +142,7 @@ internal fun rememberDocked(engine: NavEngine): Float {
     val sample = LocalWarnSample.current
     if (sample != null) return if (sample.look == "dock") 1f else 0f
     if (LocalSampleDesign.current != null || engine.isCar) return 0f
-    val on by remember(engine) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || wayWarning(engine) != null)
+    val on by remember(engine) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || engine.avgInfo != null || wayWarning(engine) != null)
         if (warn) warnForm(engine.prefs, false) == "dock" else if (parksUp(engine)) true else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
     val g by animateFloatAsState(if (on) 1f else 0f, if (AppLook.anim) spring(0.9f, 420f) else snap(), label = "dock")
     return g.coerceIn(0f, 1f)
@@ -164,11 +164,13 @@ internal fun WarnCards(engine: NavEngine, canDock: Boolean = true) {
     // (car parks near the destination: once there's no warning up, and before the weather)
     val parks by remember(engine) { derivedStateOf { parksUp(engine) } }
     val wx = if (parks) null else WayWx.now
+    val avg = if (cards) engine.avgInfo else null
+    Unfold(avg, if (dock) 4.dp else 8.dp) { AvgFace(engine, it, dock, edge, way == null && note == null && !(wx != null && wxDock)) }
     Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, note == null && !(wx != null && wxDock)) }
     Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge, !(wx != null && wxDock)) }
-    if (canDock) Unfold(if (parks && way == null && note == null) "parks" else null, 4.dp) { ParkList(engine) }
+    if (canDock) Unfold(if (parks && way == null && note == null && avg == null) "parks" else null, 4.dp) { ParkList(engine) }
     // (with a warning up the weather is only a slim line under it)
-    val slim = way != null || note != null
+    val slim = way != null || note != null || avg != null
     Unfold(wx, if (wxDock) 4.dp else 8.dp) { if (slim) WxLine(engine, it, wxDock) else WxFace(engine, it, wxDock, wxEdge) }
 }
 
@@ -294,6 +296,37 @@ private fun WarnFace(engine: NavEngine, way: WayWarning, dock: Boolean, edge: St
             }
         }
         if (w.limit > 0) LimitDisc(w.limit, hot)
+    }
+}
+
+/** An average speed check: how far to it, or in it your average in a ring that fills along the way, what's left of it and the speed that keeps you under. */
+@Composable
+private fun AvgFace(engine: NavEngine, a: com.headunit.launcher.AvgInfo, dock: Boolean, edge: String, last: Boolean) {
+    val c = LocalVw.current; val k = if (engine.imperial) 2.23694 else 3.6; val unit = if (engine.imperial) "mph" else "km/h"
+    val lim = a.limitMs?.let { (Math.round(it * k / 5.0) * 5).toInt() } ?: 0
+    val colour = if (a.ahead) Color(WarnArt.colour(WazeLink.CAMERA)) else if (a.over) Bad else Good
+    val far = if (a.ahead) (1 - a.toStartM / 1200.0).toFloat().coerceIn(0f, 1f) else if (a.lenM > 50) (1 - a.leftM / a.lenM).toFloat().coerceIn(0f, 1f) else 0f
+    val ring = animateFloatAsState(far, if (AppLook.anim) tween(900) else snap(), label = "avg"); val track = lerp(c.tile, c.text, 0.05f).copy(alpha = 1f); val ink = colour.read()
+    val safe = a.safeMs; val most = a.limitMs
+    val say = when {
+        a.ahead || safe == null || most == null -> L.t("Average speed check")
+        safe <= 0.5 || Math.floor(safe * k) < Math.round(most * k) - 25 -> L.t("Slow down to bring your average back under")
+        Math.floor(safe * k) < Math.round(most * k) -> L.t("Keep under {0} {1} for the rest", Math.floor(safe * k).toInt(), unit)
+        else -> L.t("Average speed check")
+    }
+    Row(Modifier.fillMaxWidth().edged(colour, edge, dock, last) { 1f }.heightIn(min = 82.dp).padding(start = 10.dp, end = 15.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).drawBehind {
+            val w = 6.dp.toPx()
+            drawCircle(track, (size.minDimension - w) / 2, style = Stroke(w))
+            drawArc(ink, -90f, 360f * ring.value, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+        }, contentAlignment = Alignment.Center) {
+            if (a.ahead) Tight("Ø", 27.sp, ink) else Column(horizontalAlignment = Alignment.CenterHorizontally) { Tight("${Math.round(a.avgMs * k)}", 21.sp, ink); Tight("Ø $unit", 9.5.sp, c.sub, FontWeight.Bold) }
+        }
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+            Far(Geo.fmtDist(if (a.ahead) a.toStartM else a.leftM, engine.imperial), 30.sp, c.text)
+            androidx.compose.material3.Text(say, color = lerp(c.sub, c.text, 0.75f), fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (lim > 0) LimitDisc(lim, a.over)
     }
 }
 

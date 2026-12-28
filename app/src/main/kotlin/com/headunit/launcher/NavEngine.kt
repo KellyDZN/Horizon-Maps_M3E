@@ -42,7 +42,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         }
     }
-    fun wazeBeep() = chime(android.media.ToneGenerator.TONE_PROP_BEEP2)
+    /** [kind]: what Waze warns about; its tone is kept quiet where the settings say so. */
+    fun wazeBeep(kind: Int = WazeLink.CAMERA) {
+        val how = when (kind) { WazeLink.CAMERA -> PreferenceKeys.CAM_HOW; WazeLink.JAM -> PreferenceKeys.JAM_HOW; else -> PreferenceKeys.WORKS_HOW }
+        if (prefs.warnHow(how) != "silent") chime(android.media.ToneGenerator.TONE_PROP_BEEP2)
+    }
     /** Place searches run here, apart from everything else, so one stuck on a slow server can just be left behind. */
     private val searchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -497,7 +501,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var avgOverWarned = false
     private val avgAlerted = HashSet<Long>()
     private val hzAlerted = HashSet<String>()
-    private var lastBumpAt = 0L
     /** Which speed bumps the map is showing (see the hazard checks), so the list is only sent when it changes. */
     private var bumpsShownSig = 0
     private var crossShownSig = 0
@@ -5221,7 +5224,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         turnArrowKey = -1; map.setTurnArrow(emptyList())
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
-        sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); servicesOn = false; servicesOnFor = null; barEvents = emptyList()
+        sessionAvoid.clear(); closuresAvoided.clear(); roadSigns = emptyList(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); servicesOn = false; servicesOnFor = null; barEvents = emptyList()
         rawServices = emptyList(); servicesFor = null; rawHz = emptyList(); rawAvg = emptyList(); hzWinRoute = null; hzWinEnd = -1.0; avgWinRoute = null; avgWinEnd = -1.0; avgCacheFor = null
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         jamSig = 0; map.showJams(emptyList())
@@ -8383,12 +8386,16 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
     }
 
+    /** Schools, level crossings and average speed checks near ahead, as signs on the map (kinds 9 to 11 of its hazard icons). */
+    private var roadSigns: List<Pair<LL, Int>> = emptyList()
+
     /** Pushes the camera, roadworks and closure icons for what is still ahead on the route (only when something changed). */
     private fun pushHazards(progress: Double) {
         hzProgress = progress
         val list = ArrayList<Pair<LL, Int>>()
         if (prefs.b(PreferenceKeys.HAZARD_ICONS, true)) {
             for (r in reportsActive()) list += r.pos to reportIcon(r.kind)
+            if (route != null) list.addAll(roadSigns)
             // other drivers' reports (already grouped and capped, see sharedTick)
             list.addAll(sharedMarkers)
             val shown = HashSet<String>()
@@ -8501,7 +8508,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val mins = next.first.delaySec / 60
             val sx = if (mins >= 2) L.t(", about {0} minutes delay", mins) else ""
             raiseAlert(if (next.first.cat == "jam") "jam" else "incident", L.t("{0} ahead, {1}", L.t(next.third), Geo.fmtDist(d, imperial)) + sx, 7000)
-            speak(L.t("{0} ahead in {1}{2}", L.t(next.third), Geo.spoken(d, imperial), sx), true)
+            val how = if (next.first.cat == "jam") PreferenceKeys.JAM_HOW else PreferenceKeys.WORKS_HOW
+            if (prefs.warnSays(how)) speak(L.t("{0} ahead in {1}{2}", L.t(next.third), Geo.spoken(d, imperial), sx), true) else if (prefs.warnTone(how)) chime()
         }
     }
 
@@ -10213,7 +10221,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val bumpOn = prefs.b(PreferenceKeys.BUMPS, true)
         val zebraOn = prefs.b(PreferenceKeys.ZEBRAS, true)
         val stopSignsOn = prefs.b(PreferenceKeys.STOP_SIGNS, true)
-        val wantHz = bumpOn || prefs.b(PreferenceKeys.SCHOOLS, true) || prefs.b(PreferenceKeys.AVGZONES, true) || zebraOn || stopSignsOn
+        val wantHz = bumpOn || prefs.b(PreferenceKeys.SCHOOLS, true) || prefs.b(PreferenceKeys.AVGZONES, true) || prefs.b(PreferenceKeys.RAILFORD, true) || zebraOn || stopSignsOn
         // (a new route after a reroute is looked up again, but not more than once every 45 seconds)
         if (wantHz && !hzBusy && (progress + 6000.0 > hzWinEnd || (hzWinRoute !== r && now - hzLastAt > 45_000L)) && now > hzRetryAt && online()) {
             hzBusy = true; hzLastAt = now
@@ -10321,9 +10329,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     avgInId = cur.def.id; avgInRoute = r
                     avgIn = cur; avgEnterAt = now; avgEnterProg = progress; avgOverWarned = false
                     if (avgAlerted.add(cur.def.id)) {
-                        chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
+                        if (prefs.warnTone(PreferenceKeys.AVG_HOW)) chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
                         raiseAlert("avg", L.t("Average speed check for {0}", Geo.fmtDist(cur.end - progress, imperial)), 6000)
-                        speak(L.t("Average speed check for {0}", Geo.spoken(cur.end - progress, imperial)), true)
+                        if (prefs.warnSays(PreferenceKeys.AVG_HOW)) speak(L.t("Average speed check for {0}", Geo.spoken(cur.end - progress, imperial)), true)
                     }
                 }
                 avgLastProg = progress
@@ -10337,8 +10345,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val over = lim != null && secs > 15.0 && avg > lim + 0.45
                 if (over && !avgOverWarned) {
                     avgOverWarned = true
-                    chime(android.media.ToneGenerator.TONE_PROP_BEEP2)
-                    speak(L.t("Your average speed is over the limit"), true)
+                    if (prefs.warnTone(PreferenceKeys.AVG_HOW)) chime(android.media.ToneGenerator.TONE_PROP_BEEP2)
+                    if (prefs.warnSays(PreferenceKeys.AVG_HOW)) speak(L.t("Your average speed is over the limit"), true)
                 } else if (!over && lim != null && avg < lim - 0.5) avgOverWarned = false
                 // the speed you can do for the rest of the zone and still average under the limit: the time the whole zone may take
                 // at the limit, less the time used so far, spread over what's left
@@ -10354,9 +10362,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 avgInfo = next?.let { AvgInfo(0.0, it.def.limit ?: speedLimit, it.end - it.start, false, true, it.start - progress) }
                 // (warned as early as a plain camera would be: at least 500 m, or about 18 seconds ahead at speed)
                 if (next != null && next.start - progress < max(500.0, sp * 18.0) && avgAlerted.add(next.def.id)) {
-                    chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
+                    if (prefs.warnTone(PreferenceKeys.AVG_HOW)) chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
                     raiseAlert("avg", L.t("Average speed check ahead, {0} long", Geo.fmtDist(next.end - next.start, imperial)), 6000)
-                    speak(L.t("Average speed check ahead"), true)
+                    if (prefs.warnSays(PreferenceKeys.AVG_HOW)) speak(L.t("Average speed check ahead"), true)
                 }
             }
         } else if (avgInfo != null) avgInfo = null
@@ -10395,15 +10403,19 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             raiseAlert("stop", L.t("Stop sign ahead"), 4000)
         }
 
-        // level crossings and fords just ahead: a sign and a spoken warning
-        if (prefs.b(PreferenceKeys.RAILFORD, true)) for (h in pl.hz) {
-            if (h.poi.kind != "rail" && h.poi.kind != "ford") continue
-            val ahead = h.off - progress
-            if (ahead < 0.0 || ahead > max(220.0, sp * 9.0)) continue
-            val key = "${h.poi.kind}${Math.round(h.poi.pos.lat * 1e5)},${Math.round(h.poi.pos.lon * 1e5)}"
-            if (!hzAlerted.add(key)) continue
-            if (h.poi.kind == "rail") { raiseAlert("rail", L.t("Level crossing ahead"), 6000); speak(L.t("Level crossing ahead"), true) }
-            else { raiseAlert("ford", L.t("Ford ahead: the road may be flooded"), 7000); speak(L.t("Ford ahead. The road may be flooded"), true) }
+        // schools (at school-run times), level crossings and fords: a sign on the map from 1.5 km before, nothing said and no pop-up;
+        // and where an average speed check starts. Sent to the map only when that changes
+        run {
+            val on = ArrayList<Pair<LL, Int>>()
+            val schools = prefs.b(PreferenceKeys.SCHOOLS, true) && RouteExtras.schoolTime(now); val rails = prefs.b(PreferenceKeys.RAILFORD, true)
+            if (schools || rails) for (h in pl.hz) {
+                val ahead = h.off - progress
+                if (ahead < -20.0 || ahead > 1500.0) continue
+                if (h.poi.kind == "school") { if (schools && h.side < 60.0) on += h.poi.pos to 9 }
+                else if (rails && (h.poi.kind == "rail" || h.poi.kind == "ford")) on += h.poi.pos to 10
+            }
+            if (prefs.b(PreferenceKeys.AVGZONES, true)) for (a in pl.avg) if (a.start > progress - 20.0 && a.start - progress < 5000.0) on += pointAt(r, a.start).first to 11
+            if (on != roadSigns) { roadSigns = on; pushHazards(progress) }
         }
 
         // speed bump markers on the map only when one is close ahead (about 100 m, a little more at speed), not all along the route
@@ -10437,25 +10449,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 }.map { h -> Triple(h.poi.pos, pointAt(r, h.off).second, h.poi.name == "zebra" && RouteExtras.beaconsAt(h.poi.pos)) })
             }
         }
-        // speed bumps and schools just ahead
-        for (h in pl.hz) {
-            val ahead = h.off - progress
-            if (ahead < 0.0 || ahead > 320.0 || h.poi.kind == "crossing" || h.poi.kind == "rail" || h.poi.kind == "ford" || h.poi.kind == "stop") continue
-            val key = "${h.poi.kind}${Math.round(h.poi.pos.lat * 1e5)},${Math.round(h.poi.pos.lon * 1e5)}"
-            if (h.poi.kind == "bump") {
-                if (prefs.b(PreferenceKeys.BUMPS, true) && sp > 6.7 && ahead < max(100.0, sp * 6.0) && now - lastBumpAt > 25_000L && hzAlerted.add(key)) {
-                    lastBumpAt = now
-                    chime(android.media.ToneGenerator.TONE_PROP_ACK)
-                    raiseAlert("bump", L.t("Speed bump ahead"), 5000)
-                }
-            // (only a school close to the road: one found within 90 m, measured to the middle of its grounds, was warned about too, with
-            // the school well away from the street, joel941703-hash #462)
-            } else if (h.poi.kind == "school" && prefs.b(PreferenceKeys.SCHOOLS, true) && ahead < 300.0 && h.side < 60.0 && RouteExtras.schoolTime(now) && hzAlerted.add(key)) {
-                raiseAlert("school", L.t("School ahead: {0}", h.poi.name), 5000)
-                speak(L.t("School ahead"), true)
-            }
-        }
-
         // clean air / low emission zones
         if (prefs.b(PreferenceKeys.ZONEWARN, true)) for ((name, off) in pl.zones) {
             val ahead = off - progress

@@ -71,8 +71,8 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
         // (the route in the app's own colour, the same one its buttons have)
         return CustomLook.Spec(m - "route", Hsl.hex(accent))
     }
-    /** The map's colours by day: light ones in the same hue, and the route in the app's colour for daylight. */
-    val dayMap: CustomLook.Spec get() = CustomLook.Spec(mapOf("land" to c(h, 0.30, 0.945), "green" to c(h, 0.26, 0.885), "buildings" to c(h, 0.22, 0.905), "water" to c(h, 0.48, 0.800),
+    /** The light map by day of version 19, to find maps still saved with it. */
+    internal val lightDay: CustomLook.Spec get() = CustomLook.Spec(mapOf("land" to c(h, 0.30, 0.945), "green" to c(h, 0.26, 0.885), "buildings" to c(h, 0.22, 0.905), "water" to c(h, 0.48, 0.800),
         "roads" to 0xFFFFFFFF.toInt(), "main" to c(h, 0.34, 0.760)).mapValues { Hsl.hex(it.value) }, Hsl.hex(dayAccent))
     /** The route's colour in the map colours before that, to find maps still saved with it. */
     internal val oldRoute: String? get() = (mapOwn ?: made())["route"]
@@ -140,6 +140,25 @@ object ThemePresets {
     } catch (e: Exception) { emptyList() }
 
     fun all(prefs: Prefs) = own(prefs) + builtIn
+    /** [p] as the map has it by night (nearly black) or by day (the normal, lighter one): never a white map. */
+    fun side(p: ThemePreset, night: Boolean): ThemePreset = if (p.dark == night) p else if (p.own || p.id.isEmpty()) p.copy(dark = night)
+        else p.id.removePrefix("dark_").let { id -> builtIn.first { it.id == if (night) "dark_$id" else id } }
+    /** What the map can have by night, or by day: your own first. */
+    fun sides(prefs: Prefs, night: Boolean) = own(prefs).map { side(it, night) } + builtIn.filter { it.dark == night }
+
+    /** Once: the day's colours of version 19 (a white map) become the normal ones, and the night's the nearly black ones. */
+    fun split(prefs: Prefs) {
+        if (prefs.has(SPLIT)) return
+        prefs.put(SPLIT, "1")
+        if (prefs.s(PreferenceKeys.THEME, "auto") == "phone") prefs.put(PreferenceKeys.THEME, "auto")
+        if (!prefs.has(PreferenceKeys.MAP_COLOURS) || prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") return
+        val night = currentMap(prefs); val raw = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
+        if (night != null && !night.dark) prefs.put(PreferenceKeys.CUSTOM_NIGHT, side(night, true).map.toJson())
+        val day = norm(CustomLook.parse(raw))
+        val was = if (raw.isBlank()) night ?: current(prefs) else (own(prefs).map { side(it, false) } + builtIn).firstOrNull { norm(it.lightDay) == day }
+        if (was != null) prefs.put(PreferenceKeys.CUSTOM_DAY, side(was, false).map.toJson())
+    }
+    private const val SPLIT = "mapsplit"
     /** The one the app is in. */
     fun current(prefs: Prefs): ThemePreset { 
         // (whoever had the AMOLED theme, which these replaced, gets the nearly black one)
@@ -147,7 +166,7 @@ object ThemePresets {
         return if (id.startsWith("own:")) own(prefs).firstOrNull { it.id == id } ?: blue else builtIn.firstOrNull { it.id == id } ?: blue
     }
 
-    private fun like(prefs: Prefs, s: CustomLook.Spec): ThemePreset? { val now = norm(s); return all(prefs).firstOrNull { norm(it.map) == now } }
+    private fun like(prefs: Prefs, s: CustomLook.Spec): ThemePreset? { val now = norm(s); return (sides(prefs, true) + sides(prefs, false)).firstOrNull { norm(it.map) == now } }
     /** A map picked before the route took the app's colour gets it now. */
     fun freshen(prefs: Prefs) {
         if (!prefs.has(PreferenceKeys.CUSTOM_NIGHT)) return
@@ -164,21 +183,21 @@ object ThemePresets {
         return like(prefs, CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")))
     }
 
-    /** The one the map is in by day, or null for the map's own light colours (or others picked by hand). */
+    /** The one the map is in by day, or null for other colours. */
     fun currentDay(prefs: Prefs): ThemePreset? {
         if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") return null
         val now = norm(CustomLook.parse(prefs.s(PreferenceKeys.CUSTOM_DAY, "")))
-        return all(prefs).firstOrNull { !it.dark && norm(it.dayMap) == now }
+        return sides(prefs, false).firstOrNull { norm(it.map) == now }
     }
-    /** Puts the map's day into [p]'s colours; null: back to its own. */
-    fun pickDay(prefs: Prefs, p: ThemePreset?) {
+    /** Puts the map's day into [p]'s colours. */
+    fun pickDay(prefs: Prefs, p: ThemePreset) {
         if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") currentMap(prefs) ?: pickMap(prefs, current(prefs))
-        prefs.put(PreferenceKeys.CUSTOM_DAY, p?.dayMap?.toJson().orEmpty())
+        prefs.put(PreferenceKeys.CUSTOM_DAY, side(p, false).map.toJson())
     }
 
     fun pickApp(prefs: Prefs, p: ThemePreset) {
         prefs.put(PreferenceKeys.APP_PRESET, p.id)
-        if (prefs.b(PreferenceKeys.MAP_FOLLOWS, false)) pickMap(prefs, p)
+        if (prefs.b(PreferenceKeys.MAP_FOLLOWS, false)) { pickMap(prefs, p); pickDay(prefs, p) }
     }
 
     /** Puts the map's night into [p]'s colours. Colours of your own that aren't saved anywhere are first kept under Your themes, as [keepAs]. */
@@ -186,7 +205,7 @@ object ThemePresets {
         // (the Lightest map is Mapbox's old one, which takes no colours: picking some would do nothing)
         if (prefs.mapDetail() == "lightest") prefs.put(PreferenceKeys.MAP_DETAIL, if (DeviceClass.strong()) "full" else "lite")
         val now = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")
-        val night = prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""); val day = prefs.s(PreferenceKeys.CUSTOM_DAY, "")
+        val night = prefs.s(PreferenceKeys.CUSTOM_NIGHT, "")
         val spec = CustomLook.parse(night)
         if (!spec.isEmpty && like(prefs, spec) == null) {
             val kept = CustomLook.saved(prefs)
@@ -198,18 +217,19 @@ object ThemePresets {
         }
         if (now != "custom") {
             prefs.put(PreferenceKeys.CUSTOM_BASE, now); prefs.put(PreferenceKeys.CUSTOM_ROUTE_W, 100)
-            if (day.isNotEmpty()) prefs.put(PreferenceKeys.CUSTOM_DAY, "")
+            prefs.put(PreferenceKeys.CUSTOM_DAY, side(p, false).map.toJson())
         }
-        prefs.put(PreferenceKeys.CUSTOM_NIGHT, p.map.toJson())
+        prefs.put(PreferenceKeys.CUSTOM_NIGHT, side(p, true).map.toJson())
         if (now != "custom") prefs.put(PreferenceKeys.MAP_COLOURS, "custom")
     }
 
     /** Keeps [p] (a new one goes to the front) and, where the old one was in use, puts the changed one in its place. */
     fun save(prefs: Prefs, p: ThemePreset) {
         val list = own(prefs)
-        val onMap = currentMap(prefs)?.id == p.id
+        val onMap = currentMap(prefs)?.id == p.id; val onDay = currentDay(prefs)?.id == p.id
         write(prefs, if (list.any { it.id == p.id }) list.map { if (it.id == p.id) p else it } else (listOf(p) + list).take(30))
-        if (onMap) prefs.put(PreferenceKeys.CUSTOM_NIGHT, p.map.toJson())
+        if (onMap) prefs.put(PreferenceKeys.CUSTOM_NIGHT, side(p, true).map.toJson())
+        if (onDay) prefs.put(PreferenceKeys.CUSTOM_DAY, side(p, false).map.toJson())
     }
 
     fun delete(prefs: Prefs, id: String) {

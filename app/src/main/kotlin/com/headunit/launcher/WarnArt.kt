@@ -109,6 +109,26 @@ object WarnArt {
         c.restore()
     }
 
+    /** A place on the road in the look of the warnings: a school (9), a level crossing or ford (10), an average speed check (11). */
+    fun place(kind: Int, edge: Int, n: Int): Bitmap {
+        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val like = if (kind == 11) WazeLink.CAMERA else WazeLink.HAZARD; val ink = colour(like); val dark = ground(like)
+        c.translate(n / 2f, n / 2f); c.scale(n / 104f, n / 104f)
+        p.color = edge; c.drawRoundRect(RectF(-49f, -49f, 49f, 49f), 35f, 35f, p)
+        p.color = dark; c.drawRoundRect(RectF(-42f, -42f, 42f, 42f), 29f, 29f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4.5f; p.color = ink; c.drawRoundRect(RectF(-41f, -41f, 41f, 41f), 28f, 28f, p)
+        p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        when (kind) {
+            9 -> {
+                p.strokeWidth = 6.5f; c.drawPath(Path().apply { moveTo(-13f, 1f); lineTo(-13f, 12f); quadTo(0f, 21f, 13f, 12f); lineTo(13f, 1f) }, p)
+                p.style = Paint.Style.FILL_AND_STROKE; p.strokeWidth = 5f; c.drawPath(Path().apply { moveTo(0f, -18f); lineTo(23f, -6f); lineTo(0f, 6f); lineTo(-23f, -6f); close() }, p)
+            }
+            10 -> { p.strokeWidth = 9.5f; c.drawLine(-19f, -14f, 19f, 14f, p); c.drawLine(19f, -14f, -19f, 14f, p) }
+            else -> { p.strokeWidth = 8f; c.drawCircle(0f, 0f, 15f, p); c.drawLine(-17f, 18f, 17f, -18f, p) }
+        }
+        return b
+    }
+
     /** Only the symbol of [kind] round ([cx], [cy]), [size] across, for a ground of its own colour. */
     fun symbol(c: Canvas, cx: Float, cy: Float, size: Float, kind: Int) {
         c.save(); c.translate(cx, cy + size * 0.02f); c.scale(size / 42f, size / 42f)

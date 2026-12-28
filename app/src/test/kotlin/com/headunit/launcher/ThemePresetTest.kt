@@ -30,4 +30,14 @@ class ThemePresetTest {
             assertTrue("day accent $at ${contrast(p.dayAccent, -1)}", contrast(p.dayAccent, -1) > 4.0)
         }
     }
+
+    @Test fun everyPresetHasADarkMapByDayAndADarkerOneByNight() {
+        fun land(p: ThemePreset) = lum(android(p.map.colours.getValue("land")))
+        for (p in ThemePresets.builtIn + ThemePreset("own:1", "x", 262, 70, 50, false)) {
+            val day = ThemePresets.side(p, false); val night = ThemePresets.side(p, true)
+            assertTrue(p.id, !day.dark && night.dark && day.hue == p.hue && night.hue == p.hue)
+            assertTrue(p.id, land(night) < land(day) && land(day) < 0.03)
+        }
+    }
+    private fun android(hex: String) = hex.removePrefix("#").toInt(16)
 }

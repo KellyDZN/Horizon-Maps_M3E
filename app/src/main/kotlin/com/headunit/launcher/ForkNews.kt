@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 19
+    const val NUMBER = 20
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,14 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Neue Einstellungen, Teil 2: Fahren", "New settings, part 2: driving", listOf(
+            Item("route", "Routenplanung" to "Kacheln mit klaren Icons in drei Reitern: Vermeiden, Landstraßen, Vorschläge. Mautländer auf einen Blick, nur Europa. Dein Höchsttempo für die Ankunftszeit ist jetzt ein Regler bis 200 km/h.", "Route planning" to "Tiles with clear signs in three tabs: avoid, country roads, suggestions. Toll countries at a glance, Europe only. Your top speed for the arrival time is a slider up to 200 km/h."),
+            Item("camera", "Warnungen" to "Abschnittskontrollen haben eine eigene Karte unter der Navikarte, mit Schnitt, Rest und dem Tempo, das noch passt. Blitzer, Abschnittskontrolle, Baustellen und Stau: jeweils nur Bildschirm, nur Ton oder mit Stimme.", "Warnings" to "Average speed checks have a card of their own under the turn card, with your average, what's left and the speed that still fits. Cameras, checks, roadworks and jams: each on screen only, with a tone, or spoken."),
+            Item("place", "Nur als Icon auf der Karte" to "Schulen, Bremsschwellen, Bahnübergänge und das nächste Tempolimit, ohne Ansage und ohne Pop-up. Baustellen im gleichen Stil wie Blitzer.", "Only a sign on the map" to "Schools, speed bumps, level crossings and the next limit, with nothing said and no pop-up. Roadworks in the same style as cameras."),
+            Item("palette", "Kartenfarben" to "Tag und Nacht sind beide dunkel, der Tag etwas heller. Darüber der Umschalter Automatisch, Tag, Nacht.", "Map colours" to "Day and night are both dark, the day a little lighter. Above them the switch for automatic, day and night."),
+            Item("arrow", "Kompass-Menü" to "Unter Navigation, HUD tippst du die Tasten direkt im Menü an oder aus.", "Compass menu" to "Under Navigation, HUD you tap its buttons on or off right in the menu."),
+            Item("fix", "Aufgeräumt" to "Alte Tempo-Warnungen, Pop-ups, Pfeilfarbe, Scheinwerfer und Routenfarbe sind weg. Regler haben keinen Strich mehr.", "Tidied up" to "Old speed warnings, pop-ups, arrow colour, headlight beam and route colour are gone. Sliders have no line any more."),
+        )),
         Release("28.12.2026", "Neue Einstellungen, Teil 1", "New settings, part 1", listOf(
             Item("star", "Neues Menü" to "9 Kategorien statt 21, in Abstufungen deiner App-Farbe, mit Reitern statt langem Scrollen. Unter Design wählst du Zart oder Kräftig.", "New menu" to "9 categories instead of 21, in shades of your app colour, with tabs instead of long scrolling. Under Design it's soft or strong."),
             Item("palette", "Karte" to "Eigene Farben für Tag und Nacht, Lite mit Labels, und die Nachthelligkeit wirkt jetzt auch auf fast schwarzen Karten.", "Map" to "Its own colours by day and by night, Lite with labels, and night brightness now works on nearly black maps too."),

@@ -184,7 +184,9 @@ fun shownLimit(engine: com.headunit.launcher.NavEngine): Double? = LocalSpeedDem
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun shownSpeed(engine: com.headunit.launcher.NavEngine): Double? = LocalSpeedDemo.current.let { if (it != null) it.speed else engine.fix?.speed }
 @Composable @androidx.compose.runtime.ReadOnlyComposable
-fun shownNext(engine: com.headunit.launcher.NavEngine): Pair<Double, Double>? = if (LocalSpeedDemo.current != null) null else engine.nextLimit
+fun shownNext(engine: com.headunit.launcher.NavEngine): Pair<Double, Double>? =
+    // (on the phone the next limit is only a sign on the map)
+    if (LocalSpeedDemo.current != null || !engine.isCar) null else engine.nextLimit
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun shownOver(engine: com.headunit.launcher.NavEngine): Boolean = LocalSpeedDemo.current == null && engine.overLimit
 @Composable @androidx.compose.runtime.ReadOnlyComposable

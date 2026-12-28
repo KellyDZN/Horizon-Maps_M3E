@@ -365,7 +365,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         if (then != following) following = then
         if (b != null) {
             // (the app's own cameras have an alert of their own already)
-            if (now - (warned[b.id] ?: -WARN_AGAIN_MS) >= WARN_AGAIN_MS && !b.id.startsWith("own")) engine.wazeBeep()
+            if (now - (warned[b.id] ?: -WARN_AGAIN_MS) >= WARN_AGAIN_MS && !b.id.startsWith("own")) engine.wazeBeep(b.kind)
             warned[b.id] = now
             if (warned.size > 200) warned.entries.removeAll { now - it.value > WARN_AGAIN_MS }
         }

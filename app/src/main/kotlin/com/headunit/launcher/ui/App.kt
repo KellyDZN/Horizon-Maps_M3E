@@ -227,7 +227,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     val altColour = prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")
     LaunchedEffect(altColour) { map.setAltColour(altColour) }
     val routeColour = prefs.s(PreferenceKeys.ROUTE_COLOUR, "")
-    remember { try { com.headunit.launcher.ThemePresets.freshen(prefs) } catch (e: Exception) { } }
+    remember { try { com.headunit.launcher.ThemePresets.freshen(prefs); com.headunit.launcher.ThemePresets.split(prefs) } catch (e: Exception) { } }
     val routeEdge = prefs.s(PreferenceKeys.ROUTE_EDGE, "dark")
     val appPreset = com.headunit.launcher.AppLook.preset.id + prefs.b(PreferenceKeys.MAP_FOLLOWS, false)
     LaunchedEffect(routeColour, routeEdge, appPreset) { map.setRouteColour() }

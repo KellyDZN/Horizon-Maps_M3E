@@ -871,6 +871,8 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nMenu.rows(code))
         for (code in m.keys) addOwn(m, code, I18nTrip.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSettings.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nKeysEdit.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nDriving.rows(code))
         for (code in m.keys) addOwn(m, code, I18nMapMenu.rows(code))
         for (code in m.keys) addOwn(m, code, I18nExtras.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSharedReports.rows(code))

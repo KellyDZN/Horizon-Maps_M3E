@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  * The settings added in the version being made, by their English titles: they carry a "NEW" badge, and so does their page in the list.
  * Only ever the newest version's: empty this and start again with each new version.
  */
-internal val NEW_SETTINGS = setOf("Settings menu", "Map colours by day", "Going straight on", "Traffic in your colours")
+internal val NEW_SETTINGS = setOf("Compass menu", "Average speed checks", "Roadworks and hazards", "Top speed for arrival times")
 
 private val newShown: Set<String> get() = NEW_SETTINGS + NEW_SETTINGS.map { L.t(it) }
 internal fun isNewSetting(title: String) = NEW_SETTINGS.isNotEmpty() && title in newShown
@@ -222,24 +222,21 @@ internal fun ThickSlider(value: Float, range: ClosedFloatingPointRange<Float>, s
     Slider(value = value, onValueChange = { if (notch(it) != notch(value)) try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) { }; onChange(it) },
         onValueChangeFinished = onDone, valueRange = range, steps = steps, interactionSource = source, modifier = Modifier.fillMaxWidth(),
         thumb = {
+            // (nothing to see on a filled bar: its end is where it stands. A scale of colours has a round knob)
             Canvas(Modifier.size(8.dp, 60.dp)) {
-                val w = (6f - 1.5f * grip.value).dp.toPx(); val h = (50f + 10f * grip.value).dp.toPx()
-                drawRoundRect(c.text, Offset((size.width - w) / 2, (size.height - h) / 2), Size(w, h), CornerRadius(w / 2))
+                if (brush != null) { val r = (15f + 2f * grip.value).dp.toPx(); drawCircle(Color.Black.copy(alpha = 0.35f), r + 1.5.dp.toPx()); drawCircle(Color.White, r, style = Stroke(5.dp.toPx())) }
             }
         },
         track = {
             Canvas(Modifier.fillMaxWidth().height(40.dp)) {
-                val at = ((value - range.start) / span).coerceIn(0f, 1f) * size.width
-                val gap = (7f + 2f * grip.value).dp.toPx()
-                val grow = 2.dp.toPx() * grip.value
-                val out = CornerRadius(20.dp.toPx()); val small = CornerRadius(6.dp.toPx())
-                fun bar(x0: Float, x1: Float, left: Boolean, color: Color, more: Float) {
-                    if (x1 - x0 < 3.dp.toPx()) return
-                    val p = Path().apply { addRoundRect(RoundRect(Rect(x0, -more, x1, size.height + more), if (left) out else small, if (left) small else out, if (left) small else out, if (left) out else small)) }
-                    if (brush != null) drawPath(p, brush) else drawPath(p, color)
+                val h = size.height; val grow = 2.dp.toPx() * grip.value; val round = CornerRadius(h / 2)
+                if (brush != null) drawRoundRect(brush, cornerRadius = round)
+                else {
+                    drawRoundRect(c.tile, cornerRadius = round)
+                    // (from a circle at nothing to the whole bar)
+                    val at = ((value - range.start) / span).coerceIn(0f, 1f)
+                    drawRoundRect(c.accent, Offset(-grow / 2, -grow), Size(h + (size.width - h) * at + grow, h + 2 * grow), CornerRadius(h / 2 + grow))
                 }
-                bar(at + gap, size.width, false, c.tile, 0f)
-                bar(0f, at - gap, true, c.accent, grow)
             }
         })
 }

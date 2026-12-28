@@ -5,8 +5,12 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Route planning settings in three tabs with tiles: what to avoid (toll countries at a glance, Europe only), country roads, and suggestions with the arrival time
+- Average speed checks in a card under the turn card: your average, what's left of it and the speed that keeps you under
+- Each warning (cameras, average speed checks, roadworks, jams) on screen only, with a tone, or spoken
+- Compass menu: tap its buttons on or off right in the menu (Settings, Navigation, HUD)
 - Settings: a new list with 9 categories in shades of the app's colour, tabs inside the pages, and the same search bar as the start page
-- Map colours by day: the light map in one of the preset colours; and Lite with labels, with shops and stops on the flat map
+- Lite with labels: the flat map with shops and stops
 - Lanes by kind of road: motorway, main road, country road and town each choose which junctions show lanes when you go straight on, and from how far
 - Traffic on the map in your own colours for time gained and lost
 - Carry on with a trip: a route closed before its destination, or cut short by a crash, waits on the map for up to 3 hours. One tap brings back the destination, stops, driving time, average and minutes gained, and it stays one drive in the history
@@ -110,6 +114,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Map colours by day are dark presets too, a little lighter than by night, with a switch for automatic, day and night above them
+- Schools, level crossings, fords, speed bumps and the next speed limit are signs on the map only; roadworks look like the other warnings
+- Sliders in the settings are plain bars without a handle
+- The old speed warnings and pop-ups, the arrow's and route's own colours and the headlight beam are gone
 - Settings no longer needed are gone or settled: the 3D map, weather effects, Android Auto and British extras
 - Speed cameras: Waze's sign shows from the first warning on when it knows the camera too, and reports up to 90 m beside the road count
 - Opening the turn card leaves the weather where it is; the music and the map menu slide out to their sides and swing back in as it folds

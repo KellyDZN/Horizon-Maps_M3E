@@ -122,6 +122,10 @@ internal object PreferenceKeys {
     const val CAMERA_WARNINGS = "cameras"
     /** How speed cameras are warned about (#436): "both" (chime and voice), "voice", "chime" or "silent" (the screen only). */
     const val CAM_HOW = "camhow"
+    /** The same for average speed checks, roadworks and hazards, and jams: "both", "voice", "chime" or "silent". */
+    const val AVG_HOW = "avghow"
+    const val WORKS_HOW = "workshow"
+    const val JAM_HOW = "jamhow"
     /** The camera banner on screen as you come up to one (#436). */
     const val CAM_POPUP = "campopup"
     /** Upright screen: the trip sheet is slim; these keep a part of it showing all the time (all off to start with). */
@@ -783,9 +787,17 @@ class Prefs(ctx: Context) {
             PreferenceKeys.TERRAIN, PreferenceKeys.HILLSHADE, PreferenceKeys.TREES, PreferenceKeys.CLEARVIEW, PreferenceKeys.TAPSELECT, PreferenceKeys.NIGHTSKY, PreferenceKeys.STOPPED_OVERVIEW, PreferenceKeys.ORBIT,
             PreferenceKeys.SPEEDTILT, PreferenceKeys.WX_RAIN, PreferenceKeys.WX_SNOW, PreferenceKeys.WX_FOG, PreferenceKeys.SKYWEATHER, PreferenceKeys.OVERCAST, PreferenceKeys.WEATHER_LIGHT, PreferenceKeys.RAIN_RADAR,
             PreferenceKeys.POI_EV, PreferenceKeys.ALPR_CAMS, PreferenceKeys.ZEBRAS, PreferenceKeys.BEACONS_3D, PreferenceKeys.FURNITURE3D, PreferenceKeys.LAMPS,
-            PreferenceKeys.FLAGS_3D, PreferenceKeys.RIBBON, PreferenceKeys.ROUTEFLOW, PreferenceKeys.ARROW_SIDE)
-        private val on = listOf(PreferenceKeys.STREET_CASE, PreferenceKeys.TURN2D, PreferenceKeys.RAIN_EFFECTS, PreferenceKeys.ROUTEWX, PreferenceKeys.WHATS_HERE, PreferenceKeys.BLEND_TRAFFIC, PreferenceKeys.SNAPROAD)
-        val all: Map<String, String> = off.associateWith { "false" } + on.associateWith { "true" } + mapOf(PreferenceKeys.HD_ROADS to "off", PreferenceKeys.LOCATOR to "m3e", PreferenceKeys.MAP_STYLE to "mapbox", PreferenceKeys.ALT_ROUTE_COLOUR to "#C4D9E6")
+            PreferenceKeys.FLAGS_3D, PreferenceKeys.RIBBON, PreferenceKeys.ROUTEFLOW, PreferenceKeys.ARROW_SIDE,
+            // (driving: the old pop-ups and speed warnings, and what isn't used on a phone in its holder)
+            PreferenceKeys.ALL_POPUPS, PreferenceKeys.CAM_POPUP, PreferenceKeys.FLASH_OVER, PreferenceKeys.LIMIT_SOUNDS, PreferenceKeys.SAY_SLOW_DOWN, PreferenceKeys.BG_SPEED_ALERT, PreferenceKeys.LIMITCHANGE,
+            PreferenceKeys.POLICE_WARN, PreferenceKeys.WRONGWAY, PreferenceKeys.ZONEWARN, PreferenceKeys.BREAKREMIND, PreferenceKeys.POLICEALERTS, PreferenceKeys.SHARED_SHOW, PreferenceKeys.PREDICT, PreferenceKeys.AUTO_START_ROUTE,
+            PreferenceKeys.CINEMATIC, PreferenceKeys.FLYOVER, PreferenceKeys.AVOIDZONES, PreferenceKeys.ROUTE_ECO, PreferenceKeys.AVOID_TRAIN, PreferenceKeys.ARRIVE_SIDE, PreferenceKeys.CLOSE_VIEW, PreferenceKeys.SERVICESCARD,
+            PreferenceKeys.HAZARDRADAR, PreferenceKeys.SHEET_BAR_FULL, PreferenceKeys.SHEET_NEXT_STOP, PreferenceKeys.SHEET_CHIPS, PreferenceKeys.SHEET_FUEL, PreferenceKeys.SHEET_ALL_NOTICES, PreferenceKeys.RAIL_REACH, PreferenceKeys.UKSIGNS,
+            PreferenceKeys.LIVECARD, PreferenceKeys.ROUTEBACK, PreferenceKeys.VOICE_PAUSES_MUSIC, PreferenceKeys.CRUISE_HEADING, PreferenceKeys.DRIVESIMPLE, PreferenceKeys.CLOCK_MAP, PreferenceKeys.DRIVELOCK, PreferenceKeys.MEDIA_BAR)
+        private val on = listOf(PreferenceKeys.STREET_CASE, PreferenceKeys.TURN2D, PreferenceKeys.RAIN_EFFECTS, PreferenceKeys.ROUTEWX, PreferenceKeys.WHATS_HERE, PreferenceKeys.BLEND_TRAFFIC, PreferenceKeys.SNAPROAD,
+            PreferenceKeys.SPEEDWARN, "roadworkswarn", PreferenceKeys.SMARTVOICE, PreferenceKeys.SEARCH_BOTTOM, PreferenceKeys.CRUISE, PreferenceKeys.TUNNELDIM)
+        val all: Map<String, String> = off.associateWith { "false" } + on.associateWith { "true" } + mapOf(PreferenceKeys.HD_ROADS to "off", PreferenceKeys.LOCATOR to "m3e", PreferenceKeys.MAP_STYLE to "mapbox", PreferenceKeys.ALT_ROUTE_COLOUR to "#C4D9E6", PreferenceKeys.ARROW_COLOUR to "#F2F2F6", PreferenceKeys.ROUTE_COLOUR to "", PreferenceKeys.BEAM to "false",
+            PreferenceKeys.VEHICLE to "car", PreferenceKeys.THEN_MODE to "off", PreferenceKeys.ALERT_TOP_SPEED to "0", PreferenceKeys.TRAFFIC_WARNING to "5", PreferenceKeys.SHARED_SEND to "no", PreferenceKeys.PIECES_COUNT to "3")
     }
 
     private fun state(k: String): MutableState<String?> = synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
@@ -1001,6 +1013,11 @@ fun Prefs.mapWeather(code: Int?): Int? {
 }
 
 // ---- lanes (Settings > Navigation > Lanes)
+/** How a warning makes itself heard: the tone, the voice, both or neither (the card and the map show it either way). */
+fun Prefs.warnHow(key: String): String = s(key, "both")
+fun Prefs.warnTone(key: String): Boolean = warnHow(key).let { it == "both" || it == "chime" }
+fun Prefs.warnSays(key: String): Boolean = warnHow(key).let { it == "both" || it == "voice" }
+
 fun Prefs.laneLevel(): String = s(PreferenceKeys.LANE_LEVEL, "main")
 fun Prefs.laneKinds(road: LaneRules.Road): Set<String> = s(PreferenceKeys.LANE_KINDS + road.key, "").let { if (it.isEmpty()) LaneRules.usual(road) else it.split(",").toSet() }
 fun Prefs.laneLeast(road: LaneRules.Road): Int = i(PreferenceKeys.LANE_LEAST + road.key, LaneRules.USUAL_LANES)

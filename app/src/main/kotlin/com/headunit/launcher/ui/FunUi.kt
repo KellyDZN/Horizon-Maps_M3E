@@ -92,7 +92,7 @@ internal fun funInk(): Color = FunGreen.read()
 private fun joyText(v: Double) = if (v >= 9.95) "10" else String.format(L.locale, "%.1f", v)
 
 /** "7,5" or "8": half minutes as minutes. */
-private fun minutes(half: Int) = if (half % 2 == 0) "${half / 2}" else String.format(L.locale, "%.1f", half / 2.0)
+internal fun minutes(half: Int) = if (half % 2 == 0) "${half / 2}" else String.format(L.locale, "%.1f", half / 2.0)
 
 /** What's inside slides open and shut. */
 @Composable
@@ -221,31 +221,6 @@ internal fun FunSettings(prefs: Prefs, all: Boolean) {
     SToggle(prefs, L.t("Small country roads"), PreferenceKeys.FUN_SMALL, true, L.t("Narrow, winding roads count more"))
     SToggle(prefs, L.t("On long trips too"), PreferenceKeys.FUN_LONG, true, L.t("Looks for nicer stretches near the start and the end; the motorway stays"))
     SToggle(prefs, L.t("Show points"), PreferenceKeys.FUN_POINTS, true, L.t("Driving fun from 0 to 10 and the kinds of road: green country road, orange town, blue motorway"))
-}
-
-/** Settings › Routes: the original app's own way of planning, or this version's additions, which are still being tried out. */
-@Composable
-internal fun RouteExtras(prefs: Prefs) {
-    CompositionLocalProvider(LocalFork provides true) {
-        val classic = prefs.b(PreferenceKeys.CLASSIC_ROUTES, false)
-        SGroup { SToggle(prefs, L.t("Original route planning"), PreferenceKeys.CLASSIC_ROUTES, false, L.t("Routes and suggestions like in the original app")) }
-        Reveal(!classic) {
-            CompositionLocalProvider(LocalTrial provides true) {
-                Column {
-                    SGroup(L.t("Driving fun")) { FunSettings(prefs, true) }
-                    SGroup(L.t("Swap stretches")) {
-                        SToggle(prefs, L.t("Swap stretches"), PreferenceKeys.PIECES, true, L.t("Offers another way for just a part of the route"))
-                        if (prefs.b(PreferenceKeys.PIECES, true)) {
-                            SSlider(L.t("Longer per stretch"), prefs.i(PreferenceKeys.PIECES_MORE, 3).toFloat(), 1f..10f, " min", steps = 8, reset = 3f) { prefs.put(PreferenceKeys.PIECES_MORE, it) }
-                            SChoice(L.t("How many"), listOf("1" to "1", "2" to "2", "3" to "3"), prefs.s(PreferenceKeys.PIECES_COUNT, "3")) { prefs.put(PreferenceKeys.PIECES_COUNT, it) }
-                            SToggle(prefs, L.t("Only nicer ones"), PreferenceKeys.PIECES_NICER, false)
-                            SToggle(prefs, L.t("While driving too"), PreferenceKeys.PIECES_DRIVE, true, L.t("Asks shortly before the turn-off"))
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 // ---- stretches to swap ----

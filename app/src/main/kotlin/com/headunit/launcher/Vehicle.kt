@@ -28,7 +28,7 @@ object Vehicle {
     fun topMs(): Double = topSpeedMs
     /** The steps offered for it, in mph and in km/h (0 = off). */
     val TOP_MPH = listOf(0, 40, 45, 50, 52, 55, 56, 60, 62, 65, 70)
-    val TOP_KMH = listOf(0, 60, 70, 80, 90, 100, 110, 120)
+    val TOP_KMH = listOf(0, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200)
 
     fun load(prefs: Prefs) {
         RealTimes.load(prefs)

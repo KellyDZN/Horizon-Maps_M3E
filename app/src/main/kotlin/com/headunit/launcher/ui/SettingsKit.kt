@@ -275,7 +275,7 @@ internal fun ValuePill(text: String, modifier: Modifier = Modifier) {
 
 /** Joined buttons across the width: the one chosen is round, filled and a little wider; it springs over to the next. */
 @Composable
-internal fun Joined(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
+internal fun Joined(options: List<Pair<String, String>>, value: String, signs: Map<String, androidx.compose.ui.graphics.vector.ImageVector> = emptyMap(), onPick: (String) -> Unit) {
     val c = LocalVw.current
     val anim = com.headunit.launcher.AppLook.anim
     Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -290,7 +290,10 @@ internal fun Joined(options: List<Pair<String, String>>, value: String, onPick: 
             val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, tweenMenu(if (anim) 200 else 0), label = "back")
             val ink by androidx.compose.animation.animateColorAsState(if (sel) accentInk(c) else c.text, tweenMenu(if (anim) 200 else 0), label = "ink")
             MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight(wide.coerceAtLeast(0.1f)).height(46.dp), { onPick(k) }, endCorner = b.coerceAtLeast(0.dp)) {
-                Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp))
+                Row(Modifier.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    signs[k]?.let { androidx.compose.material3.Icon(it, null, tint = ink, modifier = Modifier.padding(end = 7.dp).size(19.dp)) }
+                    Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
             }
         }
     }

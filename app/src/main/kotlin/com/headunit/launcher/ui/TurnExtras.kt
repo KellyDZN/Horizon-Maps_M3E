@@ -55,7 +55,8 @@ internal fun TurnCardExtras(engine: NavEngine, max: Int, advice: Boolean = true,
     if (max <= 0) return
     val keys = ArrayList<String>()
     if (engine.lorryWarn != null) keys += "lorry"
-    if (engine.avgInfo != null) keys += "avg"
+    // (on the phone it has a card of its own under the turn card)
+    if (engine.avgInfo != null && !warnInCard(engine)) keys += "avg"
     if (parking && engine.parkingNear.isNotEmpty()) keys += "park"
     // (the next services is its own card under the turn card again, ServicesCard; [services] puts it back in here)
     if (services && engine.servicesAhead.isNotEmpty() && engine.avgInfo == null && engine.prefs.b(PreferenceKeys.SERVICESCARD, true)) keys += "services"

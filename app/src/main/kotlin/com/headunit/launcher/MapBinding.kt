@@ -513,6 +513,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** Standard's light: "day", "dawn", "dusk" or "night". Changing it fades smoothly, without reloading the map. */
     private var lightPreset = "night"
+    /** The time of day asked for: [lightPreset] is the same, except that dark colours by day are lit as by night (Mapbox's daylight and dark writing are for a light map). */
+    private var phase = "night"
+    private fun byNight() = phase == "night" || phase == "dusk"
+    private fun dimDay(): Boolean = customOn && try { val l = android.graphics.Color.parseColor(customDay.colours["land"] ?: "#FFFFFF"); maxOf(android.graphics.Color.red(l), android.graphics.Color.green(l), android.graphics.Color.blue(l)) < 0x60 } catch (e: Exception) { false }
+    private fun lit(p: String) = if ((p == "day" || p == "dawn") && dimDay()) "night" else p
 
     /** The light the app wants now, and one forced for a while by the settings' map preview (Day / Night) to show the look. */
     private var realLight = "night"
@@ -531,12 +536,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     private fun applyLight(p: String) {
-        if (p == lightPreset) return
+        if (p == phase && lit(p) == lightPreset) return
         val wasDusk = lightPreset == "dusk" || lightPreset == "dawn"
-        lightPreset = p
+        phase = p; lightPreset = lit(p)
         // (TomTom's map has its own dusk colours: painted again as dusk starts or ends)
         if (isTomTomMap() && style != null && wasDusk != (p == "dusk" || p == "dawn")) main0.post { reinstall() }
-        setBase("lightPreset", Value.valueOf(satLight(p)))
+        setBase("lightPreset", Value.valueOf(satLight(lightPreset)))
         // Horizon at night: the buildings their own colour (below). Back to day, Mapbox's own building colours return; a colour once
         // given can't be taken back while the map is showing, so the map is loaded again (only at that switch, once or twice a day)
         if (horizonNightBuildings()) { setBase("colorBuildings", Value.valueOf(nightBuildings())); setBase("colorLand", Value.valueOf(hzLand())); buildingsTinted = true }
@@ -559,7 +564,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var customRouteK = 1f
     private var customApplied: Set<String> = emptySet()
 
-    private fun customSpec(): CustomLook.Spec? = if (!customOn || satellite) null else if (lightPreset == "night" || lightPreset == "dusk") customNight else customDay
+    private fun customSpec(): CustomLook.Spec? = if (!customOn || satellite) null else if (byNight()) customNight else customDay
     // (Custom colours' route colour wins; otherwise the one picked in Settings > Route line colour, #623; blank = the usual blue)
     private fun customRouteCol(): String? = customSpec()?.route ?: prefs.s(PreferenceKeys.ROUTE_COLOUR, "").takeIf { it.isNotBlank() }
         // (by day the map keeps its own colours, but the route follows the app's)
@@ -570,8 +575,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val k = (if (on) widthPct.coerceIn(60, 180) else 100) / 100f
         if (on == customOn && d == customDay && n == customNight && k == customRouteK) return
         val wasOn = customOn
-        val reload = on != customOn || k != customRouteK || (on && (d.route != customDay.route || n.route != customNight.route))
+        val change = on != customOn || k != customRouteK || (on && (d.route != customDay.route || n.route != customNight.route))
         customOn = on; customDay = d; customNight = n; customRouteK = k
+        // (the day going from light colours to dark ones or back: the light and the writing go with it)
+        val relit = lit(phase) != lightPreset
+        if (relit) { lightPreset = lit(phase); setBase("lightPreset", Value.valueOf(satLight(lightPreset))); applyLights() }
+        val reload = change || relit
         // TomTom and OpenStreetMap: recoloured in place while Custom stays on, otherwise the map is loaded again (with or without the colours)
         if (!isMapboxStyle(wantedStyle)) {
             val st = style
@@ -619,7 +628,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** Night brightness on colours that are nearly black already: the light alone changes next to nothing there, so they're lifted (or sunk) themselves. */
     private fun atNight(hex: String): String {
         val k = lightOpts.nightBright / 80f
-        if (k == 1f || (lightPreset != "night" && lightPreset != "dusk")) return hex
+        if (k == 1f || !byNight()) return hex
         val c = try { android.graphics.Color.parseColor(hex) } catch (e: Exception) { return hex }
         fun up(v: Int) = (v * k + 16f * (k - 1f)).toInt().coerceIn(0, 245)
         return String.format("#%02X%02X%02X", up(android.graphics.Color.red(c)), up(android.graphics.Color.green(c)), up(android.graphics.Color.blue(c)))
@@ -694,7 +703,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val o = lightOpts
         return when (lightPreset) {
             "night" -> {
-                val k = o.nightBright / 100.0
+                val bright = if (byNight()) o.nightBright else 105; val k = bright / 100.0
                 // the moon in its real place (with "Sun in its real place"): its light and shadows from where it is, as bright as
                 // it is full; once it has set, an even light with no shadows (dubrava4ever, #178)
                 // With Moonlight on there is always a moon: from where the real one is when it's up, otherwise (set, not risen yet)
@@ -711,7 +720,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                         if (!o.moon) return lightJson("#B4BCE6", 0.12 * k, "#D2DCFF", 0.04 * k, 200.0, 20.0, false, 0.0)
                     }
                 }
-                if (!o.moon && o.nightBright == 100 && o.shadows) return null
+                if (!o.moon && bright == 100 && o.shadows) return null
                 // the moon: Dusk's low light from one side and long shadows, from a low, pale blue moon in the south-west
                 if (o.moon) lightJson("#8C9CE0", 0.085 * k, "#C8D8FF", 0.22 * k * o.moonStr / 100.0, 215.0, 68.0, o.shadows, 0.7)
                 // otherwise an even light like Mapbox's night one, brighter or darker
@@ -1181,7 +1190,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * Set by the engine: true when the night look is showing. Standard's light changes by itself (see setLightPreset); the app's
      * own layers have day and night colours (and lamps only at night), so they're put back with the new colours.
      */
+    // (dark colours by day too: the writing and signs are the ones for a dark map)
     var nightStyle = true
+        get() = field || (!satellite && dimDay())
         set(v) {
             if (field == v) return
             field = v
@@ -4450,7 +4461,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     private var hazards: List<Pair<LL, Int>> = emptyList()
     /** Map icons by kind: camera, roadworks, closure, police, accident, hazard, breakdown, mobile camera, traffic jam. */
-    private val hazardNames = arrayOf("dl-hz-cam", "dl-hz-work", "dl-hz-closed", "dl-hz-police", "dl-hz-accident", "dl-hz-hazard", "dl-hz-breakdown", "dl-hz-mobilecam", "dl-hz-traffic")
+    private val hazardNames = arrayOf("dl-hz-cam", "dl-hz-work", "dl-hz-closed", "dl-hz-police", "dl-hz-accident", "dl-hz-hazard", "dl-hz-breakdown", "dl-hz-mobilecam", "dl-hz-traffic", "dl-hz-school", "dl-hz-rail", "dl-hz-avg")
 
     /**
      * The part of the world on screen as (west, south, east, north), for asking for shared road reports there; null before the map
@@ -4651,7 +4662,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }))
     }
     /** The signs' and the index's look, or the ground under them, has changed: all of them are drawn again. */
-    fun warnArtChanged() { main0.post { wazeImgs.clear(); camImgs.clear(); style?.let { addImg(it, "dl-hz-cam", cameraBitmap()) }; imgW["dl-hz-cam"] = SIGN_PX.toFloat(); pushWaze(); pushCams() } }
+    fun warnArtChanged() { main0.post { wazeImgs.clear(); camImgs.clear(); style?.let { addImg(it, "dl-hz-cam", cameraBitmap()) }; for (k in intArrayOf(1, 5, 8, 9, 10, 11)) style?.let { addImg(it, hazardNames[k], hazardBitmap(k)) }; imgW["dl-hz-cam"] = SIGN_PX.toFloat(); pushWaze(); pushCams() } }
     private val camImgs = HashSet<String>()
     /** A camera's speed limit (0: not known) and the app's own sources that know it, asked of the engine. */
     var camInfo: ((LL) -> Pair<Int, String>)? = null
@@ -4850,7 +4861,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     /** The report and incident pins (see [ReportArt]); kind 0, the fixed camera, keeps its round sign. */
-    private fun hazardBitmap(kind: Int): Bitmap = if (kind == 0) cameraBitmap() else ReportArt.pin(kind, 96)
+    // (roadworks, hazards and jams in the same signs as Waze's; schools, level crossings and average speed checks in the same style)
+    private fun hazardBitmap(kind: Int): Bitmap = when (kind) {
+        0 -> cameraBitmap(); 1 -> warnBitmap(WazeLink.WORKS, 0, ""); 5 -> warnBitmap(WazeLink.HAZARD, 0, ""); 8 -> warnBitmap(WazeLink.JAM, 0, "")
+        9, 10, 11 -> WarnArt.place(kind, android.graphics.Color.parseColor(landInk()), SIGN_PX).also { it.density = android.util.DisplayMetrics.DENSITY_DEFAULT }
+        else -> ReportArt.pin(kind, 96)
+    }
     // ---- lane arrows painted on the road ----
     class LaneMark(val pt: LL, val bearing: Double, val dir: String, val on: Boolean)
     private val laneImgs = HashSet<String>()

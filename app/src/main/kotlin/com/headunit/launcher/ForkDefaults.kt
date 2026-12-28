@@ -60,10 +60,12 @@ internal object ForkDefaults {
         PreferenceKeys.MENU_LOOK to "strong",
     )
     private val night by lazy { ThemePresets.builtIn.first { it.id == "dark_blue" }.map.toJson() }
+    private val day by lazy { ThemePresets.blue.map.toJson() }
 
     fun of(prefs: Prefs, k: String): String? = when (k) {
-        // (the map in the app's dark blue, by day as the original draws it: only while no map colours were ever picked)
+        // (the map in the app's dark blue, by day in the lighter blue: only while no map colours were ever picked)
         PreferenceKeys.CUSTOM_NIGHT -> if (prefs.has(PreferenceKeys.MAP_COLOURS)) null else night
+        PreferenceKeys.CUSTOM_DAY -> if (prefs.has(PreferenceKeys.MAP_COLOURS)) null else day
         PreferenceKeys.CUSTOM_BASE -> if (prefs.has(PreferenceKeys.MAP_COLOURS)) null else "horizon"
         else -> own[k]
     }

@@ -127,7 +127,7 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Zoom"), ""),
     Section(L.t("Places"), L.t("Traffic, lights, cameras, signs, lamps")),
     Section(L.t("Arrow & route"), L.t("Arrow or car, colours, route look")),
-    Section(L.t("Route planning"), L.t("Vehicle, avoid, choosing, starting")),
+    Section(L.t("Avoid"), ""),
     Section(L.t("Turn card"), ""),
     Section(L.t("Alerts"), L.t("Speed, cameras, hazards, reports")),
     Section(L.t("Sound & voice"), L.t("Spoken directions and volume")),
@@ -145,6 +145,8 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Backup"), ""),
     Section(L.t("Lanes"), ""),
     Section(L.t("App colours"), ""),
+    Section(L.t("Country roads"), ""),
+    Section(L.t("Suggestions"), ""),
 )
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
@@ -238,7 +240,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
           }
           // (one real map for all the map's tabs: it stays while they change, instead of being built anew for each)
           val pinMap = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
-          if (cat in 0..3 && pinMap) Box(Modifier.padding(start = if (narrowS) 14.dp else 0.dp, end = if (narrowS) 14.dp else 0.dp, top = 8.dp)) { SettingsMapPreview(engine, if (narrowS) 170 else 210) }
+          if (cat in 0..3 && pinMap) Box(Modifier.padding(start = if (narrowS) 14.dp else 0.dp, end = if (narrowS) 14.dp else 0.dp, top = 8.dp)) { SettingsMapPreview(engine, if (narrowS) 170 else 210, tabs = cat != 0) }
           androidx.compose.animation.AnimatedContent(
             targetState = cat,
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -304,7 +306,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                  }
                  pageH[0] = sz.height
              }.padding(top = 4.dp, bottom = 18.dp)) {
-                if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
+                if (withPreview && !pinPreview) SettingsMapPreview(engine, 170, tabs = cat != 0)
                 if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
                 Column(Modifier.widthIn(max = 820.dp)) {
                     when (cat) {
@@ -313,11 +315,11 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         2 -> MapZoomPage(prefs)
                         3 -> MapPlacesPage(prefs, engine)
                         4 -> ArrowSection(prefs, engine)
-                        5 -> RoutesSection(prefs, engine)
-                        6 -> GuidanceSection(prefs, engine)
-                        7 -> AlertsSection(prefs, engine)
-                        8 -> SoundSection(prefs, engine)
-                        9 -> WhileDrivingSection(prefs)
+                        5 -> AvoidPage(prefs)
+                        6 -> TurnCardPage(prefs)
+                        7 -> WarnPage(prefs)
+                        8 -> VoicePage(prefs, engine)
+                        9 -> WhileDrivingPage(prefs)
                         10 -> { PlacesSection(engine); MyRoutesGroup(engine, onShown = onClose); GpxGroup(engine, onShown = onClose); PhoneLinkGroup(prefs); SharingGroups(prefs) }
                         11 -> FuelSection(prefs, engine)
                         12 -> { OfflineMapsContent(prefs, engine); OfflinePlacesGroup(engine) }
@@ -328,6 +330,8 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         19 -> ForkHud(prefs, engine)
                         21 -> LanePage(prefs, engine)
                         22 -> DesignPage(prefs)
+                        23 -> ScenicPage(prefs)
+                        24 -> SuggestPage(prefs, engine)
                         20 -> BackupSection(prefs, engine)
                         else -> BasicsSection(prefs, engine)
                     }
@@ -360,14 +364,12 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
 private fun MapColoursPage(prefs: Prefs, engine: NavEngine) {
     CompositionLocalProvider(LocalFork provides true) {
         SGroup(null) {
-            DayPresets(prefs); MapPresets(prefs)
+            DayNightRow(prefs, engine); DayPresets(prefs); MapPresets(prefs)
             SDesigns(L.t("Map detail"), null, listOf("lite" to L.t("Lite"), "labels" to L.t("Lite with labels")), prefs.mapDetail(), SampleSize(176, 100, 176, 100), { prefs.put(PreferenceKeys.MAP_DETAIL, it) }) { DetailSample(prefs, it == "labels") }
         }
         MapLooks(prefs, engine, 0)
     }
-    SGroup(L.t("Day and night")) {
-        SChoice(L.t("Day and night"), listOf("auto" to L.t("Auto"), "phone" to L.t("Phone's dark mode"), "day" to L.t("Day"), "night" to L.t("Night")),
-            prefs.s(PreferenceKeys.THEME, "auto").let { if (it in setOf("phone", "day", "night")) it else "auto" }) { prefs.put(PreferenceKeys.THEME, it) }
+    SGroup(null) {
         SPercent(L.t("Night brightness"), "", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
         SToggle(prefs, L.t("Satellite"), "satellite", false)
     }
@@ -377,6 +379,20 @@ private fun MapColoursPage(prefs: Prefs, engine: NavEngine) {
         if (own) CustomThemeGroup(prefs, engine)
     }
     SavedThemesGroup(prefs)
+}
+
+/** Which of the two the map is in: by the sun, or always one of them; and which it is now. */
+@Composable
+private fun DayNightRow(prefs: Prefs, engine: NavEngine) {
+    val now = prefs.s(PreferenceKeys.THEME, "auto").let { if (it == "day" || it == "night") it else "auto" }
+    val dark by androidx.compose.runtime.produceState(engine.map.lightNow.let { it == "night" || it == "dusk" }, now) { while (true) { value = engine.map.lightNow.let { it == "night" || it == "dusk" }; kotlinx.coroutines.delay(700) } }
+    Segment { Column(Modifier.padding(top = 13.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words(L.t("Day and night"), 16.sp, LocalVw.current.text, Modifier.weight(1f))
+            ValuePill(L.t("Now") + ": " + L.t(if (dark) "Night" else "Day"))
+        }
+        Joined(listOf("auto" to L.t("Automatic"), "day" to L.t("Day"), "night" to L.t("Night")), now, mapOf("auto" to BoldGlyphs.clock, "day" to BoldGlyphs.sun, "night" to BoldGlyphs.moon)) { PreviewLight.mode = "now"; prefs.put(PreferenceKeys.THEME, it) }
+    } }
 }
 
 @Composable
@@ -421,15 +437,6 @@ private fun MapPlacesPage(prefs: Prefs, engine: NavEngine) {
         if (prefs.b("hazardicons", true)) { SPercent(L.t("Speed camera size"), "", prefs, PreferenceKeys.CAM_SIZE, 50, 350); SPercent(L.t("Hazard sign size"), "", prefs, PreferenceKeys.HAZ_SIZE, 50, 300) }
         if (prefs.b(PreferenceKeys.NEXT_LIMIT, true)) SPercent(L.t("Limit sign size on the route"), "", prefs, PreferenceKeys.ROUTE_LIMIT_SIZE, 50, 250)
     }
-    SGroup(L.t("Map buttons"), footer = L.t("Map options is always there. Overview shows the whole route for a few seconds, then goes back to following you")) {
-        val hidden = prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",").filter { it.isNotBlank() }
-        STiles { listOf("compass" to L.t("Compass"), "report" to L.t("Report"), "sound" to L.t("Sound (while navigating)"), "routes" to L.t("Other routes (while navigating)"),
-            "clean" to L.t("Clean view (while navigating)"), "overview" to L.t("Overview (while navigating)")).forEach { (id, name) ->
-            val on = id !in hidden
-            val set = { v: Boolean -> prefs.put(PreferenceKeys.RAIL_HIDDEN, (if (v) hidden - id else (hidden + id).distinct()).joinToString(",").ifEmpty { "none" }) }
-            STile(name, on, null, null, set)
-        } }
-    }
 }
 
 // ------------------------------------------------------------------ Your arrow & route line
@@ -468,131 +475,14 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
         }
     }
     SGroup(L.t("Your arrow")) {
-        SColours(L.t("Arrow colour"), listOf(
-            "#F2F2F6" to L.t("White"), "#C2C6D0" to L.t("Silver"), "#8A909C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#4C8DFF" to L.t("Blue"), "#6FD0FF" to L.t("Sky blue"),
-            "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"), "#B5E34A" to L.t("Lime"), "#FFD54A" to L.t("Yellow"), "#FF9A3C" to L.t("Orange"), "#FF4D5E" to L.t("Red"),
-            "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"),
-        ), prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6")) { prefs.put(PreferenceKeys.ARROW_COLOUR, it) }
         SSlider(L.t("Arrow size"), prefs.s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toFloatOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT.toFloat(), 60f..500f, "%", reset = PreferenceKeys.ARROW_PERCENT_DEFAULT.toFloat()) { prefs.put(PreferenceKeys.ARROW_PERCENT, it.toString()) }
-        SToggle(prefs, L.t("Headlight beam at night"), PreferenceKeys.BEAM, true, L.t("A soft cone of light on the road ahead of you after dark, while you're moving"))
     }
     SGroup(L.t("Route line")) {
         CompositionLocalProvider(LocalFork provides true) { SChoice(L.t("Route edge"), listOf("dark" to L.t("Darker"), "light" to L.t("Lighter")), prefs.s(PreferenceKeys.ROUTE_EDGE, "dark")) { prefs.put(PreferenceKeys.ROUTE_EDGE, it) } }
         SToggle(prefs, L.t("Turn arrow on the route"), "turnarrows", true, L.t("A white arrow through the next junction or roundabout"))
         SToggle(prefs, L.t("Chevrons along the route"), "routechevrons", true, L.t("Small arrows along the line when zoomed in"))
-        SColours(L.t("Route line colour"), listOf(
-            "#2A7BE4" to L.t("Blue (default)"), "#E91E8C" to L.t("Pink"), "#FF8A00" to L.t("Orange"), "#1DB954" to L.t("Green"),
-            "#8E44AD" to L.t("Purple"), "#E53935" to L.t("Red"), "#F4C542" to L.t("Yellow"), "#FFFFFF" to L.t("White"),
-        ), prefs.s(PreferenceKeys.ROUTE_COLOUR, "").ifBlank { "#2A7BE4" }) { prefs.put(PreferenceKeys.ROUTE_COLOUR, if (it == "#2A7BE4") "" else it) }
     }
 }
-
-// ------------------------------------------------------------------ Routes
-
-@Composable
-private fun RoutesSection(prefs: Prefs, engine: NavEngine) {
-    VehicleGroup(prefs, engine.imperial)
-    SGroup(L.t("Avoid"), footer = L.t("Changes apply to the next route you plan. \"Avoid this road\" on the map only lasts for that trip.")) {
-        SToggle(prefs, L.t("Avoid toll roads"), "avoid_toll", false, if (prefs.b(PreferenceKeys.AVOID_TOLL, false)) L.t("Everywhere") else null)
-        // ...or only in some countries: a route that would use a toll road in one of them is planned without toll roads
-        if (!prefs.b(PreferenceKeys.AVOID_TOLL, false)) {
-            SToggle(prefs, L.t("Offer a route without tolls"), PreferenceKeys.OFFER_NO_TOLL, true, L.t("When the fastest route uses toll roads, also show one without them, with how much longer it takes"))
-            val chosen = prefs.s(PreferenceKeys.AVOID_TOLL_COUNTRIES, "").split(',').filter { it.isNotBlank() }.toSet()
-            SItem(L.t("Avoid tolls only in"), if (chosen.isEmpty()) L.t("Pick countries: a route that would pay a toll in one of them is planned without toll roads") else L.t("A route that would pay a toll in one of these is planned without toll roads"))
-            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((cc, name) in listOf("FR" to L.t("France"), "IT" to L.t("Italy"), "ES" to L.t("Spain"), "PT" to L.t("Portugal"), "AT" to L.t("Austria"), "CH" to L.t("Switzerland"),
-                    "SI" to L.t("Slovenia"), "HR" to L.t("Croatia"), "PL" to L.t("Poland"), "CZ" to L.t("Czechia"), "HU" to L.t("Hungary"), "GR" to L.t("Greece"), "IE" to L.t("Ireland"), "NO" to L.t("Norway"), "US" to L.t("USA"))) {
-                    Pill(name, cc in chosen, { prefs.put(PreferenceKeys.AVOID_TOLL_COUNTRIES, (if (cc in chosen) chosen - cc else chosen + cc).joinToString(",")) })
-                }
-            }
-        }
-        // Never / Always / Short trips (kr-nn #413): "Always" is the old switch, so the car's settings and "avoid motorways" by voice
-        // still work as before
-        val mwMode = if (prefs.b(PreferenceKeys.AVOID_MOTORWAY, false)) "always" else if (prefs.b(PreferenceKeys.AVOID_MOTORWAY_SHORT, false)) "short" else "never"
-        SChoice(L.t("Avoid motorways"), listOf("never" to L.t("Never"), "always" to L.t("Always"), "short" to L.t("Short trips")), mwMode,
-            if (mwMode == "short") L.t("Motorways are avoided when where you're going is less than this far away") else null) {
-            prefs.put(PreferenceKeys.AVOID_MOTORWAY, it == "always"); prefs.put(PreferenceKeys.AVOID_MOTORWAY_SHORT, it == "short")
-        }
-        if (mwMode == "short") {
-            val steps = if (engine.imperial) listOf(10, 20, 30, 50).map { Math.round(it * 1609.344).toInt() to L.t("{0} miles", it) }
-                else listOf(15, 30, 50, 80).map { it * 1000 to "$it km" }
-            val now = prefs.i(PreferenceKeys.AVOID_MOTORWAY_UNDER, 32187)
-            // (the nearest step, so switching between miles and km still shows one picked)
-            val shown = steps.minByOrNull { kotlin.math.abs(it.first - now) }!!.first
-            SChoice(L.t("Short trips: under"), steps.map { it.first.toString() to it.second }, shown.toString()) { prefs.put(PreferenceKeys.AVOID_MOTORWAY_UNDER, it.toInt()) }
-        }
-        SToggle(prefs, L.t("Avoid ferries"), "avoid_ferry", false)
-        SToggle(prefs, L.t("Avoid car trains"), PreferenceKeys.AVOID_TRAIN, false, L.t("Trains that carry your car, like the Channel Tunnel shuttle or the Alpine tunnel trains"))
-        SToggle(prefs, L.t("Avoid unpaved roads"), "avoid_unpaved", true)
-        SToggle(prefs, L.t("Avoid Clean Air Zones and ULEZ"), "avoidzones", false, L.t("A zone you start or finish in can't be avoided"))
-        ZonesItem()
-    }
-    RouteExtras(prefs)
-    SGroup(L.t("Choosing a route")) {
-        SToggle(prefs, L.t("Eco routes"), "route_eco", false, L.t("Fuel-efficient instead of fastest"))
-        SToggle(prefs, L.t("Prefer simpler routes"), "prefer_simple", true, L.t("When a route is only a minute or so slower but has far fewer turns, it's picked first (labelled Simplest). Off always picks the fastest"))
-        SToggle(prefs, L.t("Prefer main roads"), PreferenceKeys.PREFER_MAIN_ROADS, false,
-            L.t("Keeps to main roads rather than residential streets and lanes, even if it takes a few minutes longer (labelled Main roads). Online, it picks from the routes Mapbox offers; offline car routes favour bigger roads"))
-        SToggle(prefs, L.t("Offer faster routes"), "fasterroute", true)
-        if (prefs.b(PreferenceKeys.FASTER_ROUTE, true)) SToggle(prefs, L.t("Keep other routes on the map"), "livealts", true, L.t("Grey lines with +/− minutes you can tap any time. Off shows a \"Faster route found\" card instead"))
-        SToggle(prefs, L.t("Suggest where you're going"), "predict", true, L.t("With the live journey time, including home and work at your usual times"))
-        SToggle(prefs, L.t("Arrive on your side of the road"), PreferenceKeys.ARRIVE_SIDE, true, L.t("The route brings you to the kerb side of where you're going, so you don't have to cross the traffic. Mapbox and offline routes"))
-    }
-    SGroup(L.t("Starting a route")) {
-        SToggle(prefs, L.t("Auto-start route countdown"), PreferenceKeys.AUTO_START_ROUTE, true, L.t("Automatically start navigation when the countdown finishes"))
-        if (prefs.b(PreferenceKeys.AUTO_START_ROUTE, true)) SSlider(L.t("Auto-start countdown"), prefs.i(PreferenceKeys.AUTO_START_SECONDS, 10).coerceIn(3, 30).toFloat(), 3f..30f, " s", sub = L.t("How long before navigation starts"), steps = 26, reset = 10f) { prefs.put(PreferenceKeys.AUTO_START_SECONDS, it.coerceIn(3, 30)) }
-        SToggle(prefs, L.t("Fly along a new route"), "cinematic", true, L.t("A 3-second 3D fly-through before the overview. Tap the map to skip"))
-        SToggle(prefs, L.t("Fly over route button"), "flyover", true, L.t("On the route options: a 3D flight along the whole drive before you set off"))
-    }
-}
-
-/** Car or lorry; for a lorry its size and weight, which every route is then planned for (see Vehicle). */
-@Composable
-private fun VehicleGroup(prefs: Prefs, imperial: Boolean) {
-    val lorry = prefs.s(PreferenceKeys.VEHICLE, "car") == "lorry"
-    SGroup(L.t("Vehicle"), footer = if (lorry) L.t("Used by TomTom and offline routes, and by Mapbox for height, width and weight. Limits come from the map data, so some may be missing: always follow the road signs.") else null) {
-        SChoice(L.t("Vehicle"), listOf("car" to L.t("Car"), "lorry" to L.t("Lorry")), if (lorry) "lorry" else "car",
-            if (lorry) L.t("Routes avoid low bridges, weight limits and lorry bans for your size") else null) { prefs.put(PreferenceKeys.VEHICLE, it) }
-        SToggle(prefs, L.t("Realistic arrival times"), PreferenceKeys.REAL_TIMES, true, L.t("Adds time for roadworks and busy stretches, most on long motorway trips. Off shows the map service's own times"))
-        if (prefs.b(PreferenceKeys.REAL_TIMES, true)) {
-            fun pct(v: Int) = (if (v > 0) "+" else if (v < 0) "−" else "±") + kotlin.math.abs(v) + " %"
-            SStep(L.t("Correction for short trips"), L.t("Up to about {0}", if (imperial) "25 mi" else "40 km"), prefs, PreferenceKeys.REAL_SHORT, 0, -20, 30, 1) { pct(it) }
-            SStep(L.t("Correction for long trips"), L.t("From about {0}", if (imperial) "250 mi" else "400 km"), prefs, PreferenceKeys.REAL_LONG, 0, -20, 30, 1) { pct(it) }
-        }
-        // your top speed for arrival times (vans, lorries, towing), in the units you drive in (GitHub #134)
-        run {
-            val c = LocalVw.current
-            val mph = imperial
-            val steps = if (mph) Vehicle.TOP_MPH else Vehicle.TOP_KMH
-            val savedUnit = prefs.s(PreferenceKeys.TOP_SPEED_UNIT, "mph")
-            val savedV = prefs.i(PreferenceKeys.TOP_SPEED, 0)
-            // a value saved in the other unit is shown at the nearest step of this one
-            val cur = if (savedV <= 0) 0 else {
-                val inUnit = if ((savedUnit == "mph") == mph) savedV.toDouble() else if (mph) savedV / 1.609344 else savedV * 1.609344
-                steps.filter { it > 0 }.minByOrNull { kotlin.math.abs(it - inUnit) } ?: 0
-            }
-            val idx = steps.indexOf(cur).coerceAtLeast(0)
-            fun save(v: Int) { prefs.put(PreferenceKeys.TOP_SPEED_UNIT, if (mph) "mph" else "kmh"); prefs.put(PreferenceKeys.TOP_SPEED, v); Vehicle.load(prefs) }
-            SItem(L.t("Top speed for arrival times"), L.t("Routes are timed no faster than this: for vans, lorries or towing. Off uses normal road speeds")) {
-                SButton("−") { save(steps[(idx - 1).coerceAtLeast(0)]) }
-                Text(if (cur == 0) L.t("Off") else "$cur ${if (mph) "mph" else "km/h"}", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.widthIn(min = 92.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                SButton("+") { save(steps[(idx + 1).coerceAtMost(steps.size - 1)]) }
-            }
-        }
-        if (lorry) {
-            SStep(L.t("Height"), L.t("Including the load. Low bridges are checked against this"), prefs, PreferenceKeys.LORRY_HEIGHT, 400, 200, 500, 5) { Vehicle.heightText(it, imperial) }
-            SStep(L.t("Width"), L.t("Without mirrors"), prefs, PreferenceKeys.LORRY_WIDTH, 255, 180, 300, 5) { String.format(java.util.Locale.US, "%.2f m", it / 100.0) }
-            SStep(L.t("Length"), L.t("Tractor and trailer"), prefs, PreferenceKeys.LORRY_LENGTH, 1650, 500, 2500, 50) { String.format(java.util.Locale.US, "%.1f m", it / 100.0) }
-            SStep(L.t("Weight"), L.t("Fully loaded"), prefs, PreferenceKeys.LORRY_WEIGHT, 440, 35, 600, 5) { tonnes(it) }
-            SStep(L.t("Axle weight"), L.t("Heaviest axle"), prefs, PreferenceKeys.LORRY_AXLE, 115, 50, 200, 5) { tonnes(it) }
-            SToggle(prefs, L.t("Hazardous goods"), PreferenceKeys.LORRY_HAZMAT, false, L.t("Avoids tunnels and roads closed to hazardous loads"))
-        }
-    }
-}
-
-private fun tonnes(t10: Int): String = if (t10 % 10 == 0) "${t10 / 10} t" else String.format(java.util.Locale.US, "%.1f t", t10 / 10.0)
 
 /** A percentage with a slider ([min] to [max], in steps of 10), and Reset back to [def]. Saved when you let go. */
 @Composable
@@ -617,192 +507,6 @@ internal fun SPercent(title: String, sub: String, prefs: Prefs, key: String, min
         }
     } }
 }
-
-/** A number set with − and + (a lorry's measurements): [show] turns the stored value into what's shown. */
-@Composable
-private fun SStep(title: String, sub: String, prefs: Prefs, key: String, def: Int, min: Int, max: Int, by: Int, show: (Int) -> String) {
-    val c = LocalVw.current
-    val v = prefs.i(key, def).coerceIn(min, max)
-    SItem(title, sub) {
-        SButton("−") { prefs.put(key, (v - by).coerceAtLeast(min)) }
-        Text(show(v), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 92.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        SButton("+") { prefs.put(key, (v + by).coerceAtMost(max)) }
-    }
-}
-
-// ------------------------------------------------------------------ Turn card & lanes
-
-@Composable
-private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
-    val mi = engine.imperial
-    SGroup(L.t("Turn card")) {
-        SChoice(L.t("Turn card colour"), listOf("blue" to L.t("Blue"), "green" to L.t("Green"), "black" to L.t("Black"), "grey" to L.t("Dark grey"), "navy" to L.t("Navy"), "purple" to L.t("Purple"), "signs" to L.t("Match road signs")),
-            prefs.turnCardColour(),
-            if (prefs.turnCardColour() == "signs") L.t("The card takes the colour of the road signs where you're driving: motorway colour on motorways, the usual colour elsewhere")
-            else L.t("The colour behind the next turn. The writing stays white"), wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
-        SToggle(prefs, L.t("Road signs on the turn card"), "uksigns", true)
-        SToggle(prefs, L.t("Living turn card"), "livecard", true, L.t("Grows and glows as the turn gets close"))
-        SChoice(L.t("Next turn on the turn card"), listOf("close" to L.t("When close"), "always" to L.t("Always"), "off" to L.t("Off")), prefs.s(PreferenceKeys.THEN_MODE, "close"),
-            when (prefs.s(PreferenceKeys.THEN_MODE, "close")) { "close" -> L.t("Only when the turn after comes straight after (within about 15 seconds)"); "always" -> L.t("The turn after the next one, all the time"); else -> null }) { prefs.put(PreferenceKeys.THEN_MODE, it) }
-        if (prefs.s(PreferenceKeys.THEN_MODE, "close") != "off") SChoice(L.t("Shown as"), listOf("row" to L.t("A line under the card"), "icon" to L.t("A small arrow")), prefs.s(PreferenceKeys.THEN_STYLE, "row")) { prefs.put(PreferenceKeys.THEN_STYLE, it) }
-    }
-    SGroup(L.t("Junctions")) {
-        SToggle(prefs, L.t("Junction pictures"), PreferenceKeys.JUNCTION_PICS, false, L.t("Mapbox's pictures of motorway junctions, with the lanes to use, in the last kilometre. Only where Mapbox has them, and only for Mapbox accounts it offers them to: if none ever show, yours doesn't have them"))
-        SToggle(prefs, L.t("Close road view"), PreferenceKeys.CLOSE_VIEW, false, L.t("Keeps the map close behind you with the lane markings showing, not just near junctions. It eases back out a little at motorway speeds so you can still see ahead"))
-    }
-    SGroup(L.t("Trip card")) {
-        SToggle(prefs, L.t("Route bar on the trip card"), "routebar", true, L.t("Traffic, cameras, services and stops, with your progress"))
-        SToggle(prefs, L.t("Next services card"), "servicescard", true)
-        SToggle(prefs, L.t("Hazard radar"), "hazardradar", false, (if (mi) L.t("The next 2 miles") else L.t("The next 3 km")) + L.t(": bends, crossings, schools, bumps, cameras and checks"))
-    }
-    // (the upright screen: a phone held upright, a tablet, a foldable opened out)
-    SGroup(L.t("On an upright screen"), footer = L.t("The trip sheet is kept slim to leave the map clear: pull it up for the rest. These keep parts of it showing all the time.")) {
-        if (prefs.s(PreferenceKeys.TRIP_BAR, "compact") == "original") CompositionLocalProvider(LocalFork provides true) { SToggle(prefs, L.t("Full-size route bar"), PreferenceKeys.SHEET_BAR_FULL, false) }
-        SToggle(prefs, L.t("Always show the next stop"), PreferenceKeys.SHEET_NEXT_STOP, false)
-        SToggle(prefs, L.t("Always show services and weather"), PreferenceKeys.SHEET_CHIPS, false)
-        SToggle(prefs, L.t("Always show fuel cost"), PreferenceKeys.SHEET_FUEL, false)
-        SToggle(prefs, L.t("Map buttons within reach"), PreferenceKeys.RAIL_REACH, false, L.t("At the bottom right, above the speed. Off keeps them at the top. Short screens fold the less used ones under a More button"))
-        SToggle(prefs, L.t("Show every notice"), PreferenceKeys.SHEET_ALL_NOTICES, false, L.t("On the folded home sheet: the planned trip, parked car, when to leave, weather and fuel, offline map and updates, instead of the two most important and a line saying how many more"))
-        SToggle(prefs, L.t("Search bar at the bottom"), PreferenceKeys.SEARCH_BOTTOM, true, L.t("Just above the home sheet, within reach, with the results above it and the keyboard under it. Off keeps it at the top"))
-    }
-    SGroup(L.t("Arriving")) {
-        SToggle(prefs, L.t("Arrival moment"), "arrivalfx", true, L.t("The camera swoops to your destination and shows the nearest parking"))
-        SToggle(prefs, L.t("Light up your destination"), PreferenceKeys.ARRIVAL_PLACE, true, L.t("On arrival the building glows, its entrance is marked and a dotted line shows the walk from the parking"))
-        SToggle(prefs, L.t("Parking near your destination"), "parkprompt", true, (if (mi) L.t("About a mile") else L.t("About 1.5 km")) + L.t(" before you arrive, car parks close by with the walk from each"))
-        SToggle(prefs, L.t("Route back"), "routeback", true, L.t("On the arrival card: one tap for the way back to where you started"))
-    }
-    SGroup(L.t("Other screens")) {
-        SToggle(prefs, L.t("Next turn in the notification"), PreferenceKeys.TURN_NOTIF, true, L.t("The arrow, distance and road in Horizon Nav's notification while you navigate, for car launchers, watches and other screens that show navigation notifications"))
-        if (android.os.Build.VERSION.SDK_INT >= 36) CompositionLocalProvider(LocalFork provides true) {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            // (looked at again every two seconds while this is on screen)
-            val state by androidx.compose.runtime.produceState("") { while (true) { value = com.headunit.launcher.LiveNav.state(ctx); kotlinx.coroutines.delay(2000) } }
-            SItem("Live Update", state, onClick = { com.headunit.launcher.LiveNav.openSettings(ctx) })
-        }
-    }
-}
-
-
-/** What the app knows about clean air zones, with a button to download them again. */
-@Composable
-private fun ZonesItem() {
-    val ctx = LocalContext.current
-    val sc = rememberCoroutineScope()
-    var st by remember { mutableStateOf(Zones.all(ctx).let { z -> if (z.isEmpty()) L.t("Not downloaded yet") else "${z.size} zones: " + z.joinToString(", ") { it.name }.take(140) }) }
-    var busy by remember { mutableStateOf(false) }
-    SItem(L.t("Clean air zones on this unit"), st) {
-        SButton(if (busy) L.t("Updating…") else L.t("Update")) {
-            if (!busy) { busy = true; sc.launch { withContext(Dispatchers.IO) { Zones.fetch(ctx) }; st = Zones.status; busy = false } }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ Alerts
-
-@Composable
-private fun AlertsSection(prefs: Prefs, engine: NavEngine) {
-    SGroup(L.t("Speed")) {
-        SToggle(prefs, L.t("Weather advice"), PreferenceKeys.WXADVICE, true)
-        SToggle(prefs, L.t("Warn when over the limit"), "speedwarn", true)
-        if (prefs.b(PreferenceKeys.SPEEDWARN, true)) SChoice(L.t("Warn when over by"), listOf("0", "5", "10").map { it to it + if (engine.imperial) " mph" else " km/h" }, prefs.s(PreferenceKeys.TRAFFIC_WARNING, "5")) { prefs.put(PreferenceKeys.TRAFFIC_WARNING, it) }
-        SToggle(prefs, L.t("Flash the sign when over"), PreferenceKeys.FLASH_OVER, true, L.t("The speed limit sign flashes while you're over by more than this"))
-        if (prefs.b(PreferenceKeys.FLASH_OVER, true)) {
-            val pct = prefs.b(PreferenceKeys.FLASH_PCT, false)
-            val unit = if (pct) "%" else if (engine.imperial) " mph" else " km/h"
-            SChoice(L.t("Measure as"), listOf("speed" to (if (engine.imperial) "mph" else "km/h"), "pct" to L.t("% of the limit")), if (pct) "pct" else "speed") { prefs.put(PreferenceKeys.FLASH_PCT, it == "pct") }
-            SChoice(L.t("In towns"), listOf("5", "10", "15", "20").map { it to it + unit }, prefs.s(PreferenceKeys.FLASH_TOWN, "10"),
-                L.t("Limits up to 60 km/h (40 mph)")) { prefs.put(PreferenceKeys.FLASH_TOWN, it) }
-            SChoice(L.t("Outside towns"), listOf("5", "10", "15", "20").map { it to it + unit }, prefs.s(PreferenceKeys.FLASH_OUT, "15")) { prefs.put(PreferenceKeys.FLASH_OUT, it) }
-        }
-        SToggle(prefs, L.t("Speed limit sounds"), PreferenceKeys.LIMIT_SOUNDS, true, L.t("The beep when you go over the limit and the beep or voice when it changes. Off keeps them quiet while cameras, hazards and other alerts still sound"))
-        SToggle(prefs, L.t("Say \"Slow down\""), PreferenceKeys.SAY_SLOW_DOWN, false, L.t("The words \"Slow down\" after the beep when you go over the limit, instead of a beep alone"))
-        SChoice(L.t("Speed alert sound"), listOf("double" to L.t("Double beep"), "siren" to L.t("Siren"), "buzz" to L.t("Low buzz")), prefs.s(PreferenceKeys.SPEED_ALERT_SOUND, "double"),
-            L.t("The sound for going over the limit or the top speed, so it can't be mistaken for the camera and hazard beeps")) { prefs.put(PreferenceKeys.SPEED_ALERT_SOUND, it); engine.testSpeedAlert(it) }
-        SToggle(prefs, L.t("Speed alert in the background"), PreferenceKeys.BG_SPEED_ALERT, false, L.t("Keeps the speed alert going while another app is in front, even with no route. Uses more battery and shows a notification"))
-        SChoice(L.t("Top speed alert"), (if (engine.imperial) listOf("0", "60", "70", "80", "90") else listOf("0", "90", "100", "110", "120", "130", "140")).map { it to (if (it == "0") L.t("Off") else it + if (engine.imperial) " mph" else " km/h") },
-            prefs.s(PreferenceKeys.ALERT_TOP_SPEED, "0"), L.t("A beep when you reach this speed, whatever the limit is")) { prefs.put(PreferenceKeys.ALERT_TOP_SPEED, it) }
-        if (prefs.s(PreferenceKeys.ALERT_TOP_SPEED, "0") != "0") SToggle(prefs, L.t("Say \"Slow down\" at top speed"), PreferenceKeys.SAY_TOP_SPEED, true,
-            L.t("Speak \"Slow down\" only when you reach your chosen top speed, not whenever you go over a road's speed limit"))
-        SToggle(prefs, L.t("Say when the limit changes"), "limitchange", true, L.t("Not said in Warnings only mode, and not again when the limit goes back to the one you just left within a short stretch"))
-        if (prefs.b(PreferenceKeys.LIMITCHANGE, true)) SToggle(prefs, L.t("Also when it goes up"), PreferenceKeys.LIMIT_UP_TOO, false, L.t("Off, a new limit is only said when it's lower than the one before"))
-        if (prefs.b(PreferenceKeys.LIMITCHANGE, true)) SChoice(L.t("How"), listOf("both" to L.t("Chime and voice"), "voice" to L.t("Voice only"), "chime" to L.t("Chime only")),
-            prefs.s(PreferenceKeys.LIMITCHANGE_HOW, "voice")) { prefs.put(PreferenceKeys.LIMITCHANGE_HOW, it) }
-        if (prefs.b(PreferenceKeys.LIMITCHANGE, true)) SToggle(prefs, L.t("Pop-up when the limit changes"), PreferenceKeys.LIMIT_POPUP, false, L.t("The banner with the new limit. Off leaves just the sign by your speedometer, which pulses, and the sign on the route ahead"))
-        SToggle(prefs, L.t("Upcoming speed limits"), PreferenceKeys.NEXT_LIMIT, true, L.t("The next limit on your route, as a sign on the map where it changes and a small one by your limit sign with how far it is, from about half a mile away"))
-        SToggle(prefs, L.t("Show estimated limits"), "limitest", false, L.t("Where no limit is mapped, show the usual one for that kind of road (greyed out). Off shows no sign instead of a guess"))
-    }
-    SGroup(L.t("Cameras")) {
-        SToggle(prefs, L.t("Speed cameras"), "cameras", true, L.t("Spoken and on-screen warnings as you come up to one"), sign = "camera")
-        // (how they're warned about: jvetsuypens, #436)
-        if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SChoice(L.t("How"), listOf("both" to L.t("Chime and voice"), "voice" to L.t("Voice only"), "chime" to L.t("Chime only"), "silent" to L.t("Screen only")),
-            prefs.s(PreferenceKeys.CAM_HOW, "both")) { prefs.put(PreferenceKeys.CAM_HOW, it) }
-        if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SToggle(prefs, L.t("Camera pop-up"), PreferenceKeys.CAM_POPUP, true, L.t("The banner on screen as you come up to one. The camera badge on the map shows either way"))
-        if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SToggle(prefs, L.t("Off where they're banned"), "cambanobey", true, L.t("France, Germany and Switzerland don't allow camera warnings, so they switch off there by themselves"))
-        SToggle(prefs, L.t("Average speed checks"), "avgzones", true, L.t("Shows your average against the limit"), sign = "avg")
-    }
-    SGroup(L.t("Hazards"), footer = L.t("Speed bumps, schools, level crossings and fords come from OpenStreetMap, so some may be missing.")) {
-        STiles {
-SToggle(prefs, L.t("Other warnings as pop-ups"), PreferenceKeys.ALL_POPUPS, false, L.t("Schools, speed bumps, average speed checks, weather and the rest. Off, only speed cameras, sharp bends and traffic jams pop up"))
-        SToggle(prefs, L.t("Roadworks and incidents"), "incidents", true)
-        if (prefs.b("incidents", true)) SToggle(prefs, L.t("Roadworks warnings"), "roadworkswarn", true, L.t("Turn off to stop the warning line and voice for roadworks. Accidents and closures still warn"))
-        if (prefs.b("incidents", true)) SToggle(prefs, L.t("Police warnings"), PreferenceKeys.POLICE_WARN, true, L.t("Turn off to stop the warning line and voice for police directing traffic. They stay on the map"))
-        SToggle(prefs, L.t("Wrong-way warning"), "wrongway", true, L.t("If you turn the wrong way into a one-way street"), sign = "wrongway")
-        SToggle(prefs, L.t("Speed bumps"), "bumps", true, sign = "bump")
-        SToggle(prefs, L.t("Sharp bends"), PreferenceKeys.BEND_WARN, true, L.t("Bends that need slowing for are striped yellow on the route, with a warning and a comfortable speed before each"), sign = "bend")
-        SToggle(prefs, L.t("Schools at school-run times"), "schools", true, sign = "school")
-        SToggle(prefs, L.t("Level crossings and fords"), "railford", true, L.t("A warning sign and a spoken warning for level crossings and fords on your route"), sign = "rail")
-        }
-    }
-    SGroup(L.t("Zones and reminders")) {
-        STiles {
-SToggle(prefs, L.t("Clean Air Zones and ULEZ"), "zonewarn", true)
-        SToggle(prefs, L.t("Break reminder after 2 hours"), "breakremind", true)
-        }
-    }
-    SharedReportsSettings(prefs, engine)
-    SGroup(L.t("Your reports"), footer = L.t(if (com.headunit.launcher.SharedReportSync.available) "Make a report with the orange Report button on the map. Reports fade after a few hours." else "Make a report with the orange Report button on the map. Reports stay on this unit and fade after a few hours.")) {
-        SToggle(prefs, L.t("Warn about reports ahead"), "policealerts", true)
-        SItem(L.t("Reports still active"), "${engine.reportsActive().size}") { SButton(L.t("Clear"), danger = true) { engine.clearReports() } }
-    }
-}
-
-// ------------------------------------------------------------------ Sound & voice
-
-@Composable
-private fun SoundSection(prefs: Prefs, engine: NavEngine) {
-    val ctx = LocalContext.current
-    SGroup(L.t("Directions")) {
-        SChoice(L.t("Spoken guidance"), listOf("0" to L.t("All"), "1" to L.t("Alerts only"), "2" to L.t("Off")), engine.soundMode.toString(),
-            L.t("Alerts only skips turn-by-turn but still speaks cameras, limits and hazards")) { prefs.put(PreferenceKeys.SOUND_MODE, it.toInt()) }
-        if (!engine.isCar) SToggle(prefs, L.t("Walking and cycling directions"), PreferenceKeys.WALK_VOICE, true, L.t("The voice says each turn as you come to it on a walk or a ride"))
-        SToggle(prefs, L.t("Say road names"), PreferenceKeys.VOICE_ROADS, true, L.t("Off gives just the direction: \"In 200 metres, turn left\", without the road or the places on the signs"))
-        SToggle(prefs, L.t("Landmarks in directions"), PreferenceKeys.LANDMARK_DIRS, true, L.t("\"At the traffic lights, turn right\" in place of the distance when the turn is at the lights or a stop sign, on the turn card and in the voice"))
-        SToggle(prefs, L.t("Smarter directions"), "smartvoice", true, L.t("Junction numbers and sign destinations, the next move when it comes straight after, and fewer early prompts on roads you drive a lot"))
-    }
-    SGroup(L.t("Voice and volume")) {
-        SSlider(L.t("Chime volume"), prefs.i(PreferenceKeys.CHIME_VOL, 70).coerceIn(5, 100).toFloat(), 5f..100f, "%",
-            sub = L.t("The beeps for speeding, limit changes and cameras, compared with the voice. Your head unit's volume, turned while it speaks, changes both"),
-            reset = 70f) { prefs.put(PreferenceKeys.CHIME_VOL, it.toInt()); engine.testChime() }
-        SSlider(L.t("Voice boost"), prefs.i(PreferenceKeys.VOICE_GAIN, 0).coerceIn(0, 18).toFloat(), 0f..18f, " dB",
-            sub = L.t("Makes the spoken directions louder than the music. Very high settings can sound distorted, so turn it up a little at a time. It plays the voice like the chimes, so moving it up turns that switch on"),
-            steps = 17, reset = 0f) {
-            prefs.put(PreferenceKeys.VOICE_GAIN, it)
-            if (it > 0) prefs.put(PreferenceKeys.VOICE_VIA_APP, true)
-            engine.testVoice()
-        }
-        SItem(L.t("Voice and language"), L.t("Uses the system text-to-speech voice")) { SButton(L.t("Open")) { openSystemSettings(ctx, "com.android.settings.TTS_SETTINGS") } }
-        SItem(L.t("Volume")) { SButton(L.t("Open")) { openSystemSettings(ctx, Settings.ACTION_SOUND_SETTINGS) } }
-    }
-    SGroup(L.t("Voice not working?")) {
-        SChoice(L.t("Voice channel"), listOf("nav" to L.t("Navigation"), "media" to L.t("Media"), "notif" to L.t("Notification"), "alarm" to L.t("Alarm"), "ring" to L.t("Ringtone")), prefs.s(PreferenceKeys.VOICE_CHANNEL, "nav"),
-            L.t("If you hear the beeps but not the spoken directions, choose Media: some head units don't play the navigation channel. If the voice shares the music's volume, try Notification, Alarm or Ringtone (some units call one of these Broadcast)"), wrap = true) { prefs.put(PreferenceKeys.VOICE_CHANNEL, it) }
-        if (android.os.Build.VERSION.SDK_INT >= 28 && !engine.isCar) SChoice(L.t("Voice comes out of"), listOf("auto" to L.t("Automatic"), "phone" to L.t("Phone speaker")), prefs.s(PreferenceKeys.VOICE_OUT, "auto"),
-            L.t("Phone speaker keeps the directions and chimes on the phone while music plays over Bluetooth. Not for Android Auto, which uses the car's speakers")) { prefs.put(PreferenceKeys.VOICE_OUT, it) }
-        SToggle(prefs, L.t("Pause the music for the voice"), PreferenceKeys.VOICE_PAUSES_MUSIC, false, L.t("Stops the music while the directions are spoken and carries on after, instead of just lowering it. For when lowering isn't enough: how far the music drops is up to your music app"))
-        SToggle(prefs, L.t("Play the voice like the chimes"), PreferenceKeys.VOICE_VIA_APP, false, L.t("Turn on if the music is lowered for the beeps but not for the spoken directions: some head units only lower it for sound the app plays itself"))
-    }
-}
-
 
 // ------------------------------------------------------------------ Places & trips
 
@@ -1330,6 +1034,7 @@ private val wazeSample = com.headunit.launcher.WazeLink.Warning(com.headunit.lau
 private fun ForkHud(prefs: Prefs, engine: NavEngine) {
     CompositionLocalProvider(LocalFork provides true) {
         HudCards(prefs, engine)
+        SGroup(null) { KeysEditor(prefs, engine) }
         SGroup(L.t("HUD")) {
             SDesigns(L.t("Bottom bar while navigating"), L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"),
                 listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")),
@@ -1405,26 +1110,6 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
 
 // ------------------------------------------------------------------ While driving
 
-/** What the screen does while you drive (it used to be a group at the end of Screen & sizes, which had grown very long). */
-@Composable
-private fun WhileDrivingSection(prefs: Prefs) {
-    SGroup(L.t("While driving")) {
-        // (under your arrow, a steady pill at the bottom, or none: the switch below only ever covered the bottom one, marcpapi-dotcom #582)
-        val nameAt = prefs.s(PreferenceKeys.ROAD_NAME_AT, "arrow")
-        SChoice(L.t("Where the road name goes"), listOf("arrow" to L.t("Under the arrow"), "bottom" to L.t("At the bottom"), "off" to L.t("Off")), nameAt,
-            if (nameAt == "bottom") L.t("A steady pill at the bottom of the screen") else null) { prefs.put(PreferenceKeys.ROAD_NAME_AT, it) }
-        if (nameAt == "arrow") SToggle(prefs, L.t("Road name when driving without a route"), "cruise", true)
-        if (nameAt != "off") SToggle(prefs, L.t("Town or district after the road name"), PreferenceKeys.ROAD_AREA, false, L.t("Shows where the street is, for streets that run through more than one town. Looked up online with your Mapbox key, about every 250 m"))
-        if (nameAt != "off" && (nameAt == "bottom" || prefs.b("cruise", true))) SToggle(prefs, L.t("Heading next to the road name"), PreferenceKeys.CRUISE_HEADING, true, L.t("\"Heading E\" after the road. Off shows just the road"))
-        SToggle(prefs, L.t("Dim the map in tunnels"), "tunneldim", true)
-        SToggle(prefs, L.t("Fewer buttons while driving"), "drivesimple", true)
-        if (android.os.Build.VERSION.SDK_INT >= 26) SToggle(prefs, L.t("Picture in picture"), PreferenceKeys.PIP, true, L.t("On a phone, on a route: going to the home screen or another app keeps the map, the next turn and the time left in a small window"))
-        SToggle(prefs, L.t("Clock on the map"), PreferenceKeys.CLOCK_MAP, false, L.t("The time, with the speedometer. Handy when the head unit's status bar is covered"))
-        SToggle(prefs, L.t("Lock typing while driving"), "drivelock", false, L.t("Voice search still works"))
-        SToggle(prefs, L.t("Media controls"), PreferenceKeys.MEDIA_BAR, false, L.t("Back, play / pause and next at the bottom of the screen while music or radio plays on this device, from any app"))
-        if (prefs.b(PreferenceKeys.MEDIA_BAR, false)) SongAccessRow()
-    }
-}
 
 // ------------------------------------------------------------------ Performance
 
@@ -1828,7 +1513,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.speedPicture(id: St
  * moment (to check the night colours in daylight); Now, or leaving, goes back. It can't be dragged, so the map stays where it was.
  */
 @Composable
-private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
+private fun SettingsMapPreview(engine: NavEngine, heightDp: Int, tabs: Boolean = true) {
     val c = LocalVw.current
     // (shared with the Custom theme's Day / Night tabs, so the preview shows the one being edited)
     var mode by PreviewLight::mode
@@ -1841,8 +1526,8 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
         MapHost(engine.map, Modifier.fillMaxSize(), cornerDp = 28)
         // (touches stop here: the preview only shows)
         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
-        // day, night or as it is now, along the bottom
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        // day, night or as it is now, along the bottom (the colours' page has the real switch right under it)
+        if (tabs) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             val tabs = listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now"))
             tabs.forEachIndexed { i, (id, label) ->
                 val sel = id == mode
@@ -1869,7 +1554,7 @@ internal fun pinTurnCard(prefs: Prefs) {
 
 /** "Song and artwork": allow the notification access that lets the app see what's playing. */
 @Composable
-private fun SongAccessRow() {
+internal fun SongAccessRow() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // (checked again every couple of seconds while this shows, so it changes when you come back from Android's page)
     var granted by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.headunit.launcher.MediaNow.accessGranted(ctx)) }

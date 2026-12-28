@@ -55,7 +55,7 @@ internal class SettingsCat(val title: String, val icon: ImageVector, val tone: I
 internal val settingsCats: List<SettingsCat> get() = listOf(
     SettingsCat(L.t("Map"), MenuGlyphs.layers, 0, L.t("Map"), listOf(0, 1, 3, 2)),
     SettingsCat(L.t("Arrow & route"), SetGlyphs.arrow, 0, null, listOf(4)),
-    SettingsCat(L.t("Route planning"), BoldGlyphs.route, 1, L.t("Driving"), listOf(5)),
+    SettingsCat(L.t("Route planning"), BoldGlyphs.route, 1, L.t("Driving"), listOf(5, 23, 24)),
     SettingsCat(L.t("Navigation"), SetGlyphs.turn, 1, null, listOf(6, 21, 19, 9)),
     SettingsCat(L.t("Alerts & sound"), SetGlyphs.bell, 1, null, listOf(7, 8)),
     SettingsCat(L.t("Places & drives"), BoldGlyphs.star, 2, L.t("You"), listOf(10)),
