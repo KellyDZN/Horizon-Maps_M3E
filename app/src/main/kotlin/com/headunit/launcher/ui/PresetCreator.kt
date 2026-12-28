@@ -220,7 +220,7 @@ private fun OwnRow(p: ThemePreset?, map: Boolean, prefs: Prefs, done: () -> Unit
 }
 
 @Composable
-private fun PresetRow(prefs: Prefs, title: String, sub: String, now: String, map: Boolean, room: SampleSize, onPick: (ThemePreset) -> Unit, picture: @Composable BoxScope.(ThemePreset) -> Unit, day: Boolean = false) {
+private fun PresetRow(prefs: Prefs, title: String, sub: String, now: String, map: Boolean, room: SampleSize, onPick: (ThemePreset) -> Unit, day: Boolean = false, picture: @Composable BoxScope.(ThemePreset) -> Unit) {
     val own = ThemePresets.own(prefs)
     // (by day the light ones, for the map by night the dark ones, and whichever is in use)
     val all = (own + ThemePresets.builtIn).filter { if (day) !it.dark else !map || it.dark || it.own || it.id == now }
@@ -241,7 +241,7 @@ internal fun AppPresets(prefs: Prefs) = PresetRow(prefs, L.t("App colours"), L.t
 @Composable
 internal fun DayPresets(prefs: Prefs) { val now = ThemePresets.currentDay(prefs)?.id ?: ""
     PresetRow(prefs, L.t("Map colours by day"), L.t("The light map in one colour"), now, true, SampleSize(150, 178, 300, 356),
-        { PreviewLight.mode = "day"; ThemePresets.pickDay(prefs, if (it.id == now) null else it) }, { MapPicture(it, true) }, day = true) }
+        { PreviewLight.mode = "day"; ThemePresets.pickDay(prefs, if (it.id == now) null else it) }, day = true) { MapPicture(it, true) } }
 
 /** The colours of the map by night. */
 @Composable
