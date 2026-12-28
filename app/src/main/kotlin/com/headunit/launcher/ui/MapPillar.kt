@@ -262,7 +262,7 @@ private fun ink(k: MapKey, c: Vw): Color = if (k.active) c.onAccent else k.tint 
 /** Pops in [after] so many milliseconds once the menu opens. */
 @Composable
 private fun come(open: Boolean, after: Int): State<Float> {
-    val anim = AppLook.anim; val on = remember { Animatable(if (anim && !LocalStill.current) 0f else 1f) }
+    val anim = AppLook.anim; val still = LocalStill.current; val on = remember { Animatable(if (anim && !still) 0f else 1f) }
     LaunchedEffect(open) { if (!anim) on.snapTo(1f) else if (open) { kotlinx.coroutines.delay((after / Pace.hud).toLong()); on.animateTo(1f, spring(0.62f, 380f)) } else on.animateTo(0f, tween(130)) }
     return on.asState()
 }

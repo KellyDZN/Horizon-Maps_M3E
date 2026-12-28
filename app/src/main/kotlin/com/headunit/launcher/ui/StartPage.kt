@@ -463,7 +463,7 @@ private fun StartHead(engine: NavEngine, look: String, geo: StartGeo, edit: (Pla
                 Box(page.padding(top = 8.dp)) {
                     Row(Modifier.graphicsLayer { alpha = keep() }, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         val c = LocalVw.current
-                        Seg(listOf(BoldGlyphs.home to L.t("Places"), BoldGlyphs.people to L.t("Contacts")), if (who) 1 else 0, Modifier.weight(1f), ::pick)
+                        Seg(listOf(BoldGlyphs.home to L.t("Places"), BoldGlyphs.people to L.t("Contacts")), if (who) 1 else 0, Modifier.weight(1f), pick = ::pick)
                         for (f in finds(engine)) MorphBox(c.tile, 21.dp, Modifier.size(46.dp, 42.dp), { engine.loadNearby(f.kind, false) }) { p -> Icon(f.icon, f.name, tint = shade(f.tint), modifier = Modifier.size(22.dp).turning(p)) }
                     }
                     // (with the list alone there's no row of places to switch, so the names have the room)
