@@ -41,8 +41,7 @@ private fun MapboxOfflineGroup(prefs: Prefs, engine: NavEngine) {
         // (the distance choice and Save go on a line of their own: beside the title they squeezed it into a narrow column)
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Segmented(listOf("15" to L.t("15 km"), "30" to L.t("30 km"), "50" to L.t("50 km")), km.toString()) { prefs.put(PreferenceKeys.MBHOMEKM, it) }
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Joined(listOf("15" to "15 km", "30" to "30 km", "50" to "50 km"), km.toString()) { prefs.put(PreferenceKeys.MBHOMEKM, it) } }
             if (home != null && engine.hasMapbox) SButton(if (off.busy?.startsWith("Around home") == true) L.t("Saving…") else L.t("Save"), primary = true) { off.saveHome(ctx, home.pos, km) }
         }
         val r = engine.route
@@ -153,8 +152,6 @@ internal fun OfflineMapsContent(prefs: Prefs, engine: NavEngine) {
             L.t("Nothing goes online: no traffic, weather or online search, and the app stops looking for a signal. Routes, search, limits and cameras come from your downloaded pack. Downloads you start still work"))
         val offlineOn = prefs.b(PreferenceKeys.OFFLINE_MODE, false)
         androidx.compose.runtime.LaunchedEffect(offlineOn) { engine.setOfflineMode(offlineOn) }
-        SChoice(L.t("Which map to draw"), listOf("auto" to L.t("Auto"), "always" to L.t("Downloaded"), "never" to L.t("Online")), prefs.s(PreferenceKeys.OFF_MAP, "auto"),
-            L.t("Auto: with no signal Mapbox's map carries on with the areas it has stored (where you've been recently, and saved Mapbox areas); the downloaded pack's map takes over only where Mapbox has nothing, and the online map comes back with signal")) { prefs.put(PreferenceKeys.OFF_MAP, it); engine.restyle() }
     }
     if (picking) PackPickerDialog(region, { prefs.put(PreferenceKeys.PACK_REGION, it.id) }, engine.fix?.pos ?: engine.map.center()) { picking = false }
 }

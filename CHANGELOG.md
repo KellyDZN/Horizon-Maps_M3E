@@ -5,6 +5,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Places, routes and drives in three tabs of the settings: home and work large, places and contacts changed with a tap, and the drives of the last 30 days
+- Fuel settings with your car to pick from, its typical consumption, and what 100 km cost
+- Your own map colours as patches with three sliders, and saved themes as pictures of the map
+- Sizes of the text, cards, speedometer and road name with a preview
 - Share live: send a link, and whoever opens it sees where you are, the route, the arrival and your figures so far in a browser. It runs over your own GitHub account, is locked with a key only the link has, and ends when you arrive
 - Round displays: hold the speed, average, weather or curves in Settings, Navigation, HUD and drag them into place
 - Swipe between the tabs of a settings category
@@ -117,6 +121,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Keys at a glance: which are entered, and where to get one
+- A version number of its own that matches What's new; text starts at 95 %
+- Gone from the settings: GPX tracks, Google Maps import, the electric car, British and Australian fuel prices, update checks, setup and donations
 - Turn card settings: a lower preview in your own map colours, so more of the settings fits on the screen
 - The curve display is picked from pictures like the other designs, and the designs of the original app are gone from the HUD page
 - Map colours by day are dark presets too, a little lighter than by night, with a switch for automatic, day and night above them

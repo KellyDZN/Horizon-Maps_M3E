@@ -176,6 +176,8 @@ private val signs = listOf(Sign("star", BoldGlyphs.star, Color(0xFFFFC53D)), Sig
     Sign("cafe", BoldGlyphs.cafe, PlaceTint), Sign("sport", BoldGlyphs.sport, Color(0xFF5BD0E0)), Sign("beach", BoldGlyphs.beach, Color(0xFFFFC53D)),
     Sign("car", BoldGlyphs.car, Color(0xFF6AA5FF)), Sign("doctor", BoldGlyphs.doctor, Color(0xFFFF6B6B)), Sign("heart", BoldGlyphs.heart, ContactTint), Sign("route", BoldGlyphs.route, Color(0xFF5BD0E0)))
 private fun signOf(key: String) = signs.firstOrNull { it.key == key } ?: signs[0]
+/** The sign and colour of one of your places. */
+internal fun placeSign(key: String): Pair<ImageVector, Color> = signOf(key).let { it.icon to it.tint }
 
 /** The colours a contact can have. */
 private val faces = listOf(Color(0xFFFFB3CF), Color(0xFFA9D6FF), Color(0xFFC9F0B8), Color(0xFFFFE08A), Color(0xFFD6BCFF), Color(0xFFFFC2A1))
@@ -328,7 +330,7 @@ private fun dropPhoto(ctx: android.content.Context, name: String) { if (name.isN
 
 /** Adding or changing one of your places or contacts: its picture, name and address (searched for, where you are, or held on the map). */
 @Composable
-internal fun PlaceEditor(engine: NavEngine, d: PlaceDraft, close: () -> Unit) {
+internal fun PlaceEditor(engine: NavEngine, d: PlaceDraft, map: Boolean = true, close: () -> Unit) {
     val c = LocalVw.current
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
@@ -433,7 +435,8 @@ internal fun PlaceEditor(engine: NavEngine, d: PlaceDraft, close: () -> Unit) {
                     if (p != null) use(p) else engine.toast(L.t("Waiting for your location"), 2500)
                 }
             }
-            Choice(Icons.Rounded.Map, L.t("On the map"), Modifier.weight(1.3f)) { focus.clearFocus(); picking = true }
+            // (not over the settings, where there is no map to hold a spot on)
+            if (map) Choice(Icons.Rounded.Map, L.t("On the map"), Modifier.weight(1.3f)) { focus.clearFocus(); picking = true }
             if (exists) MorphBox(Bad.copy(alpha = 0.2f).compositeOver(c.surface), 17.dp, Modifier.size(50.dp), {
                 if (person) d.contact?.let { engine.places.removeContact(it.id); dropPhoto(ctx, it.photo) }
                 else if (slot) engine.places.clearSlot(d.kind)

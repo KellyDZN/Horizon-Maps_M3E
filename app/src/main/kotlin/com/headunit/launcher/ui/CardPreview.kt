@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.headunit.launcher.AppLook
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
+import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.ThemePresets
 import com.headunit.launcher.ui.springMenu as spring
@@ -56,9 +58,10 @@ internal fun LightTabs(options: List<Pair<String, String>>, value: String, modif
     }
 }
 
+/** [sized]: with the road's name and the speedometer instead of the switch, each as large as it's set. */
 /** The turn card as it is on the road, over a bit of map in your own colours for day or night. Low, so the settings under it keep the room. */
 @Composable
-internal fun TurnCardPreview(prefs: Prefs, engine: NavEngine) {
+internal fun TurnCardPreview(prefs: Prefs, engine: NavEngine, sized: Boolean = false) {
     var light by rememberSaveable { mutableStateOf("night") }
     val map = LocalMapVw.current ?: LocalVw.current
     val now = (if (light == "night") ThemePresets.currentMap(prefs) else ThemePresets.currentDay(prefs))
@@ -78,9 +81,19 @@ internal fun TurnCardPreview(prefs: Prefs, engine: NavEngine) {
         BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { }, Alignment.TopCenter) {
             val d = LocalDensity.current; val k = (maxWidth / 500.dp).coerceAtMost(0.8f)
             CompositionLocalProvider(LocalVw provides map, LocalPageLook provides null, LocalTiles provides false, LocalFork provides false, LocalDensity provides Density(d.density * k, 1f)) {
-                Box(Modifier.requiredSize(500.dp, 212.dp / k).padding(top = 14.dp, start = 14.dp, end = 14.dp), Alignment.TopCenter) { TurnSample(engine, turnDesign(engine)) }
+                if (sized) {
+                    fun pct(key: String, least: Int, most: Int, usual: Int = 100) = prefs.i(key, usual).coerceIn(least, most) / 100f
+                    val text = pct(PreferenceKeys.MAIN_TEXT_SIZE, 70, 150, 95); val card = pct(PreferenceKeys.MAIN_CARD_SIZE, 70, 150); val speed = pct(PreferenceKeys.SPEED_SIZE, 50, 200); val name = pct(PreferenceKeys.ROAD_NAME_SIZE, 70, 200)
+                    val base = d.density * k * 0.86f
+                    Box(Modifier.requiredSize(500.dp, 212.dp / k).padding(12.dp)) {
+                        Box(Modifier.align(Alignment.TopCenter)) { CompositionLocalProvider(LocalDensity provides Density(base * card, text)) { TurnSample(engine, turnDesign(engine)) } }
+                        Box(Modifier.align(Alignment.BottomStart)) { CompositionLocalProvider(LocalDensity provides Density(base * 0.86f * speed, 1f)) { SpeedSample(engine, speedStyle(engine)) } }
+                        Box(Modifier.align(Alignment.BottomCenter)) { CompositionLocalProvider(LocalDensity provides Density(base * name, 1f)) {
+                            Box(Modifier.background(map.surface.copy(alpha = 1f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) { Words("Hauptstraße", 16.sp, map.text) } } }
+                    }
+                } else Box(Modifier.requiredSize(500.dp, 212.dp / k).padding(top = 14.dp, start = 14.dp, end = 14.dp), Alignment.TopCenter) { TurnSample(engine, turnDesign(engine)) }
             }
         }
-        LightTabs(listOf("day" to L.t("Day"), "night" to L.t("Night")), light, Modifier.align(Alignment.BottomCenter)) { light = it }
+        if (!sized) LightTabs(listOf("day" to L.t("Day"), "night" to L.t("Night")), light, Modifier.align(Alignment.BottomCenter)) { light = it }
     }
 }

@@ -75,17 +75,12 @@ for look in a1; do
     adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; gone "pulled up"; pic up
   fi
 done
-adb shell am force-stop $P; want settingscat 0; fresh; tapdesc Settings; sleep 2; gone "settings"; pic settings
-tapon "Colours, Font, Places, Zoom"; sleep 4; gone "map page"; pic mapcolours; adb shell input keyevent 4; sleep 2
-tapon "Avoid, Country roads, Suggestions"; sleep 2; gone "avoid page"; tapon "Tolls"; tapon "In some countries"; sleep 1; pic avoid
-tapon "Country roads"; sleep 2; gone "country page"; tapon "Scenic country roads"; sleep 1; pic scenic; tapon "Suggestions"; sleep 2; gone "suggest page"; pic suggest
-adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; gone "turn card page"; pic turncard; adb shell input swipe 350 1700 40 1700 250; sleep 3; gone "swiped"; pic swiped; tapon "HUD"; sleep 3; gone "hud page"; adb shell input swipe 200 1800 200 900 300; sleep 3; gone "round displays"; pic hud; adb shell input swipe 200 1800 200 700 300; sleep 3; gone "hud lower"; adb shell input swipe 200 1500 200 700 600; sleep 1; adb shell input swipe 200 1700 200 700 600; sleep 2; pic round
-adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml > d.xml
-y=$(python3 -c "
-import re
-m=re.search(r'text=\"Hold a round display[^>]*bounds=\"\[\d+,\d+\]\[\d+,(\d+)\]\"',open('d.xml').read()); print(int(m[1])+470 if m else '')")
-echo "ROUND $y"; [ -n "$y" ] && adb shell input draganddrop 226 $y 850 $y 1500 && sleep 2 && gone "dragged" && pic dragged
-for n in 1 2 3 4 5 6 7 8 9 10 11; do adb shell input swipe 200 1700 200 700 300; sleep 1; done; sleep 2; gone "hud end"; pic hudend; tapon "While driving"; sleep 2; gone "driving page"
-adb shell input keyevent 4; sleep 2; tapon "Alerts, Sound &amp; voice"; sleep 2; gone "warnings page"; pic warnings; tapon "Sound &amp; voice"; sleep 2; gone "voice page"; pic voice
-adb shell input keyevent 4; sleep 2; tapon "Arrow &amp; route"; sleep 2; gone "arrow page"
+want fuelppl 159; want customsaved '[{"name":"Test","base":"horizon","day":"","night":"{\"colours\":{\"land\":\"#101418\",\"water\":\"#1b3a5c\"},\"route\":\"#ff9a3d\"}","width":100}]'
+open_at() { adb shell am force-stop $P; want settingscat $1; fresh; tapdesc Settings; sleep 2; }
+open_at 0; gone "settings"; pic settings
+tapon "Colours, Font, Places, Zoom"; sleep 3; for n in 1 2 3; do adb shell input swipe 200 1700 200 900 300; sleep 1; done; tapon "Custom colours"; sleep 2; gone "own colours"; adb shell input swipe 200 1700 200 1000 400; sleep 2; pic colours; adb shell input keyevent 4; sleep 2
+tapon "Places, Routes, Drives"; sleep 2; gone "places page"; pic places; tapon "Add a place"; sleep 2; gone "place sheet"; pic sheet; adb shell input keyevent 4; sleep 2; tapon "Routes"; sleep 2; gone "routes page"; tapon "Drives"; sleep 2; gone "drives page"; pic drives; adb shell input keyevent 4; sleep 2
+tapon "Fuel"; sleep 2; gone "fuel page"; tapon "Audi A6 C6"; sleep 1; pic fuel; adb shell input swipe 200 1700 200 700 400; sleep 2; pic fuel2; adb shell input keyevent 4; sleep 2
+tapon "App colours, Sizes"; sleep 2; gone "design page"; tapon "Sizes"; sleep 2; gone "sizes page"; pic sizes; adb shell input keyevent 4; sleep 2
+adb shell input swipe 200 1500 200 900 300; sleep 1; tapon "Keys &amp; accounts, Offline maps, Backup, Language, Performance, Version"; sleep 2; gone "keys page"; pic keys; for n in 1 2 3; do adb shell input swipe 950 1500 150 1500 250; sleep 2; gone "system page $n"; done; pic language; adb shell input swipe 950 1500 150 1500 250; sleep 2; adb shell input swipe 950 1500 150 1500 250; sleep 2; gone "version page"; pic version
 echo "PAGE FINE"

@@ -133,21 +133,23 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Alerts"), L.t("Speed, cameras, hazards, reports")),
     Section(L.t("Sound & voice"), L.t("Spoken directions and volume")),
     Section(L.t("While driving"), ""),
-    Section(L.t("Places & drives"), L.t("Home, work, favourites, sharing, trip log")),
-    Section(L.t("Fuel"), L.t("Your fuel, prices, electric car")),
+    Section(L.t("Places"), ""),
+    Section(L.t("Fuel"), L.t("Consumption") + ", " + L.t("Fuel prices")),
     Section(L.t("Offline maps"), ""),
-    Section(L.t("Screen"), ""),
+    Section(L.t("Sizes"), ""),
     Section(L.t("Android Auto"), ""),
     Section(L.t("Performance"), ""),
     Section(L.t("Keys & accounts"), ""),
     Section(L.t("Version"), ""),
-    Section(L.t("Basics"), ""),
+    Section(L.t("Language"), ""),
     Section("HUD", ""),
     Section(L.t("Backup"), ""),
     Section(L.t("Lanes"), ""),
     Section(L.t("App colours"), ""),
     Section(L.t("Country roads"), ""),
     Section(L.t("Suggestions"), ""),
+    Section(L.t("Routes"), ""),
+    Section(L.t("Drives"), ""),
 )
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
@@ -159,7 +161,7 @@ fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
     val v = remember(base) { settingsVw(navVw(base)) }
     CompositionLocalProvider(LocalVw provides v, LocalMapVw provides remember(base) { navVw(base) }) {
-        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } }; if (GainPage.open) GainSettings(prefs, engine); if (PacePage.open) PaceSettings(prefs, engine) }
+        Box(Modifier.fillMaxSize()) { SettingsBody(prefs, engine, onClose); PresetEditor.open?.let { from -> androidx.compose.runtime.key(from) { PresetCreator(prefs, from) } }; if (GainPage.open) GainSettings(prefs, engine); if (PacePage.open) PaceSettings(prefs, engine); PlaceSheetHost(engine) }
     }
 }
 
@@ -277,7 +279,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             // means scrolling up first (the whole bar is the tap target)
             // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
             // places, so each change can be seen as it's made, without a demo drive (ole1993)
-            if (cat == 6 && narrowS && confS.screenHeightDp >= 560) TurnCardPreview(prefs, engine)
+            if ((cat == 6 || cat == 13) && narrowS && confS.screenHeightDp >= 560) TurnCardPreview(prefs, engine, sized = cat == 13)
             else if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
             // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
             // typed in can be seen, smikkelvriend #200)
@@ -324,20 +326,22 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         7 -> WarnPage(prefs)
                         8 -> VoicePage(prefs, engine)
                         9 -> WhileDrivingPage(prefs)
-                        10 -> { PlacesSection(engine); MyRoutesGroup(engine, onShown = onClose); GpxGroup(engine, onShown = onClose); PhoneLinkGroup(prefs); SharingGroups(prefs) }
-                        11 -> FuelSection(prefs, engine)
+                        10 -> PlacesPage(prefs, engine)
+                        25 -> RoutesPage(prefs, engine, onClose)
+                        26 -> DrivesSettings(engine)
+                        11 -> FuelPage(prefs, engine)
                         12 -> { OfflineMapsContent(prefs, engine); OfflinePlacesGroup(engine) }
-                        13 -> ScreenSection(prefs, engine)
-                        15 -> PerformanceSection(prefs)
-                        16 -> KeysSection(prefs, engine)
-                        17 -> AboutSection(prefs, engine)
+                        13 -> SizesPage(prefs)
+                        15 -> SpeedyPage(prefs)
+                        16 -> KeysPage(prefs, engine)
+                        17 -> VersionPage(engine)
                         19 -> ForkHud(prefs, engine)
                         21 -> LanePage(prefs, engine)
                         22 -> DesignPage(prefs)
                         23 -> ScenicPage(prefs)
                         24 -> SuggestPage(prefs, engine)
                         20 -> BackupSection(prefs, engine)
-                        else -> BasicsSection(prefs, engine)
+                        else -> LanguagePage(prefs, engine)
                     }
                 }
              }
@@ -377,12 +381,8 @@ private fun MapColoursPage(prefs: Prefs, engine: NavEngine) {
         SPercent(L.t("Night brightness"), "", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
         SToggle(prefs, L.t("Satellite"), "satellite", false)
     }
-    var own by rememberSaveable { mutableStateOf(false) }
-    if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "custom") {
-        SGroup(L.t("Your own colours")) { SItem(L.t("Custom colours"), null, onClick = { own = !own }) { SButton(if (own) L.t("Hide") else L.t("Show")) { own = !own } } }
-        if (own) CustomThemeGroup(prefs, engine)
-    }
-    SavedThemesGroup(prefs)
+    SavedThemes(prefs)
+    if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "custom") OwnColours(prefs, engine)
 }
 
 /** Which of the two the map is in: by the sun, or always one of them; and which it is now. */
@@ -514,237 +514,8 @@ internal fun SPercent(title: String, sub: String, prefs: Prefs, key: String, min
 
 // ------------------------------------------------------------------ Places & trips
 
-@Composable
-private fun PlaceItem(label: String, p: Place?, onChange: () -> Unit, onClear: () -> Unit) {
-    SItem(label, p?.let { it.name + (if (it.sub.isNotBlank()) ", " + it.sub else "") } ?: L.t("Not set")) {
-        SButton(if (p != null) L.t("Change") else L.t("Set"), primary = true, onClick = onChange)
-        if (p != null) SButton(L.t("Clear"), danger = true, onClick = onClear)
-    }
-}
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun PlacesSection(engine: NavEngine) {
-    val pl = engine.places
-    val importContext = LocalContext.current
-    var settingSlot by remember { mutableStateOf<String?>(null) }
-    // (read again whenever the saved places change, so a change shows straight away)
-    val slotsRaw = engine.prefs.s(PreferenceKeys.PLACE_HOME, "") + engine.prefs.s("place_work", "")
-    SGroup(L.t("Saved places"), footer = L.t("Home and Work can also be set from the pills under the search bar, or the house or briefcase on the route options.")) {
-        PlaceItem(L.t("Home"), remember(slotsRaw) { pl.slot("home") }, { settingSlot = "home" }) { pl.clearSlot("home") }
-        PlaceItem(L.t("Work"), remember(slotsRaw) { pl.slot("work") }, { settingSlot = "work" }) { pl.clearSlot("work") }
-    }
-    settingSlot?.let { s -> AddPlaceDialog(engine, null, slot = s) { settingSlot = null } }
-    // your own labelled places: rename, reorder or remove
-    val raw = engine.prefs.s(PreferenceKeys.PLACES_CUSTOM, "")
-    val mine = remember(raw) { pl.customs() }
-    var renaming by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    // (filed in groups if you like, GitHub #138: a group folds open to its places; each place has a Group button)
-    var grouping by remember { mutableStateOf<String?>(null) }
-    var openGroups by remember { mutableStateOf(setOf<String>()) }
-    var renamingGroup by remember { mutableStateOf<String?>(null) }
-    val groups = remember(raw) { pl.groups() }
-    var importingGoogle by remember { mutableStateOf(false) }
-    // where imported places go: "none" (straight into Your places), "google" (a Google Maps folder) or "named" (a folder of your choice)
-    var importInto by rememberSaveable { mutableStateOf("google") }
-    var importFolder by rememberSaveable { mutableStateOf("") }
-    val googleMapsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) {
-            importingGoogle = false
-        } else {
-            val folder = when (importInto) { "none" -> ""; "named" -> importFolder.trim(); else -> L.t("Google Maps") }
-            Thread {
-                val outcome = try {
-                    val json = importContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    val places = com.headunit.launcher.GoogleMapsImport.parse(json)
-                    // (not starred, so 50 imported places don't fill the row next to Home and Work: GitHub #261)
-                    if (places.isEmpty()) null else pl.importToPlaces(places, folder)
-                } catch (_: Throwable) { null }
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    importingGoogle = false
-                    if (outcome == null) engine.toast(L.t("No saved places found in that file"), 3500)
-                    else engine.toast(L.t("Imported {0} into Your places · already saved {1}", outcome.first, outcome.second), 5000)
-                }
-            }.start()
-        }
-    }
-    SGroup(L.t("Your places"), footer = L.t("The starred ones show next to Home and Work under the search bar; tap a star to change it. All of them are in search and the Your places shortcut.")) {
-        if (mine.isEmpty()) SNote(L.t("No places of your own yet."))
-        @Composable
-        fun placeRow(i: Int, lp: com.headunit.launcher.LabeledPlace, indent: Boolean) {
-            val ind = if (indent) Modifier.padding(start = 18.dp) else Modifier
-            Column(ind) {
-                if (renaming == lp.label) {
-                    var t by remember(lp.label) { mutableStateOf(lp.label) }
-                    SItem(L.t("Rename {0}", lp.label)) {
-                        SField(t, { t = it.take(24) }, width = 220.dp)
-                        SButton(L.t("Save"), primary = true) { pl.renameCustom(lp.label, t); renaming = null }
-                    }
-                } else Row(verticalAlignment = Alignment.CenterVertically) {
-                    // the star: shown next to Home and Work (yellow) or not (grey)
-                    Icon(if (lp.pinned) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        if (lp.pinned) L.t("Shown next to Home and Work") else L.t("Not shown next to Home and Work"),
-                        tint = if (lp.pinned) Color(0xFFFFC928) else LocalVw.current.sub,
-                        modifier = Modifier.size(40.dp).clip(CircleShape).clickable { pl.setPinned(lp.label, !lp.pinned) }.padding(8.dp))
-                    Box(Modifier.weight(1f)) { SItem(lp.label, lp.place.name + if (lp.place.sub.isNotBlank()) ", " + lp.place.sub else "") {
-                    if (i > 0) SButton("↑") { pl.moveCustom(lp.label, -1) }
-                    SButton(L.t("Group")) { grouping = if (grouping == lp.label) null else lp.label }
-                    SButton(L.t("Rename")) { renaming = lp.label }
-                    SButton(L.t("Remove"), danger = true) { pl.removeCustom(lp.label) }
-                } }
-                }
-                if (grouping == lp.label) {
-                    var newName by remember(lp.label) { mutableStateOf("") }
-                    androidx.compose.foundation.layout.FlowRow(
-                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (g in groups) if (g != lp.group) SButton(g) { pl.setGroup(lp.label, g); grouping = null; openGroups = openGroups + g }
-                        SField(newName, { newName = it.take(24) }, placeholder = L.t("New group"), width = 180.dp)
-                        if (newName.isNotBlank()) SButton(L.t("Add"), primary = true) { pl.setGroup(lp.label, newName); openGroups = openGroups + newName.trim(); grouping = null }
-                        if (lp.group.isNotBlank()) SButton(L.t("No group")) { pl.setGroup(lp.label, ""); grouping = null }
-                        SButton(L.t("Cancel")) { grouping = null }
-                    }
-                }
-            }
-        }
-        // the groups first, each folding open; then the places in no group
-        for (g in groups) {
-            val inG = mine.withIndex().filter { it.value.group == g }
-            val open = g in openGroups
-            if (renamingGroup == g) {
-                var t by remember(g) { mutableStateOf(g) }
-                SItem(L.t("Rename {0}", g)) {
-                    SField(t, { t = it.take(24) }, width = 220.dp)
-                    SButton(L.t("Save"), primary = true) { pl.renameGroup(g, t); if (open) openGroups = openGroups - g + t.trim(); renamingGroup = null }
-                }
-            } else SItem((if (open) "▾ " else "▸ ") + g, if (inG.size == 1) L.t("1 place") else L.t("{0} places", inG.size),
-                onClick = { openGroups = if (open) openGroups - g else openGroups + g }) {
-                SButton(L.t("Ungroup")) { pl.ungroup(g); openGroups = openGroups - g }
-                SButton(L.t("Rename")) { renamingGroup = g }
-            }
-            if (open) for ((i, lp) in inG) placeRow(i, lp, true)
-        }
-        mine.forEachIndexed { i, lp -> if (lp.group.isBlank()) placeRow(i, lp, false) }
-        SItem(L.t("Add a place")) { SButton(L.t("Add"), primary = true) { adding = true } }
-        SChoice(L.t("Import Google Maps into"), listOf("none" to L.t("Your places"), "google" to L.t("Google Maps folder"), "named" to L.t("A folder I name")), importInto) { importInto = it }
-        if (importInto == "named") SItem(L.t("New group")) { SField(importFolder, { importFolder = it.take(24) }, placeholder = L.t("New group"), width = 220.dp) }
-        SItem(L.t("Import Google Maps"), L.t("Choose a Saved Places.json file from Google Takeout. The places go where you chose above")) {
-            SButton(if (importingGoogle) L.t("Importing…") else L.t("Choose"), primary = true) {
-                if (!importingGoogle) {
-                    importingGoogle = true
-                    try { googleMapsPicker.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                    catch (_: Exception) { importingGoogle = false; engine.toast(L.t("No saved places found in that file"), 3500) }
-                }
-            }
-        }
-    }
-    if (adding) AddPlaceDialog(engine, null) { adding = false }
-    val favRaw = engine.prefs.s(PreferenceKeys.PLACES_FAVOURITES, "")
-    val storedFavs = remember(favRaw) { pl.favourites() }
-    var favSortNearest by rememberSaveable { mutableStateOf(engine.prefs.b("favsortnearest", false)) }
-    val hereForFavs = engine.fix?.pos
-    val favs = remember(storedFavs, favSortNearest, hereForFavs, L.lang) {
-        if (favSortNearest && hereForFavs != null) storedFavs.sortedBy { Geo.dist(hereForFavs, it.pos) }
-        else {
-            val collator = java.text.Collator.getInstance(L.locale)
-            storedFavs.sortedWith { a, b -> collator.compare(a.name, b.name) }
-        }
-    }
-    var renamingFav by remember { mutableStateOf<Place?>(null) }
-    var slotFor by remember { mutableStateOf<Place?>(null) }
-    SGroup(L.t("Favourites")) {
 
-        if (favs.size > 1) SItem(L.t("Sort favourites")) {
-            SButton(L.t("A–Z"), primary = !favSortNearest) { favSortNearest = false; engine.prefs.put("favsortnearest", false) }
-            SButton(L.t("Nearest"), primary = favSortNearest) { favSortNearest = true; engine.prefs.put("favsortnearest", true) }
-        }
-        if (favs.isEmpty()) SNote(L.t("No favourites yet. Tap the star on a destination to add one."))
-        favs.forEach { f ->
-            when {
-                renamingFav == f -> {
-                    var t by remember(f) { mutableStateOf(f.name) }
-                    SItemStacked(L.t("Rename {0}", f.name)) {
-                        SField(t, { t = it.take(40) }, width = 220.dp)
-                        SButton(L.t("Save"), primary = true) { pl.renameFavourite(f, t); renamingFav = null }
-                    }
-                }
-                slotFor == f -> SItemStacked(L.t("Make {0}…", f.name)) {
-                    SButton(L.t("Home"), primary = true) { pl.setSlot("home", f); slotFor = null; engine.toast(L.t("{0} is now Home", f.name), 2500) }
-                    SButton(L.t("Work"), primary = true) { pl.setSlot("work", f); slotFor = null; engine.toast(L.t("{0} is now Work", f.name), 2500) }
-                    SButton(L.t("Cancel")) { slotFor = null }
-                }
-                else -> SItemStacked(f.name, f.sub) {
-                    SButton(L.t("Rename")) { renamingFav = f }
-                    SButton(L.t("Make Home / Work")) { slotFor = f }
-                    SButton(L.t("Move to Your places")) { pl.moveFavouriteToPlaces(f); engine.toast(L.t("{0} moved to Your places", f.name), 2500) }
-                    SButton(L.t("Remove"), danger = true) { pl.toggleFavourite(f) }
-                }
-            }
-        }
-        // (favourites are best kept short, as they all show next to Home and Work: the rest can go to Your places in one go, GitHub #261)
-        if (favs.size > 1) SItem(L.t("Move every favourite to Your places"), L.t("In a Favourites group there, so they leave the row next to Home and Work")) {
-            SButton(L.t("Move all")) { val n = pl.moveAllFavouritesToPlaces(L.t("Favourites")); engine.toast(L.t("{0} moved to Your places", n), 2500) }
-        }
-        if (favs.size > 1) SItem(L.t("Remove every favourite")) { SButton(L.t("Remove all"), danger = true) { pl.clearFavourites() } }
-    }
-    // (the Home and Work buttons under the search bar, in the app and on Android Auto: each can be left off)
-    // everything about the area under the search bar in one place (it was spread over four groups)
-    SGroup(L.t("Under the search bar"), footer = L.t("On this screen and on Android Auto. Your Home and Work places are kept either way.")) {
-        SToggle(engine.prefs, L.t("Search as a button"), PreferenceKeys.SEARCH_BUTTON, false,
-            L.t("With no route, a round search button in the corner instead of the search bar and its buttons, so the arrow sits in the middle. Tap it to search"))
-        SToggle(engine.prefs, L.t("Home button"), PreferenceKeys.HOME_BTN, true)
-        SToggle(engine.prefs, L.t("Work button"), PreferenceKeys.WORK_BTN, true)
-        SToggle(engine.prefs, L.t("Your places next to Home and Work"), PreferenceKeys.ROW_PLACES, true, L.t("Only the starred ones show there"))
-        SToggle(engine.prefs, L.t("Recent places under the search bar"), "quicklist", true, L.t("Your saved places are in the row of tiles under the search bar, which ends with Add a place"))
-    }
-    ShortcutsGroup(engine)
-    SGroup(L.t("History"), footer = L.t("Swipe a place sideways on the Saved & recent list to take it off.")) {
-        SItem(L.t("Recent destinations"), L.t("{0} recent, plus places remembered for searching without signal", pl.recents().size)) {
-            SButton(L.t("Clear"), danger = true) { pl.clearHistory(); engine.habits.clear(); engine.toast(L.t("History cleared"), 2000) }
-        }
-    }
-    TripsGroup(engine)
-}
-
-@Composable
-private fun TripsGroup(engine: NavEngine) {
-    var shown by remember { mutableStateOf(engine.trips.all()) }
-    val fmt = com.headunit.launcher.Clock.format("EEE d MMM, ")
-    val k = if (engine.imperial) 2.23694 else 3.6
-    val unit = if (engine.imperial) "mph" else "km/h"
-    // the road of each of the last 8 trips is kept: 1 = can be saved as one of your routes, 2 = has been (#468)
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
-    var roads by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
-    var naming by remember { mutableStateOf<Pair<Trip, String>?>(null) }
-    var refresh by remember { mutableStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(shown, refresh) {
-        roads = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.headunit.launcher.TripRoutes.state(ctx, shown.take(com.headunit.launcher.TripRoutes.KEEP).map { it.start }) }
-    }
-    naming?.let { (t, suggested) ->
-        SaveMyRouteDialog(suggested, onSave = { n -> naming = null; engine.saveTripRoute(t, n) { refresh++ } }, onClose = { naming = null })
-    }
-    CompositionLocalProvider(LocalFork provides true) { SGroup("M3E Maps") {
-        SItem(L.t("Drives"), L.t("Speed") + " · " + L.t("Minutes") + " · " + L.t("Timeline") + " · " + L.t("Stats")) { SButton(L.t("Open"), primary = true) { engine.drives.show(null) } }
-    } }
-    SGroup(L.t("Trip log")) {
-        if (shown.isEmpty()) SNote(L.t("No trips yet. Every drive is recorded here when you park."))
-        else SItem("${shown.size} trips", Geo.fmtDist(shown.sumOf { it.dist }, engine.imperial) + L.t(" in all")) { SButton(L.t("Clear"), danger = true) { engine.trips.clear(); shown = emptyList() } }
-        shown.take(50).forEach { t ->
-            val mins = ((t.end - t.start) / 60000L).toInt()
-            SItem(
-                fmt.format(java.util.Date(t.start)) + (if (t.to.isNotBlank()) " → ${t.to}" else ""),
-                L.t("{0} · moving {1} · top {2} {3}", Geo.fmtDur(mins * 60.0), Geo.fmtDur(t.moving.toDouble()), Math.round(t.maxSpeed * k), unit),
-            ) { Text(Geo.fmtDist(t.dist, engine.imperial), color = LocalVw.current.text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-            when (roads[t.start]) {
-                1 -> Row(Modifier.padding(bottom = 6.dp)) { SButton(L.t("Save as my route"), primary = true) { uiScope.launch { naming = t to engine.tripRouteName(t) } } }
-                2 -> Text(L.t("Saved") + " ✓", color = LocalVw.current.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-            }
-        }
-    }
-}
 
 
 /** Share your ETA and places sent from other apps (part of Places & trips). */
@@ -770,140 +541,10 @@ private fun DefaultZoomRow(prefs: Prefs) {
     SToggle(prefs, L.t("Keep my zoom while driving"), PreferenceKeys.KEEP_ZOOM, false, L.t("Off: the map zooms by itself and goes back after a few seconds. On: the zoom you choose with pinch, + or − stays until you change it. Re-centre only centres the car"))
 }
 
-/**
- * Sending places from the phone to the head unit (through a free relay, encrypted with the pairing code). The head unit makes the
- * code; you type it on the phone.
- */
-@Composable
-private fun PhoneLinkGroup(prefs: Prefs) {
-    val code = prefs.s(PreferenceKeys.LINK_CODE, "")
-    val role = prefs.s(PreferenceKeys.LINK_ROLE, "")
-    var typing by remember { mutableStateOf(false) }
-    SGroup(L.t("Send places from your phone"), footer = L.t("Pair once: on the head unit, tap Pair a phone and type its code into Horizon Nav on your phone (in this same place). Then \"Send to car\" on the phone's route screen sends the place to the head unit, which starts it the next time it's on (within 12 hours). Places go through ntfy.sh, a free message relay, scrambled with your code so only your phone and car can read them.")) {
-        when {
-            code.isNotBlank() && role == "car" -> {
-                SItem(L.t("This is the car"), L.t("Paired. Code {0}: type it on another phone to add it too", com.headunit.launcher.CarLink.pretty(code))) {
-                    SButton(L.t("Unpair"), danger = true) { prefs.put(PreferenceKeys.LINK_CODE, ""); prefs.put(PreferenceKeys.LINK_ROLE, ""); prefs.put(PreferenceKeys.LINK_LAST, "") }
-                }
-                val qr = remember(code) { donateQr(com.headunit.launcher.CarLink.pretty(code), 300) }
-                if (qr != null) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(110.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(6.dp)) {
-                        androidx.compose.foundation.Image(qr, L.t("The pairing code as a QR code"), Modifier.size(98.dp), filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
-                    }
-                    Text(com.headunit.launcher.CarLink.pretty(code), color = LocalVw.current.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                }
-            }
-            code.isNotBlank() && role == "phone" -> SItem(L.t("This is your phone"), L.t("Paired with your car ({0}). \"Send to car\" is on the route screen, next to Save", com.headunit.launcher.CarLink.pretty(code))) {
-                SButton(L.t("Unpair"), danger = true) { prefs.put(PreferenceKeys.LINK_CODE, ""); prefs.put(PreferenceKeys.LINK_ROLE, "") }
-            }
-            else -> {
-                SItem(L.t("On the head unit"), L.t("Makes a code to type on your phone")) {
-                    SButton(L.t("Pair a phone"), primary = true) { prefs.put(PreferenceKeys.LINK_CODE, com.headunit.launcher.CarLink.newCode()); prefs.put(PreferenceKeys.LINK_ROLE, "car"); prefs.put(PreferenceKeys.LINK_LAST, "") }
-                }
-                SItem(L.t("On your phone"), L.t("Type the code the head unit shows")) { SButton(L.t("Enter code")) { typing = true } }
-                if (typing) SFieldItem(L.t("Car's code"), "", L.t("Like K7P-4QX-M2D"), placeholder = L.t("K7P-4QX-M2D")) { t ->
-                    val ok = com.headunit.launcher.CarLink.clean(t)
-                    if (ok != null) { prefs.put(PreferenceKeys.LINK_CODE, ok); prefs.put(PreferenceKeys.LINK_ROLE, "phone"); typing = false }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun SharingGroups(prefs: Prefs) {
-    val ctx = LocalContext.current
-    val pkg = android.net.Uri.parse("package:" + ctx.packageName)
-    SGroup(L.t("Share your ETA"), footer = L.t("The share button on the trip card texts your arrival time and a map link. On a head unit without a SIM it opens your messaging app instead.")) {
-        val pickEta = rememberEtaContactPicker(prefs)
-        SItem(L.t("Send it to"), prefs.s(PreferenceKeys.ETA_NAME, "").ifBlank { L.t("No one chosen yet") }) {
-            SButton(if (prefs.s(PreferenceKeys.ETA_NUMBER, "").isBlank()) L.t("Choose") else L.t("Change")) { pickEta() }
-            if (prefs.s(PreferenceKeys.ETA_NUMBER, "").isNotBlank()) SButton(L.t("Clear"), danger = true) { prefs.put(PreferenceKeys.ETA_NUMBER, ""); prefs.put(PreferenceKeys.ETA_NAME, "") }
-        }
-    }
-    SGroup(L.t("Places from other apps"), footer = L.t("Share a place to Horizon Nav from Google Maps, WhatsApp, Contacts or a web page and it plans the route. To open Google Maps links here straight away, tap Open by default and add the links.")) {
-        SItem(L.t("Google Maps links")) {
-            SButton(L.t("Open by default")) {
-                if (android.os.Build.VERSION.SDK_INT >= 31) openSystemSettings(ctx, Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, pkg)
-                else openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
-            }
-        }
-    }
-}
 
 // ------------------------------------------------------------------ Fuel & charging
 
-@Composable
-private fun FuelSection(prefs: Prefs, engine: NavEngine) {
-    // (kept in the same units inside whichever are shown, miles per kWh and UK miles per gallon, so saved figures don't change)
-    val mi = engine.imperial
-    fun num(t: String) = t.filter { it.isDigit() || it == '.' }
-    fun fmt1(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
-    val ctx = LocalContext.current
-    val sc = rememberCoroutineScope()
-    SGroup(L.t("Fuel prices"), footer = L.t("Live prices come from the government's Fuel Finder scheme. It's free: on gov.uk search \"Fuel Finder\", register as an information recipient with a GOV.UK One Login, then paste the client ID and secret here. Without them the fuel list still works, just without prices.")) {
-        SChoice(L.t("Your fuel"), listOf("E10" to L.t("Unleaded"), "E5" to L.t("Super"), "B7" to L.t("Diesel"), "E85" to L.t("Bioethanol (E85)"), "LPG" to L.t("LPG (Autogas)"), "EV" to L.t("Electric")), prefs.s(PreferenceKeys.FUEL_TYPE, "E10")) { prefs.put(PreferenceKeys.FUEL_TYPE, it) }
-        SToggle(prefs, L.t("Suggest a fuel stop on long trips"), "smartfuel", true, if (prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV") (if (mi) L.t("Over about 95 miles") else L.t("Over about 150 km")) + L.t(", a charging point along the way with the shortest detour") else (if (mi) L.t("Over about 95 miles") else L.t("Over about 150 km")) + L.t(", the best-value station along the way"))
-        SFieldItem(L.t("Client ID"), prefs.s(PreferenceKeys.FFID, "")) { prefs.put(PreferenceKeys.FFID, it.trim()) }
-        SFieldItem(L.t("Client secret"), prefs.s(PreferenceKeys.FFSECRET, ""), password = true) { prefs.put(PreferenceKeys.FFSECRET, it.trim()) }
-        var st by remember { mutableStateOf(FuelFinder.status) }
-        // (what's kept on the device, read off the main thread, when nothing has happened yet this session)
-        androidx.compose.runtime.LaunchedEffect(Unit) { if (st.isBlank()) st = withContext(Dispatchers.IO) { FuelFinder.savedStatus(ctx) } }
-        var busy by remember { mutableStateOf(false) }
-        SItem(L.t("Prices"), st.ifBlank { if (FuelFinder.configured(prefs)) L.t("Not downloaded yet") else L.t("Add your details first") }) {
-            SButton(if (busy) L.t("Updating…") else L.t("Update now"), primary = true) {
-                if (!busy && FuelFinder.configured(prefs)) {
-                    busy = true; st = L.t("Downloading stations and prices (the first time takes a minute)…")
-                    sc.launch {
-                        try { withContext(Dispatchers.IO) { FuelFinder.refresh(ctx, prefs, force = true) } } catch (e: Exception) { }
-                        st = FuelFinder.status; busy = false
-                    }
-                }
-            }
-        }
-        SItem(L.t("Spotted a wrong price?")) { SButton(L.t("Report it")) { openSystemSettings(ctx, android.content.Intent.ACTION_VIEW, android.net.Uri.parse(FuelFinder.REPORT_URL)) } }
-    }
-    SGroup(L.t("Fuel prices outside the UK"), footer = L.t("France and Austria work by themselves, from their governments' own price services. Germany needs a free key from creativecommons.tankerkoenig.de (Tankerkönig). Australia (NSW and Tasmania) needs a free API key and secret from api.nsw.gov.au (Fuel API). Prices show in cents a litre, e.g. 189.9c. Elsewhere the fuel list still works, without prices.") + " " + L.t("Italy works by itself too, with the government's prices from each morning, updated once a day.")) {
-        SFieldItem(L.t("Tankerkönig key (Germany)"), prefs.s(PreferenceKeys.TANKERKOENIG_KEY, ""), placeholder = L.t("Paste the key"), password = true) { prefs.put(PreferenceKeys.TANKERKOENIG_KEY, it.trim()) }
-        SFieldItem(L.t("FuelCheck API key (Australia)"), prefs.s(PreferenceKeys.NSW_FUEL_KEY, ""), sub = L.t("New South Wales and Tasmania"), placeholder = L.t("Paste the API key"), password = true) { prefs.put(PreferenceKeys.NSW_FUEL_KEY, it.trim()) }
-        SFieldItem(L.t("FuelCheck API secret"), prefs.s(PreferenceKeys.NSW_FUEL_SECRET, ""), placeholder = L.t("Paste the API secret"), password = true) { prefs.put(PreferenceKeys.NSW_FUEL_SECRET, it.trim()) }
-    }
-    if (prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV") SGroup(L.t("Your electric car"), footer = L.t("With the efficiency and price filled in, each route shows roughly what it will cost to charge for. The efficiency and battery size also give the battery estimate on the trip card and the charging stop suggestions (set your battery level on the route options).")) {
-        SToggle(prefs, L.t("Battery estimate on the trip card"), PreferenceKeys.EV_PCT_CARD, true, L.t("Roughly how much battery you'll arrive with, on the phone and Android Auto. It's worked out from your settings, not read from the car"))
-        SToggle(prefs, L.t("Show petrol stations too"), PreferenceKeys.EV_SHOW_FUEL, false, L.t("The Fuel button on the map page (on the phone and Android Auto). Off: Charging takes its place"))
-        // the charger list: only fast enough ones, and only the providers you use (Seali7Aut, #343)
-        SChoice(L.t("Charger speed"), listOf("0" to L.t("Any"), "22" to "22 kW+", "50" to "50 kW+", "150" to "150 kW+"), prefs.i(PreferenceKeys.EV_MIN_KW, 0).toString(),
-            L.t("Hide chargers slower than this. Chargers whose speed isn't known are still shown")) { prefs.put(PreferenceKeys.EV_MIN_KW, it.toIntOrNull() ?: 0) }
-        SChoice(L.t("Charger detour"), listOf("0" to L.t("Usual"), "5" to L.t("{0} min", 5), "10" to L.t("{0} min", 10), "15" to L.t("{0} min", 15)), prefs.i(PreferenceKeys.EV_DETOUR_MIN, 0).toString(),
-            L.t("On a route, how many minutes off it a charger can be and still be listed. Bigger finds chargers further from the road")) { prefs.put(PreferenceKeys.EV_DETOUR_MIN, it.toIntOrNull() ?: 0) }
-        SFieldItem(L.t("Only these providers"), prefs.s(PreferenceKeys.EV_PROVIDERS, ""), L.t("Names separated by commas. Blank shows all"), placeholder = "Ionity, Tesla, Fastned") { prefs.put(PreferenceKeys.EV_PROVIDERS, it.take(120)) }
-        if (mi) SFieldItem(L.t("Efficiency (miles per kWh)"), prefs.s(PreferenceKeys.EVMPK, ""), placeholder = L.t("e.g. 3.5"), number = true) { s -> prefs.put(PreferenceKeys.EVMPK, num(s).take(5)) }
-        else SFieldItem(L.t("Efficiency (km per kWh)"), prefs.s(PreferenceKeys.EVMPK, "").toDoubleOrNull()?.let { fmt1(it * 1.609344) } ?: "", placeholder = L.t("e.g. 5.6"), number = true) { s ->
-            prefs.put(PreferenceKeys.EVMPK, num(s).toDoubleOrNull()?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.3f", it / 1.609344) } ?: "")
-        }
-        SFieldItem(L.t("Usable battery (kWh)"), prefs.s(PreferenceKeys.EV_BATTERY_KWH, ""), L.t("For the battery estimate and charging stops (60 if left blank)"), placeholder = L.t("e.g. 64"), number = true) { s -> prefs.put(PreferenceKeys.EV_BATTERY_KWH, s.filter { it.isDigit() || it == '.' }.take(5)) }
-        // (in currencies where a kWh or a litre costs more than a few of the main unit, rupees or kroner say, the price is asked for
-        // as it's normally written, in that currency: bijindas)
-        val cur = moneyCurrency(prefs)
-        val small = smallUnitPrices(cur)
-        val sym = try { cur.getSymbol(java.util.Locale.getDefault()) } catch (e: Exception) { cur.currencyCode }
-        SFieldItem(if (!small) L.t("Electricity price per kWh ({0})", sym) else if (mi) L.t("Electricity price (pence per kWh)") else L.t("Electricity price (cents per kWh)"), prefs.s(PreferenceKeys.EVPPK, ""), placeholder = if (small) L.t("e.g. 28") else "", number = true) { s -> prefs.put(PreferenceKeys.EVPPK, s.filter { it.isDigit() || it == '.' || it == ',' }.take(6)) }
-    } else SGroup(L.t("Fuel cost on the route options"), footer = L.t("With both filled in, each route shows roughly what it will cost in fuel.")) {
-        if (mi) SFieldItem(L.t("Fuel economy (miles per gallon)"), prefs.s(PreferenceKeys.FUELMPG, ""), placeholder = L.t("e.g. 45"), number = true) { s -> prefs.put(PreferenceKeys.FUELMPG, num(s).take(5)) }
-        // litres per 100 km: 282.48 / UK miles per gallon
-        else SFieldItem(L.t("Fuel use (litres per 100 km)"), prefs.s(PreferenceKeys.FUELMPG, "").toDoubleOrNull()?.takeIf { it > 0 }?.let { fmt1(282.481 / it) } ?: "", placeholder = L.t("e.g. 6.3"), number = true) { s ->
-            prefs.put(PreferenceKeys.FUELMPG, num(s).toDoubleOrNull()?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.2f", 282.481 / it) } ?: "")
-        }
-        val cur = moneyCurrency(prefs)
-        val small = smallUnitPrices(cur)
-        val sym = try { cur.getSymbol(java.util.Locale.getDefault()) } catch (e: Exception) { cur.currencyCode }
-        SFieldItem(if (!small) L.t("Fuel price per litre ({0})", sym) else if (mi) L.t("Fuel price (pence per litre)") else L.t("Fuel price (cents per litre)"), prefs.s(PreferenceKeys.FUELPPL, ""), placeholder = if (small) L.t("e.g. 139.9") else "", number = true) { s -> prefs.put(PreferenceKeys.FUELPPL, s.filter { it.isDigit() || it == '.' || it == ',' }.take(6)) }
-    }
-    // (ZarulOfficial #316)
-    SGroup(L.t("Live fuel cost")) {
-        SToggle(prefs, L.t("Live fuel cost"), PreferenceKeys.LIVE_FUEL, false, L.t("What the trip has cost so far, from the distance you've really driven, under the trip card's figures, and the total when you arrive. Uses the economy and price above"))
-    }
-}
 
 
 /** Town and village names for your country, so search works with no signal even without the full pack. */
@@ -936,73 +577,6 @@ private fun OfflinePlacesGroup(engine: NavEngine) {
 
 // ------------------------------------------------------------------ Screen & sizes
 
-@Composable
-private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
-    SGroup(L.t("Screen")) {
-        SToggle(prefs, L.t("Full screen"), PreferenceKeys.FULLSCREEN, true, L.t("Hides the status and navigation bars. Turn off if your head unit has its own bar (climate, home button) that the map covers"))
-        SSlider(L.t("Brightness"), prefs.i(PreferenceKeys.BRIGHT, 100).toFloat(), 10f..100f, "%", sub = L.t("100% leaves it to the system"), live = true) { prefs.put(PreferenceKeys.BRIGHT, it) }
-        SToggle(prefs, L.t("Dim the screen at night"), "dimnight", false)
-        SToggle(prefs, L.t("Dim the screen in tunnels"), PreferenceKeys.DIMTUNNEL, false, L.t("While your route goes through a tunnel, day or night, so the screen doesn't dazzle"))
-        SToggle(prefs, L.t("Keep the screen on"), "keepon", true)
-        SToggle(prefs, L.t("Keep the screen on without a route"), PreferenceKeys.KEEPON_NOROUTE, false, L.t("On a phone the screen stays on only while you navigate. Turn this on to keep it on while you just watch the map and traffic. Uses more battery"))
-        SToggle(prefs, L.t("Glass panels"), "glass", false, L.t("See-through cards tinted by the map. Off gives solid cards"))
-        SToggle(prefs, L.t("New portrait layout"), PreferenceKeys.PORTRAIT_SHEET, true, L.t("On an upright screen with no route: just the search bar at the top, and your places, music and notices in a sheet along the bottom"))
-        SChoice(L.t("Mapbox logo position"), listOf("tl" to L.t("Top left"), "tr" to L.t("Top right"), "bl" to L.t("Bottom left"), "br" to L.t("Bottom right")), prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr"),
-            L.t("Mapbox requires their logo on the map; pick the corner that suits your layout")) { prefs.put(PreferenceKeys.MAPBOX_LOGO, it) }
-    }
-    SGroup(L.t("Sizes")) {
-        val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
-        val autoPercent = recommendedMainUiScale(screenConfig.screenWidthDp, screenConfig.screenHeightDp)
-        val autoScale = prefs.b(PreferenceKeys.UI_AUTO_SCALE, prefs.s(PreferenceKeys.UI_SCALE, "").isBlank())
-        SItem(
-            L.t("Automatically scale UI"),
-            if (autoScale) L.t("Uses screen size and shape (currently {0}%)", autoPercent) else L.t("Manual text and button size is enabled")
-        ) {
-            Switch(checked = autoScale, onChange = { enabled ->
-                if (!enabled) prefs.put(PreferenceKeys.UI_SCALE, 100)
-                prefs.put(PreferenceKeys.UI_AUTO_SCALE, enabled)
-            })
-        }
-        SSlider(
-            L.t("Text and button size"),
-            (if (autoScale) autoPercent else prefs.i(PreferenceKeys.UI_SCALE, 100)).toFloat(),
-            60f..140f, "%", sub = if (autoScale) L.t("Move the slider to switch to a manual size") else L.t("Adjust manually, or turn automatic scaling back on"), steps = 15, reset = 100f
-        ) {
-            prefs.put(PreferenceKeys.UI_AUTO_SCALE, false)
-            prefs.put(PreferenceKeys.UI_SCALE, it)
-        }
-        var mainAdvanced by rememberSaveable { mutableStateOf(false) }
-        SToggle(prefs, L.t("Full turn card when the turn is far off"), PreferenceKeys.TURN_FULL_FAR, false, L.t("Off: one slim line while the turn is still far off, so more map shows"))
-        SItem(if (mainAdvanced) L.t("Advanced display sizes") else L.t("Advanced display sizes"), L.t("Adjust individual elements without changing the overall scale")) {
-            SButton(if (mainAdvanced) L.t("Hide") else L.t("Show")) { mainAdvanced = !mainAdvanced }
-        }
-        if (mainAdvanced) {
-            SSlider(L.t("Card size"), prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).toFloat(), 70f..150f, "%", sub = L.t("Turn, trip and route cards"), steps = 15, reset = 100f) { prefs.put(PreferenceKeys.MAIN_CARD_SIZE, it) }
-            SSlider(L.t("Turn arrow size"), prefs.i(PreferenceKeys.TURN_ARROW, 100).toFloat(), 80f..200f, "%", sub = L.t("The arrow on the turn card, on its own"), steps = 11, reset = 100f) { prefs.put(PreferenceKeys.TURN_ARROW, it) }
-            SSlider(L.t("Turn card width"), prefs.i(PreferenceKeys.TURN_WIDTH, 100).toFloat(), 60f..130f, "%", sub = L.t("How far the turn card reaches across the map"), steps = 13, reset = 100f) { prefs.put(PreferenceKeys.TURN_WIDTH, it) }
-            SSlider(L.t("Turn card height"), prefs.i(PreferenceKeys.TURN_HEIGHT, 100).toFloat(), 70f..130f, "%", sub = L.t("The room above and below the writing"), steps = 11, reset = 100f) { prefs.put(PreferenceKeys.TURN_HEIGHT, it) }
-            SSlider(L.t("Button size"), prefs.i(PreferenceKeys.MAIN_BUTTON_SIZE, buttonSizeDefault(LocalContext.current)).toFloat(), 70f..150f, "%", sub = L.t("On-screen controls"), steps = 15, reset = buttonSizeDefault(LocalContext.current).toFloat()) { prefs.put(PreferenceKeys.MAIN_BUTTON_SIZE, it) }
-            SSlider(L.t("Text size"), prefs.i(PreferenceKeys.MAIN_TEXT_SIZE, 100).toFloat(), 70f..150f, "%", sub = L.t("Independent text scaling"), steps = 15, reset = 100f) { prefs.put(PreferenceKeys.MAIN_TEXT_SIZE, it) }
-            SSlider(L.t("Road name size"), prefs.i(PreferenceKeys.ROAD_NAME_SIZE, 100).toFloat(), 70f..200f, "%", sub = L.t("The name of the road you're on, under your arrow"), steps = 12, reset = 100f) { prefs.put(PreferenceKeys.ROAD_NAME_SIZE, it) }
-        }
-
-    }
-    SGroup(L.t("Speed display")) {
-        SToggle(prefs, L.t("Show speed limits"), PreferenceKeys.SHOW_LIMITS, true, L.t("Off hides the speed limit sign, the warnings for going over it and the limit signs on the map"))
-        SToggle(prefs, L.t("Your speed next to the limit"), "mapspeed", true)
-        SToggle(prefs, L.t("Speedometer ring"), "speedring", true, L.t("Fills towards the limit, turning amber then red"))
-        SToggle(prefs, L.t("Big speed limit sign"), PreferenceKeys.SPEED_SWAP, false, L.t("Swaps them round: the limit sign big, your speed small beside it"))
-        SSlider(L.t("Speed limit and speedometer size"), prefs.i(PreferenceKeys.SPEED_SIZE, 100).toFloat(), 50f..200f, "%", sub = L.t("On this screen (Android Auto has its own size, under Android Auto)"), steps = 29, reset = 100f) { prefs.put(PreferenceKeys.SPEED_SIZE, it) }
-        SPictureChoice(L.t("Speed position"), L.t("On the side away from the cards, so it never covers them. Move it up if your hand covers it"),
-            listOf("bottom" to L.t("Bottom"), "middle" to L.t("Middle"), "top" to L.t("Top")), prefs.s(PreferenceKeys.SPEED_POS, "bottom"), { id, c -> speedPicture(id, c) },
-        ) { prefs.put(PreferenceKeys.SPEED_POS, it) }
-    }
-    SGroup(L.t("Card positions"), L.t("Where the turn card, trip card and speedometer sit on a wide screen (portrait screens keep the cards across the top and bottom)")) {
-        SChoice(L.t("Turn card"), listOf("auto" to L.t("By steering wheel"), "left" to L.t("Top left"), "right" to L.t("Top right")), prefs.s(PreferenceKeys.CARDS_SIDE, "auto")) { prefs.put(PreferenceKeys.CARDS_SIDE, it) }
-        SChoice(L.t("Trip card"), listOf("auto" to L.t("Under the turn card"), "left" to L.t("Bottom left"), "centre" to L.t("Bottom centre"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.TRIP_POS, "auto")) { prefs.put(PreferenceKeys.TRIP_POS, it) }
-        SChoice(L.t("Speedometer"), listOf("auto" to L.t("Away from the cards"), "left" to L.t("Bottom left"), "right" to L.t("Bottom right")), prefs.s(PreferenceKeys.SPEED_SIDE, "auto")) { prefs.put(PreferenceKeys.SPEED_SIDE, it); prefs.put(PreferenceKeys.HUD_SPOTS, "") }
-    }
-}
 
 // ------------------------------------------------------------------ Only in this version (M3E)
 
@@ -1116,98 +690,12 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
 
 // ------------------------------------------------------------------ Performance
 
-@Composable
-private fun PerformanceSection(prefs: Prefs) {
-    SGroup(L.t("Smoothness"), footer = L.t("Lower these if the map feels slow or the head unit gets warm. Sharpness and fast drawing apply after restarting the app.")) {
-        SChoice(L.t("Map sharpness"), listOf("100" to L.t("Full"), "80" to L.t("Balanced"), "65" to L.t("Light"), "50" to L.t("Lowest")), prefs.s(PreferenceKeys.MAP_RESOLUTION, "80")) { prefs.put(PreferenceKeys.MAP_RESOLUTION, it) }
-        SChoice(L.t("Frame rate"), listOf("auto" to L.t("Auto"), "20" to "20", "30" to "30", "45" to "45", "60" to "60"), prefs.s(PreferenceKeys.MAP_FPS, "auto"),
-            if (prefs.s(PreferenceKeys.MAP_FPS, "auto") == "auto") L.t("Starts at 30 and steps down when the head unit can't keep up, so the map moves evenly") else L.t("Lower is lighter on the head unit")) { prefs.put(PreferenceKeys.MAP_FPS, it) }
-        SToggle(prefs, L.t("Fast map drawing"), "mapfast", true)
-        // (the old "Light map" switch is now Settings > Map > Map detail)
-        SToggle(prefs, L.t("Performance meter"), "perfmeter", false, L.t("A line at the top of the map: frames drawn, camera moves and pauses. Handy for finding what slows the map"))
-    }
-    SGroup(L.t("Diagnostics")) {
-        SToggle(prefs, L.t("Show lane data diagnostics"), PreferenceKeys.HD_LANE_DIAGNOSTICS, false,
-            L.t("Only shown in Demo mode; does not affect lane guidance."))
-    }
-}
 
 // ------------------------------------------------------------------ Basics
 
-/** The things most people look for first: the language and the units, and a way to the other pages they usually want. */
-@Composable
-private fun BasicsSection(prefs: Prefs, engine: NavEngine) {
-    SGroup(L.t("Language")) {
-        SChoice(L.t("Language"), listOf("auto" to L.t("Phone's language")) + L.supported, prefs.s(PreferenceKeys.APP_LANG, "auto"),
-            L.t("The whole app: directions, screens and Android Auto. Phone's language uses English when the phone's isn't one of these")) {
-            prefs.put(PreferenceKeys.APP_LANG, it); engine.setLanguage(it)
-        }
-        // a language that isn't there yet: asked for on GitHub (an issue, filled in, sent from the browser)
-        var langReq by remember { mutableStateOf(false) }
-        SItem(L.t("Missing your language?"), L.t("Ask for it: the request goes to GitHub, where you can see when it's added")) {
-            SButton(L.t("Request a language")) { langReq = true }
-        }
-        if (langReq) LanguageRequestDialog(engine) { langReq = false }
-    }
-    SGroup(L.t("Units")) {
-        SChoice(L.t("Distance and speed"), listOf("mi" to L.t("Miles"), "km" to L.t("Kilometres")), if (engine.imperial) "mi" else "km") { prefs.put(PreferenceKeys.DISTANCE_UNIT, it) }
-        SChoice(L.t("Clock"), listOf("auto" to L.t("Automatic"), "24" to "24-hour", "12" to "12-hour"), prefs.s(PreferenceKeys.CLOCK, "auto"),
-            L.t("Automatic follows the phone's or head unit's own 12 / 24-hour setting")) { prefs.put(PreferenceKeys.CLOCK, it) }
-        SChoice(L.t("Temperature"), listOf("C" to "°C", "F" to "°F"), if (isImperial(prefs)) "F" else "C") { prefs.put(PreferenceKeys.TEMPERATURE_UNIT, it) }
-        SChoice(L.t("Driving side"), listOf("" to L.t("Automatic"), "rhd" to L.t("Right-hand drive"), "lhd" to L.t("Left-hand drive")), prefs.s(PreferenceKeys.DRIVE, ""),
-            when (prefs.s(PreferenceKeys.DRIVE, "")) {
-                "rhd" -> L.t("Driver on the right (UK): cards on the left, buttons on the right")
-                "lhd" -> L.t("Driver on the left (US, Europe): the screen is mirrored, cards on the right")
-                else -> L.t("Follows the country you're in") + (if (engine.mirrored) L.t(": left-hand drive, screen mirrored") else L.t(": right-hand drive"))
-            }) { prefs.put(PreferenceKeys.DRIVE, it) }
-    }
-
-}
 
 // ------------------------------------------------------------------ Keys & accounts
 
-@Composable
-private fun KeysSection(prefs: Prefs, engine: NavEngine) {
-    SGroup(L.t("Search")) {
-        SChoice(L.t("Search results"), searchCountryOptions(engine), searchCountryValue(prefs)) { prefs.put(PreferenceKeys.COUNTRY, it) }
-        SToggle(prefs, L.t("Search as I type"), PreferenceKeys.SEARCH_AS_TYPE, true, L.t("Shows results while you type. Off waits until you press the search key on the keyboard, so you can type the whole address first"))
-        if (!engine.hasKey) SNote(L.t("For the most accurate address search, add a free TomTom key below."))
-    }
-    // Weather (shown in every edition, Plus included: the Met Office key is always your own)
-    SGroup(L.t("Weather"), footer = L.t("Live weather (Settings > Weather) comes from Open-Meteo. In the UK, a free Met Office key is usually more accurate: datahub.metoffice.gov.uk, subscribe to Site-Specific Forecast (Global spot), then paste the API key. If the Met Office fails, Open-Meteo is used.")) {
-        SFieldItem(L.t("Met Office API key"), prefs.s(PreferenceKeys.METOFFICE_KEY, ""), L.t("Optional, UK. Free plan: 360 requests a day (the app asks every 10 minutes at most)"),
-            placeholder = L.t("Paste a key")) { prefs.put(PreferenceKeys.METOFFICE_KEY, it.trim()) }
-        if (prefs.s(PreferenceKeys.METOFFICE_KEY, "").isNotBlank()) {
-            SItem(L.t("Test Met Office"), if (engine.fix == null) L.t("Waiting for your location") else L.t("Fetches the weather where you are now")) {
-                SButton(L.t("Test"), primary = true) { engine.refreshWeather() }
-            }
-            val st = com.headunit.launcher.MetOffice.status
-            if (st.isNotBlank()) SNote(st)
-        }
-    }
-    // Horizon Maps on Play: the keys are the app's own (Plus) or not needed (the free OpenStreetMap version), so there's nothing to paste
-    if (com.headunit.launcher.Plus.offered) {
-        SGroup(L.t("Map accounts")) {
-            SNote(if (com.headunit.launcher.Plus.active) L.t("Plus is on: the map, search, routes and traffic use Horizon Maps' own accounts, so there are no keys to add.")
-                else L.t("The free version uses OpenStreetMap, with routes from your downloaded country pack. Horizon Maps Plus adds detailed 3D buildings and landmarks, satellite and live traffic, with no keys to set up."))
-        }
-        return
-    }
-    SGroup(L.t("Map accounts"), footer = L.t("Search also finds places you saved or went to before. With no signal, routes, the map and search come from the offline pack.")) {
-        SFieldItem(L.t("TomTom API key"), prefs.s(PreferenceKeys.API_KEY, ""), if (BuildConfig.TOMTOM_API_KEY.isNotBlank() && prefs.s(PreferenceKeys.API_KEY, "").isBlank()) L.t("Using the key built into this app unless you paste another") else L.t("Optional: gives the most accurate address search, and a backup for routes and traffic. Free from developer.tomtom.com"),
-            placeholder = L.t("Paste a key")) { prefs.setApiKey(it) }
-        SFieldItem(L.t("Mapbox access token"), prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""), L.t("Use an active public token starting pk. (never sk.). If the map reports 401, open account.mapbox.com > Tokens, copy an active token, and check it has styles:read and fonts:read permissions."),
-            placeholder = L.t("Paste a token")) { prefs.setMapboxToken(it) }
-    }
-    SGroup(L.t("Share live")) {
-        SFieldItem(L.t("GitHub key"), prefs.s(PreferenceKeys.LIVE_KEY, ""), L.t("The link runs over your own GitHub account. This key may only write gists, and stays on this phone"), placeholder = L.t("Paste a key"), password = true) { prefs.put(PreferenceKeys.LIVE_KEY, it.trim()) }
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        SItem(L.t("Get a key"), "github.com") { SButton(L.t("Open")) { openKeyPage(ctx) } }
-    }
-    if (engine.hasKey && engine.hasMapbox) SGroup(L.t("Routes, search and traffic"), footer = L.t("Auto uses Mapbox while the Mapbox map is showing, and TomTom otherwise. If the one in use stops working (its daily limit, a refused key, an outage), the other takes over by itself for a while.")) {
-        SChoice(L.t("Use"), listOf("auto" to L.t("Auto"), "tomtom" to L.t("TomTom"), "mapbox" to L.t("Mapbox")), prefs.s(PreferenceKeys.DATAPROV, "auto")) { prefs.put(PreferenceKeys.DATAPROV, it) }
-    }
-}
 
 // ------------------------------------------------------------------ Backup
 
@@ -1335,56 +823,6 @@ private fun BackupRow(text: String, count: String) = Segment {
 
 // ------------------------------------------------------------------ About & backup
 
-@Composable
-private fun AboutSection(prefs: Prefs, engine: NavEngine) {
-    val ctx = LocalContext.current
-    val pkg = android.net.Uri.parse("package:" + ctx.packageName)
-    var donating by remember { mutableStateOf(false) }
-    if (donating) DonateDialog(LocalVw.current.dark) { donating = false }
-    // (here so the crash report further down can open it too)
-    var feedback by remember { mutableStateOf(false) }
-    if (feedback) FeedbackDialog(engine) { feedback = false }
-    SGroup(L.t("Feedback"), footer = L.t("Ideas and bug reports are very welcome, here or on GitHub and Reddit.")) {
-        SItem(L.t("Feedback or a problem"), L.t("Sends a report with the app version, your unit and the last crash, so it's quick to fix")) { SButton(L.t("Report"), primary = true) { feedback = true } }
-    }
-    if (BuildConfig.STORE != "play") SGroup(L.t("Support Horizon Nav")) {
-        SItem(L.t("Donate"), L.t("Free, no ads. Donations help keep it going (PayPal)")) { SButton(L.t("Donate"), primary = true) { donating = true } }
-    }
-    SGroup(L.t("Horizon Nav")) {
-        SItem(L.t("Version"), BuildConfig.VERSION_NAME) { SButton(L.t("What's new")) { WhatsNewCard.reopen = true } }
-        if (com.headunit.launcher.Updater.enabled) {
-            SItem(L.t("Check for updates"), engine.updateStatus.ifBlank { null }) {
-                val u = engine.appUpdate
-                if (u != null && !engine.updateBusy) SButton(L.t("Update to {0}", u.version), primary = true) { engine.installAppUpdate() }
-                else SButton(if (engine.updateBusy) L.t("Updating…") else L.t("Check now")) { engine.checkForUpdate(manual = true) }
-            }
-            SToggle(prefs, L.t("Look for updates by itself"), "updcheck", true, L.t("When the app opens and there's a connection (at most every half hour)"))
-        }
-        SItem(L.t("Setup"), L.t("Go through the first-run steps again: map key, home and work, offline maps, permissions")) { SButton(L.t("Run setup")) { prefs.put(PreferenceKeys.SETUP_DONE, false); prefs.put(PreferenceKeys.FORCESETUP, true) } }
-        // (the licence's own words, so they stay in English in every language)
-        SItem(L.t("Map and postcode data"), "© OpenStreetMap contributors. " + com.headunit.launcher.OfflinePostcodes.attribution() + " US ZIP codes: U.S. Census Bureau.")
-    }
-    SGroup(L.t("Based on")) { SItem("Horizon Nav", "benbishop028-arch · github.com/benbishop028-arch/Horizon-Maps · GPL-3.0") }
-    SGroup(L.t("Permissions"), footer = L.t("While a route is running, guidance carries on when you switch apps and a notification shows. Allow notifications so it can appear.")) {
-        val hasLoc = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        SItem(L.t("Location"), if (hasLoc) L.t("Allowed") else L.t("Not allowed: navigation needs it")) {
-            SButton(L.t("App permissions"), primary = !hasLoc) { openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg) }
-        }
-        SItem(L.t("Location services")) { SButton(L.t("Open")) { openSystemSettings(ctx, Settings.ACTION_LOCATION_SOURCE_SETTINGS) } }
-    }
-    val cf = java.io.File(ctx.filesDir, "lastcrash.txt")
-    var rep by remember { mutableStateOf(if (cf.exists()) cf.readText() else "") }
-    // a report from before the last update (older reports have no version line, or another version's): it may well be fixed already
-    val oldRep = rep.isNotBlank() && !rep.startsWith("Horizon Nav ${BuildConfig.VERSION_NAME} ")
-    if (rep.isNotBlank()) SGroup(L.t("Problem report"), footer = if (oldRep) L.t("This is from an older version of the app, before your last update, so it may already be fixed. Clear it, and send a photo if it comes back.") else L.t("The app closed unexpectedly last time. Send a photo of this so it can be fixed.")) {
-        Text(rep.take(900), color = LocalVw.current.text, fontSize = 10.sp, modifier = Modifier.padding(vertical = 6.dp))
-        // sent the same way as Feedback (the report includes this crash and the unit's details)
-        SItem(L.t("This crash"), L.t("Sends it with your unit's details, the same as Feedback")) {
-            SButton(L.t("Send report"), primary = true) { feedback = true }
-            SButton(L.t("Clear")) { cf.delete(); rep = "" }
-        }
-    }
-}
 
 /** Readable name of a country code ("UK", "Norway"...). */
 internal fun countryName(cc: String): String = when (cc.uppercase()) {
@@ -1400,107 +838,7 @@ internal fun searchCountryOptions(engine: NavEngine): List<Pair<String, String>>
 
 internal fun searchCountryValue(prefs: Prefs): String = if (prefs.s(PreferenceKeys.COUNTRY, "auto").isBlank()) "" else "auto"
 
-/**
- * Feedback: say what happened in a line or two, then send it as a GitHub issue (the browser opens with it filled in) or copy it to
- * paste anywhere (Reddit, a message). Either way the app version, unit, main settings and the last crash go with it.
- */
-@Composable
-private fun FeedbackDialog(engine: NavEngine, onClose: () -> Unit) {
-    val c = LocalVw.current
-    val ctx = LocalContext.current
-    var note by remember { mutableStateOf("") }
-    // a newer version than this one? Reports from old versions are often about things already fixed, so it's offered first. The GitHub
-    // build can look (the Play edition can't tell, so it only reminds)
-    var newer by remember { mutableStateOf(engine.appUpdate) }
-    var checked by remember { mutableStateOf(engine.appUpdate != null || !com.headunit.launcher.Updater.enabled) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (!checked) {
-            newer = try { withContext(Dispatchers.IO) { com.headunit.launcher.Updater.check() } } catch (e: Exception) { null }
-            checked = true
-        }
-    }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
-        // (scrolls: on a short, wide head unit screen the buttons were below the bottom of the screen and couldn't be reached, bluelions25 #329)
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LookDialogTitle(L.t("Feedback or a problem"), Icons.Rounded.Info)
-            val nv = newer
-            if (nv != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Warn.copy(alpha = 0.16f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(L.t("A newer version ({0}) is available", nv.version), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(L.t("Please update first and see if the problem is still there before sending a report. It may already be fixed."), color = c.text, fontSize = 14.sp)
-                if (engine.updateStatus.isNotBlank()) Text(engine.updateStatus, color = c.sub, fontSize = 13.sp)
-                else Row { SButton(L.t("Update now"), primary = true) { if (engine.appUpdate == null) engine.appUpdate = nv; engine.installAppUpdate() } }
-            } else if (!com.headunit.launcher.Updater.enabled) Text(
-                L.t("Before sending, check Google Play for a newer version and see if the problem is still there."), color = c.sub, fontSize = 13.sp)
-            Text(L.t("What happened, or what would you like? Where you were and what you tapped helps."), color = c.sub, fontSize = 14.sp)
-            SField(note, { note = it.take(600) }, placeholder = L.t("e.g. Rerouted the wrong way near Southampton"), width = 516.dp, fill = true)
-            Text(L.t("Sent with it: the app version, your head unit, the main settings, your downloaded areas and the last crash (no places or API keys)."), color = c.sub, fontSize = 13.sp)
-            // (the buttons every pop-up has: the main one full width, the others under it)
-            LookDialogButtons(if (newer != null) L.t("Send anyway") else L.t("Send on GitHub"), {
-                    val title = note.lineSequence().firstOrNull()?.take(80)?.ifBlank { null } ?: L.t("Report from Horizon Nav {0}", com.headunit.launcher.BuildConfig.VERSION_NAME)
-                    // a link has a length limit, so a very long report is cut down (Copy always has all of it)
-                    val body = engine.feedbackReport(note).take(5000)
-                    val url = "https://github.com/${BuildConfig.UPDATE_REPO}/issues/new?title=" + android.net.Uri.encode(title) + "&body=" + android.net.Uri.encode(body)
-                    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    catch (e: Exception) { engine.toast(L.t("No browser on this unit: use Copy instead"), 3500) }
-                    onClose()
-                }, others = listOf(
-                    L.t("Copy") to {
-                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                        cm?.setPrimaryClip(android.content.ClipData.newPlainText(L.t("Horizon Nav report"), engine.feedbackReport(note)))
-                        engine.toast(L.t("Report copied: paste it into a message or a Reddit comment"), 3500)
-                    },
-                    L.t("Close") to onClose,
-                ))
-        }
-    }
-}
 
-/**
- * "Request a language": the language wanted (and anything else) goes to GitHub as an issue, filled in, from the browser. The
- * title and the details stay in English so they can be read there; only what the person typed is theirs.
- */
-@Composable
-private fun LanguageRequestDialog(engine: NavEngine, onClose: () -> Unit) {
-    val c = LocalVw.current
-    val ctx = LocalContext.current
-    var lang by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var helper by remember { mutableStateOf(false) }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
-        // (scrolls: on a short, wide head unit screen the buttons were below the bottom of the screen and couldn't be reached, bluelions25 #329)
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LookDialogTitle(L.t("Request a language"), Icons.Rounded.VolumeUp)
-            Text(L.t("Which language would you like Horizon Nav in? If you can speak it, say so: you could help check the wording."), color = c.sub, fontSize = 14.sp)
-            SField(lang, { lang = it.take(40) }, placeholder = L.t("e.g. Swedish"), width = 516.dp, fill = true)
-            SField(note, { note = it.take(400) }, placeholder = L.t("Anything else (optional)"), width = 516.dp, fill = true)
-            Row(Modifier.fillMaxWidth().pressClick { helper = !helper }, verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Checkbox(helper, { helper = it })
-                Text(L.t("I can help check the wording"), color = c.text, fontSize = 15.sp)
-            }
-            Text(L.t("Opens GitHub with the request filled in: tap Submit there to send it."), color = c.sub, fontSize = 13.sp)
-            LookDialogButtons(L.t("Send on GitHub"), send@{
-                    val want = lang.trim()
-                    if (want.isEmpty()) { engine.toast(L.t("Type the language first"), 2500); return@send }
-                    val phone = java.util.Locale.getDefault()
-                    val body = buildString {
-                        append("**Language requested:** ").append(want).append("\n\n")
-                        append("**Can help check the wording:** ").append(if (helper) "yes" else "no").append("\n\n")
-                        if (note.isNotBlank()) append("**Notes:** ").append(note.trim()).append("\n\n")
-                        append("---\n")
-                        append("Phone language: ").append(phone.getDisplayName(java.util.Locale.ENGLISH)).append(" (").append(phone.toLanguageTag()).append(")\n")
-                        append("App language: ").append(L.lang).append("\n")
-                        append("Horizon Nav ").append(BuildConfig.VERSION_NAME).append("\n")
-                        append("_Sent from Settings › Sound & voice › Request a language_")
-                    }
-                    val title = "Language request: " + want
-                    val url = "https://github.com/${BuildConfig.UPDATE_REPO}/issues/new?title=" + android.net.Uri.encode(title) + "&body=" + android.net.Uri.encode(body)
-                    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    catch (e: Exception) { engine.toast(L.t("No browser on this unit: use Copy instead"), 3500) }
-                    onClose()
-                }, others = listOf(L.t("Close") to onClose))
-        }
-    }
-}
 
 // ------------------------------------------------------------------ pictures for the choices, and the map preview
 

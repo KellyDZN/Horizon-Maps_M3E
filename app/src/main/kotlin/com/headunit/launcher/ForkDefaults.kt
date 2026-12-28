@@ -42,7 +42,8 @@ internal object ForkDefaults {
         PreferenceKeys.MAP_PINS to "shape",
         PreferenceKeys.WX_HUD to "true",
         PreferenceKeys.WX_HUD_SIDE to "speed",
-        PreferenceKeys.WX_HUD_SIZE to "100",
+        PreferenceKeys.MAIN_TEXT_SIZE to "95",
+        PreferenceKeys.FUEL_TYPE to "B7",
         PreferenceKeys.WARN_CARD to "dock",
         PreferenceKeys.WARN_EDGE to "glow",
         PreferenceKeys.CARD_SAME to "",
@@ -82,5 +83,6 @@ internal object ForkDefaults {
 
     /** Back to the standard design. Places, contacts, keys, trips and your own saved colours stay. */
     fun reset(prefs: Prefs) = prefs.clear(own.keys + listOf(PreferenceKeys.CUSTOM_NIGHT, PreferenceKeys.CUSTOM_DAY, PreferenceKeys.CUSTOM_BASE, PreferenceKeys.CUSTOM_ROUTE_W,
-        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.KEYS_PLACE, PreferenceKeys.KEYS_PLACE_HOME, PreferenceKeys.PACE_CARD, PreferenceKeys.PACE_TURN, PreferenceKeys.PACE_HUD, PreferenceKeys.PACE_START, PreferenceKeys.PACE_MENU, PreferenceKeys.MUSIC_Y, PreferenceKeys.WX_HUD_Y, PreferenceKeys.HUD_SPOTS, PreferenceKeys.GAIN_OWN, PreferenceKeys.LOSS_OWN, PreferenceKeys.WX_CARD, PreferenceKeys.WX_EDGE, PreferenceKeys.APP_STYLE))
+        PreferenceKeys.ROUTE_COLOUR, PreferenceKeys.ARROW_COLOUR, PreferenceKeys.MAP_KEYS_Y, PreferenceKeys.KEYS_PLACE, PreferenceKeys.KEYS_PLACE_HOME, PreferenceKeys.PACE_CARD, PreferenceKeys.PACE_TURN, PreferenceKeys.PACE_HUD, PreferenceKeys.PACE_START, PreferenceKeys.PACE_MENU, PreferenceKeys.MUSIC_Y, PreferenceKeys.WX_HUD_Y, PreferenceKeys.HUD_SPOTS, PreferenceKeys.GAIN_OWN, PreferenceKeys.LOSS_OWN, PreferenceKeys.WX_CARD, PreferenceKeys.WX_EDGE, PreferenceKeys.APP_STYLE,
+        PreferenceKeys.MAIN_CARD_SIZE, PreferenceKeys.MAIN_BUTTON_SIZE, PreferenceKeys.TURN_ARROW, PreferenceKeys.TURN_WIDTH, PreferenceKeys.TURN_HEIGHT, PreferenceKeys.ROAD_NAME_SIZE, PreferenceKeys.SPEED_SIZE, PreferenceKeys.UI_SCALE, PreferenceKeys.UI_AUTO_SCALE))
 }

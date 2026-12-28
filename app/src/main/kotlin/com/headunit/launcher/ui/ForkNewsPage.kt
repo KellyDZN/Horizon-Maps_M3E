@@ -76,7 +76,7 @@ internal fun ForkNewsDialog(dark: Boolean, close: () -> Unit) {
             val fill = c.surface.copy(alpha = 1f)
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 12.dp).clip(RoundedCornerShape(34.dp)).background(fill)) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 17.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Words(L.t("What's new"), 25.sp, c.text); Words(L.appName + " " + com.headunit.launcher.BuildConfig.VERSION_NAME, 13.sp, c.sub) }
+                    Column(Modifier.weight(1f)) { Words(L.t("What's new"), 25.sp, c.text); Words(L.appName + " · " + L.t("Version {0}", ForkNews.NUMBER), 13.sp, c.sub) }
                     MorphBox(c.sub.copy(alpha = 0.16f).compositeOver(fill), 24.dp, Modifier.size(56.dp, 48.dp), close) { Icon(BoldGlyphs.cross, L.t("Close"), tint = c.text, modifier = Modifier.size(23.dp).turning(it, 90f)) }
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -84,7 +84,7 @@ internal fun ForkNewsDialog(dark: Boolean, close: () -> Unit) {
                         var open by remember { mutableStateOf(n == 0) }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open = !open }.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Words(r.title, 18.sp, if (n == 0) c.accent else c.text); Words(r.day, 12.5.sp, c.sub) }
+                                Column(Modifier.weight(1f)) { Words(r.title, 18.sp, if (n == 0) c.accent else c.text); Words(L.t("Version {0}", ForkNews.NUMBER - n) + " · " + r.day, 12.5.sp, c.sub) }
                                 Icon(BoldGlyphs.down, null, tint = c.sub, modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (open) 180f else 0f })
                             }
                             Reveal(open) { Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { r.items.forEachIndexed { i, x -> NewsRow(x, i, r.items.size) } } }

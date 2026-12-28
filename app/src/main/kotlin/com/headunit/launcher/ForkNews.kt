@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 21
+    const val NUMBER = 22
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("29.12.2026", "Neue Einstellungen, Teil 3", "New settings, part 3", listOf(
+            Item("place", "Orte, Routen und Fahrten" to "Zuhause und Arbeit groß, deine Orte und Kontakte mit Icons, Antippen zum Ändern. Eigene Routen und deine Fahrten der letzten 30 Tage haben eigene Reiter.", "Places, routes and drives" to "Home and work large, your places and contacts with their signs, tap to change. Your own routes and your drives of the last 30 days have tabs of their own."),
+            Item("speed", "Tanken" to "Wähle dein Auto: Audi A6, BMW 118d oder Ford Transit Custom, mit typischem Verbrauch. Du siehst sofort, was 100 km kosten.", "Fuel" to "Pick your car: Audi A6, BMW 118d or Ford Transit Custom, with its typical consumption. What 100 km cost shows at once."),
+            Item("palette", "Eigene Kartenfarben" to "Jeder Teil der Karte als Farbfeld mit drei Reglern. Gespeicherte Themes siehst du als Bild.", "Your own map colours" to "Each part of the map as a patch of colour with three sliders. Saved themes show as pictures."),
+            Item("star", "Größen" to "Text, Karten, Tacho und Straßenname mit Vorschau. Der Text startet jetzt bei 95 %.", "Sizes" to "Text, cards, speedometer and road name with a preview. Text starts at 95 % now."),
+            Item("fix", "Schlüssel und Version" to "Alle Schlüssel auf einen Blick. Die App hat jetzt eine eigene Versionsnummer, die zu dieser Liste passt.", "Keys and version" to "All keys at a glance. The app has a version number of its own that matches this list."),
+        )),
         Release("28.12.2026", "Live teilen", "Sharing live", listOf(
             Item("route", "Live teilen" to "Auf der Stopps-Seite der Fahrtkarte: Link verschicken, und wer ihn öffnet, sieht Position, Route, Ankunft und deine Werte im Browser. Einmal einen GitHub-Schlüssel eintragen, dann reicht ein Tipp. Bei der Ankunft endet es von selbst.", "Share live" to "On the trip card's page of stops: send a link, and whoever opens it sees your position, route, arrival and figures in a browser. Enter a GitHub key once, then one tap is enough. It ends by itself when you arrive."),
             Item("star", "Wischen in den Einstellungen" to "Zwischen den Reitern einer Kategorie wechselst du jetzt auch durch Wischen nach links und rechts.", "Swiping in the settings" to "The tabs of a category now change with a swipe left or right too."),

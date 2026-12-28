@@ -51,6 +51,8 @@ internal object PreferenceKeys {
     /** Spoken turns on a walk or ride (on by default). */
     const val WALK_VOICE = "walkvoice"
     const val FUEL_TYPE = "fueltype"
+    /** The car picked in Settings, Fuel: "a6", "e87", "custom" or "own". */
+    const val FUEL_CAR = "fuelcar"
     const val PACK_REGION = "packregion"
     const val ETA_NUMBER = "etanum"
     const val ETA_NAME = "etaname"
@@ -802,11 +804,13 @@ class Prefs(ctx: Context) {
             PreferenceKeys.POLICE_WARN, PreferenceKeys.WRONGWAY, PreferenceKeys.ZONEWARN, PreferenceKeys.BREAKREMIND, PreferenceKeys.POLICEALERTS, PreferenceKeys.SHARED_SHOW, PreferenceKeys.PREDICT, PreferenceKeys.AUTO_START_ROUTE,
             PreferenceKeys.CINEMATIC, PreferenceKeys.FLYOVER, PreferenceKeys.AVOIDZONES, PreferenceKeys.ROUTE_ECO, PreferenceKeys.AVOID_TRAIN, PreferenceKeys.ARRIVE_SIDE, PreferenceKeys.CLOSE_VIEW, PreferenceKeys.SERVICESCARD,
             PreferenceKeys.HAZARDRADAR, PreferenceKeys.SHEET_BAR_FULL, PreferenceKeys.SHEET_NEXT_STOP, PreferenceKeys.SHEET_CHIPS, PreferenceKeys.SHEET_FUEL, PreferenceKeys.SHEET_ALL_NOTICES, PreferenceKeys.RAIL_REACH, PreferenceKeys.UKSIGNS,
-            PreferenceKeys.LIVECARD, PreferenceKeys.ROUTEBACK, PreferenceKeys.VOICE_PAUSES_MUSIC, PreferenceKeys.CRUISE_HEADING, PreferenceKeys.DRIVESIMPLE, PreferenceKeys.CLOCK_MAP, PreferenceKeys.DRIVELOCK, PreferenceKeys.MEDIA_BAR)
+            PreferenceKeys.LIVECARD, PreferenceKeys.ROUTEBACK, PreferenceKeys.VOICE_PAUSES_MUSIC, PreferenceKeys.CRUISE_HEADING, PreferenceKeys.DRIVESIMPLE, PreferenceKeys.CLOCK_MAP, PreferenceKeys.DRIVELOCK, PreferenceKeys.MEDIA_BAR,
+            // (the screen and the system: what the phone does itself, the original's updates, and what was only for finding faults)
+            PreferenceKeys.DIMNIGHT, PreferenceKeys.DIMTUNNEL, PreferenceKeys.UPDCHECK, PreferenceKeys.SPEED_SWAP, "perfmeter", PreferenceKeys.HD_LANE_DIAGNOSTICS, PreferenceKeys.GLASS)
         private val on = listOf(PreferenceKeys.STREET_CASE, PreferenceKeys.TURN2D, PreferenceKeys.RAIN_EFFECTS, PreferenceKeys.ROUTEWX, PreferenceKeys.WHATS_HERE, PreferenceKeys.BLEND_TRAFFIC, PreferenceKeys.SNAPROAD,
-            PreferenceKeys.SPEEDWARN, "roadworkswarn", PreferenceKeys.SMARTVOICE, PreferenceKeys.SEARCH_BOTTOM, PreferenceKeys.CRUISE, PreferenceKeys.TUNNELDIM)
+            PreferenceKeys.SPEEDWARN, "roadworkswarn", PreferenceKeys.SMARTVOICE, PreferenceKeys.SEARCH_BOTTOM, PreferenceKeys.CRUISE, PreferenceKeys.TUNNELDIM, PreferenceKeys.KEEPON, PreferenceKeys.SHOW_LIMITS, PreferenceKeys.MAPSPEED, PreferenceKeys.PORTRAIT_SHEET)
         val all: Map<String, String> = off.associateWith { "false" } + on.associateWith { "true" } + mapOf(PreferenceKeys.HD_ROADS to "off", PreferenceKeys.LOCATOR to "m3e", PreferenceKeys.MAP_STYLE to "mapbox", PreferenceKeys.ALT_ROUTE_COLOUR to "#C4D9E6", PreferenceKeys.ARROW_COLOUR to "#F2F2F6", PreferenceKeys.ROUTE_COLOUR to "", PreferenceKeys.BEAM to "false",
-            PreferenceKeys.VEHICLE to "car", PreferenceKeys.THEN_MODE to "off", PreferenceKeys.ALERT_TOP_SPEED to "0", PreferenceKeys.TRAFFIC_WARNING to "5", PreferenceKeys.SHARED_SEND to "no", PreferenceKeys.PIECES_COUNT to "3")
+            PreferenceKeys.VEHICLE to "car", PreferenceKeys.THEN_MODE to "off", PreferenceKeys.ALERT_TOP_SPEED to "0", PreferenceKeys.TRAFFIC_WARNING to "5", PreferenceKeys.SHARED_SEND to "no", PreferenceKeys.PIECES_COUNT to "3", PreferenceKeys.BRIGHT to "100", PreferenceKeys.SPEED_POS to "bottom", PreferenceKeys.CLOCK to "auto", PreferenceKeys.OFF_MAP to "auto")
     }
 
     private fun state(k: String): MutableState<String?> = synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
@@ -814,7 +818,7 @@ class Prefs(ctx: Context) {
     /** Designs that are gone: whoever had one gets the standard one. */
     private object Gone {
         val all = mapOf(PreferenceKeys.TURN_DESIGN to setOf("stock"), PreferenceKeys.SPEED_STYLE to setOf("stock", "level", "round"), PreferenceKeys.TRIP_HUD to setOf("r"), PreferenceKeys.TRIP_BAR to setOf("compact", "original"),
-            PreferenceKeys.ROUTE_LOOK to setOf("stock"), PreferenceKeys.START_LOOK to setOf("stock"), PreferenceKeys.SEARCH_LOOK to setOf("stock"), PreferenceKeys.FIND_LOOK to setOf("stock"))
+            PreferenceKeys.ROUTE_LOOK to setOf("stock"), PreferenceKeys.START_LOOK to setOf("stock"), PreferenceKeys.SEARCH_LOOK to setOf("stock"), PreferenceKeys.FIND_LOOK to setOf("stock"), PreferenceKeys.FUEL_TYPE to setOf("EV", "E85", "LPG"))
     }
     private fun kept(k: String): String? = state(k).value?.takeIf { v -> Gone.all[k]?.contains(v) != true }
 
@@ -822,7 +826,7 @@ class Prefs(ctx: Context) {
     fun b(k: String, d: Boolean) = (Settled.all[k] ?: state(k).value ?: ForkDefaults.of(this, k))?.toBooleanStrictOrNull() ?: d
     /** Whether [k] was ever set here (or came with a backup). */
     fun has(k: String): Boolean = state(k).value != null
-    fun i(k: String, d: Int) = state(k).value?.toIntOrNull() ?: d
+    fun i(k: String, d: Int) = (Settled.all[k] ?: state(k).value ?: ForkDefaults.of(this, k))?.toIntOrNull() ?: d
     fun f(k: String, d: Float) = state(k).value?.toFloatOrNull() ?: d
 
     /** Settings › Turn card colour: what you picked, or with none picked blue in the Horizon theme and the road signs' colours in Classic. */

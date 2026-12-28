@@ -72,13 +72,13 @@ import kotlin.math.roundToInt
 // ------------------------------------------------------------------ tiles
 
 /** An on/off tile: [title] as it's called on it, [find] the setting's own name for the search. [sub] null: only the title. */
-private class RideTile(val title: String, val sign: ImageVector, val on: Boolean, val sub: String? = null, val find: String = title, val set: (Boolean) -> Unit)
+internal class RideTile(val title: String, val sign: ImageVector, val on: Boolean, val sub: String? = null, val find: String = title, val set: (Boolean) -> Unit)
 
-private fun Prefs.tile(title: String, sign: ImageVector, key: String, def: Boolean, sub: String? = null, find: String = title) = RideTile(title, sign, b(key, def), sub, find) { put(key, it) }
+internal fun Prefs.tile(title: String, sign: ImageVector, key: String, def: Boolean, sub: String? = null, find: String = title) = RideTile(title, sign, b(key, def), sub, find) { put(key, it) }
 
 /** Tiles two beside each other as one card; the last one alone takes the whole width. */
 @Composable
-private fun Tiles(vararg tiles: RideTile) {
+internal fun Tiles(vararg tiles: RideTile) {
     val rows = tiles.toList().chunked(2)
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         for (r in rows) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -115,7 +115,7 @@ private fun TileFace(t: RideTile, modifier: Modifier) {
 
 /** A name with joined buttons under it, in one piece of a group. */
 @Composable
-private fun Pick(title: String, options: List<Pair<String, String>>, value: String, sub: String? = null, pick: (String) -> Unit) = Segment {
+internal fun Pick(title: String, options: List<Pair<String, String>>, value: String, sub: String? = null, pick: (String) -> Unit) = Segment {
     Column(Modifier.padding(top = 12.dp)) {
         Words(title, 16.sp, LocalVw.current.text)
         if (sub != null) Text(sub, color = LocalVw.current.sub, fontSize = 13.sp, lineHeight = 17.sp)
@@ -204,7 +204,7 @@ internal fun ScenicPage(prefs: Prefs) {
 
 /** A slider with its figure in [say]'s words. */
 @Composable
-private fun Bar(title: String, value: Float, range: ClosedFloatingPointRange<Float>, say: (Int) -> String, sub: String? = null, done: (Int) -> Unit) = Segment {
+internal fun Bar(title: String, value: Float, range: ClosedFloatingPointRange<Float>, say: (Int) -> String, sub: String? = null, done: (Int) -> Unit) = Segment {
     var v by remember(value) { mutableFloatStateOf(value) }
     val src = remember { MutableInteractionSource() }; val held = src.held()
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
