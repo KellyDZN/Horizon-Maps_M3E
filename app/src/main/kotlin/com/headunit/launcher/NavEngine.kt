@@ -1219,7 +1219,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         Overpass.localWays = { p -> OfflineLimits.waysNear(ctx, p) }
         // the phone and car screens share the trip (joined a moment after start, once this engine is fully set up)
         scope.launch { delay(1500); RouteSync.register(this@NavEngine) }
-        if (!isCar) live.begin()
+        scope.launch { delay(1500); if (!isCar) live.begin() }
         // a place sent from your phone (Settings > Places & trips): looked for shortly after starting, then every minute
         scope.launch {
             delay(6000)
