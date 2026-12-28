@@ -191,7 +191,7 @@ private fun LiveSheet(engine: NavEngine, gone: () -> Unit) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { translationY = (1f - shown.value) * size.height + pull.value }
                 .bottomCard(16.dp, c.bg.copy(alpha = 1f)).pointerInput(Unit) { detectTapGestures { } }
                 .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (pull.value > 70.dp.toPx()) close() else scope.launch { pull.animateTo(0f, spring(0.75f, 450f)) } }, onDragCancel = { scope.launch { pull.animateTo(0f, spring(0.75f, 450f)) } }) { ch, dy -> ch.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } } }
-                .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 14.dp), Arrangement.spacedBy(3.dp)) {
+                .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 14.dp).calmScroll(), Arrangement.spacedBy(3.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(52.dp).background(if (live.on) LiveInk else c.accent, RoundedCornerShape(18.dp)), Alignment.Center) { Icon(BoldGlyphs.live, null, tint = Color(0xFF07090D), modifier = Modifier.size(29.dp)) }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {

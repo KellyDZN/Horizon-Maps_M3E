@@ -79,13 +79,13 @@ adb shell am force-stop $P; want settingscat 0; fresh; tapdesc Settings; sleep 2
 tapon "Colours, Font, Places, Zoom"; sleep 4; gone "map page"; pic mapcolours; adb shell input keyevent 4; sleep 2
 tapon "Avoid, Country roads, Suggestions"; sleep 2; gone "avoid page"; tapon "Tolls"; tapon "In some countries"; sleep 1; pic avoid
 tapon "Country roads"; sleep 2; gone "country page"; tapon "Scenic country roads"; sleep 1; pic scenic; tapon "Suggestions"; sleep 2; gone "suggest page"; pic suggest
-adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; gone "turn card page"; pic turncard; adb shell input swipe 350 1700 40 1700 250; sleep 3; gone "swiped"; pic swiped; tapon "HUD"; sleep 3; gone "hud page"; adb shell input swipe 200 1800 200 900 300; sleep 3; gone "round displays"; pic hud; adb shell input swipe 200 1800 200 700 300; sleep 3; gone "hud lower"; adb shell input swipe 200 1500 200 700 600; sleep 2; pic round
+adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; gone "turn card page"; pic turncard; adb shell input swipe 350 1700 40 1700 250; sleep 3; gone "swiped"; pic swiped; tapon "HUD"; sleep 3; gone "hud page"; adb shell input swipe 200 1800 200 900 300; sleep 3; gone "round displays"; pic hud; adb shell input swipe 200 1800 200 700 300; sleep 3; gone "hud lower"; adb shell input swipe 200 1500 200 700 600; sleep 1; adb shell input swipe 200 1700 200 700 600; sleep 2; pic round
 adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml > d.xml
 y=$(python3 -c "
 import re
 m=re.search(r'text=\"Hold a round display[^>]*bounds=\"\[\d+,\d+\]\[\d+,(\d+)\]\"',open('d.xml').read()); print(int(m[1])+470 if m else '')")
 echo "ROUND $y"; [ -n "$y" ] && adb shell input draganddrop 226 $y 850 $y 1500 && sleep 2 && gone "dragged" && pic dragged
-adb shell input swipe 200 1700 200 500 500; sleep 2; pic hudlow; for n in 1 2 3 4 5 6 7 8 9; do adb shell input swipe 200 1700 200 700 300; sleep 1; done; sleep 2; gone "hud end"; pic hudend; tapon "While driving"; sleep 2; gone "driving page"
+for n in 1 2 3 4 5 6 7 8 9 10 11; do adb shell input swipe 200 1700 200 700 300; sleep 1; done; sleep 2; gone "hud end"; pic hudend; tapon "While driving"; sleep 2; gone "driving page"
 adb shell input keyevent 4; sleep 2; tapon "Alerts, Sound &amp; voice"; sleep 2; gone "warnings page"; pic warnings; tapon "Sound &amp; voice"; sleep 2; gone "voice page"; pic voice
 adb shell input keyevent 4; sleep 2; tapon "Arrow &amp; route"; sleep 2; gone "arrow page"
 echo "PAGE FINE"
