@@ -633,7 +633,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             .panel(10.dp, Look.CardShape, c.surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
             val left10 = remember(resumeTo) { androidx.compose.animation.core.Animatable(1f) }
             LaunchedEffect(resumeTo) {
-                left10.animateTo(0f, tweenMenu(10_000, easing = androidx.compose.animation.core.LinearEasing))
+                left10.animateTo(0f, tween(10_000, easing = androidx.compose.animation.core.LinearEasing))
                 if (engine.resume === resumeTo && engine.route == null) engine.startRoute(resumeTo, startNow = true)
             }
             Text(L.t("Carry on to"), color = c.sub, fontSize = 13.sp)

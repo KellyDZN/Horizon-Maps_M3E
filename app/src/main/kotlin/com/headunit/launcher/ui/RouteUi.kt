@@ -164,7 +164,7 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     val len = max(1.0, r.len)
     val target = (engine.barProgress / len).coerceIn(0.0, 1.0).toFloat()
     // progress arrives about once a second; the arrow glides between updates (only the drawing is redone, nothing is recomposed)
-    val frac by androidx.compose.animation.core.animateFloatAsState(target, tweenMenu(1000, easing = androidx.compose.animation.core.LinearEasing), label = "barArrow")
+    val frac by androidx.compose.animation.core.animateFloatAsState(target, tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "barArrow")
     val bins = 120
     val levels = remember(r, r.sev.size, engine.barEvents) {
         val out = IntArray(bins)

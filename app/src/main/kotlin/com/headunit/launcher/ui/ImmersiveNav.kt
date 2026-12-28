@@ -202,7 +202,7 @@ internal fun turnCardPair(engine: NavEngine): Pair<Color, Color> {
 /** The deeper colour of the turn card, fading across with it, for the lines under it. */
 @Composable
 internal fun turnCardDeep(engine: NavEngine): Color =
-    androidx.compose.animation.animateColorAsState(turnCardPair(engine).second, tweenMenu(900), label = "cardDeepExtras").value
+    androidx.compose.animation.animateColorAsState(turnCardPair(engine).second, tween(900), label = "cardDeepExtras").value
 
 private val TealDeep = GmGreenDeep
 
@@ -1573,12 +1573,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (upright, with the new turn cards: a card at the top, where the turn card was)
         val newArr = narrow && engine.parkLook()
         AnimatedVisibility(curArr != null && newArr, modifier = Modifier.align(Alignment.TopCenter).zIndex(10f).padding(16.dp),
-            enter = androidx.compose.animation.slideInVertically(tweenMenu(420)) { -it / 2 } + fadeIn(), exit = androidx.compose.animation.slideOutVertically { -it / 2 } + fadeOut()) {
+            enter = androidx.compose.animation.slideInVertically(tween(420)) { -it / 2 } + fadeIn(), exit = androidx.compose.animation.slideOutVertically { -it / 2 } + fadeOut()) {
             lastArr.value?.let { a -> ArrivedCard(engine, a) } }
         AnimatedVisibility(
             visible = curArr != null && !newArr,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-            enter = androidx.compose.animation.slideInVertically(tweenMenu(520)) { it } + fadeIn(),
+            enter = androidx.compose.animation.slideInVertically(tween(520)) { it } + fadeIn(),
             exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(),
         ) { lastArr.value?.let { a -> ArrivalCard(engine, a) } }
 
@@ -2384,14 +2384,14 @@ private fun SpeedRing(engine: NavEngine, show: Boolean, k: Double) {
     val sp = shownSpeed(engine) ?: 0.0
     val full = if (lim != null && lim > 0) lim * 1.2 else 31.3          // the ring is full at 20% over the limit (or 70 mph with no limit)
     val target = (sp / full).toFloat().coerceIn(0f, 1f)
-    val frac by androidx.compose.animation.core.animateFloatAsState(target, tweenMenu(350), label = "ring")
+    val frac by androidx.compose.animation.core.animateFloatAsState(target, tween(350), label = "ring")
     val ratio = if (lim != null && lim > 0 && !shownEstimated(engine)) (sp / lim).toFloat() else 0f
     val col = when {
         shownOver(engine) || ratio > 1.04f -> Bad
         ratio >= 0.9f -> androidx.compose.ui.graphics.lerp(Warn, Bad, ((ratio - 0.9f) / 0.14f).coerceIn(0f, 1f))
         else -> c.accent
     }
-    val arcCol by androidx.compose.animation.animateColorAsState(col, tweenMenu(400), label = "ringCol")
+    val arcCol by androidx.compose.animation.animateColorAsState(col, tween(400), label = "ringCol")
     Box(contentAlignment = Alignment.Center) {
         if (show) Box(Modifier.size(104.dp).panel(10.dp, dialShape(c), c.surface), contentAlignment = Alignment.Center) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(8.dp)) {
@@ -2478,8 +2478,8 @@ internal fun ImmTurnCard(
     // living card: it grows a touch and starts to glow as the turn comes up, and pulses in the last 80 m
     val alive = engine.prefs.b(PreferenceKeys.LIVECARD, true)
     val near = alive && t.dist < 300.0
-    val grow by androidx.compose.animation.core.animateFloatAsState(if (near) 1f + 0.035f * frac else 1f, tweenMenu(400), label = "grow")
-    val glow by androidx.compose.animation.core.animateFloatAsState(if (near) (0.25f + 0.55f * frac) else 0f, tweenMenu(500), label = "glow")
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (near) 1f + 0.035f * frac else 1f, tween(400), label = "grow")
+    val glow by androidx.compose.animation.core.animateFloatAsState(if (near) (0.25f + 0.55f * frac) else 0f, tween(500), label = "glow")
     // only runs in the last 80 m, so the screen isn't redrawn constantly the rest of the time
     // read only while drawing, so the pulse repaints the card without recomposing it 60 times a second
     val pulse = rememberPulse(alive && t.dist < 80.0, 650)
@@ -2491,8 +2491,8 @@ internal fun ImmTurnCard(
     // Settings › Map look › Turn card colour: all with white writing. "Match road signs": the colours of the country's signs for
     // the road you're on (motorway or not), fading across when that changes (desko1973 #431)
     val (teal0, deep0) = turnCardPair(engine)
-    val Teal by androidx.compose.animation.animateColorAsState(teal0, tweenMenu(900), label = "cardTop")
-    val TealDeep by androidx.compose.animation.animateColorAsState(deep0, tweenMenu(900), label = "cardDeep")
+    val Teal by androidx.compose.animation.animateColorAsState(teal0, tween(900), label = "cardTop")
+    val TealDeep by androidx.compose.animation.animateColorAsState(deep0, tween(900), label = "cardDeep")
     val ukSign = engine.prefs.b(PreferenceKeys.UKSIGNS, true) && (t.sign.isNotBlank() && t.sign != t.street || t.tag.startsWith("Exit") || t.exitNo.isNotBlank())
     // (worked out once per sign, not on every distance update)
     val signPlaces = remember(t.sign, t.street, ukSign) { if (ukSign) junctionSignPlaces(t.sign, t.street) else "" }
