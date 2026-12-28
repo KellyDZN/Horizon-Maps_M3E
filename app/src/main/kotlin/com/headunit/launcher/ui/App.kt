@@ -394,7 +394,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 // first run: a short setup before the map (existing installs that are already set up skip it)
                 LaunchedEffect(Unit) { if (prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank()) prefs.put(PreferenceKeys.SETUP_DONE, true) }
                 val setupDone = !prefs.b(PreferenceKeys.FORCESETUP, false) && (prefs.b(PreferenceKeys.SETUP_DONE, false) || prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank())
-                BarColour(if (settings) PresetEditor.page ?: settingsVw(navVw(c)).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else deepVw(navVw(c)).surface)
+                BarColour(if (settings) PresetEditor.page ?: settingsVw(navVw(c)).bg else if (!setupDone || (carOn && !phoneMap)) c.bg else StartUi.page ?: deepVw(navVw(c)).surface)
                 if (!setupDone) {
                     // (setup asks for the key itself)
                     LaunchedEffect(Unit) { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false) }

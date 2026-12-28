@@ -50,17 +50,27 @@ want place_home '{"n":"Home","s":"","la":48.51,"lo":8.61}'
 want place_work '{"n":"Work","s":"","la":48.55,"lo":8.65}'
 want places_recent '[{"n":"Freudenstadt","s":"Marktplatz","la":48.46,"lo":8.41},{"n":"Nagold","s":"Bahnhof","la":48.55,"lo":8.72},{"n":"Horb am Neckar","s":"","la":48.44,"lo":8.69}]'
 want places_contacts '[{"id":1,"l":"Anna","n":"A","s":"","la":48.6,"lo":8.6,"c":0},{"id":2,"l":"Ben","n":"B","s":"","la":48.3,"lo":8.6,"c":1}]'
+# a few drives of the last days
+U=$(adb shell stat -c %u /data/data/$P | tr -d '\r'); D=/data/data/$P/files/drives; adb shell mkdir -p $D
+for n in 0 1 2 4; do
+  id=$(( ($(date +%s) - n * 86400 - 3600) * 1000 ))
+  echo "{\"from\":\"Nagold\",\"to\":\"Freudenstadt\",\"saved\":false,\"m\":$((24000 + n * 9000)),\"s\":$((1700 + n * 500)),\"avg\":14.2,\"net\":-120,\"road\":[0,0,0.3,0.4,0.6,0.5,1,1],\"pace\":[0,20,-20,0]}" > d.json
+  adb push d.json /data/local/tmp/d.json > /dev/null; adb shell "cat /data/local/tmp/d.json > $D/$id.json; chmod 600 $D/$id.json"
+done
+adb shell chown -R $U:$U $D; adb shell restorecon -R $D
 adb logcat -c
 for look in a1 a2 a3; do
   adb shell am force-stop $P; want startlook $look; fresh; gone "$look"; pic $look
+  H=$(python3 -c "from PIL import Image; print(Image.open('s.png').height)"); at() { echo $((H * $1 / 1000)); }
   if [ $look = a1 ]; then
-    adb shell input swipe 540 1950 540 1500 500; sleep 2; gone "pulled up"; pic up
-    adb shell input swipe 540 1700 540 900 400; sleep 2; gone "all the way"; pic full
+    adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; gone "pulled up"; pic up
+    adb shell input swipe 300 $(at 900) 300 $(at 400) 400; sleep 2; gone "all the way"; pic full
     adb shell input keyevent 4; sleep 2
-    adb shell input swipe 800 2290 200 2290 300; sleep 2; gone "history"; pic history
+    adb shell input swipe 800 $(at 815) 200 $(at 815) 300; sleep 2; gone "history"; pic history
     adb shell input keyevent 4; sleep 2
-    adb shell input tap 400 230; sleep 2; gone "weather"; pic weather
-    adb shell input keyevent 4; sleep 1
+    adb shell input tap 400 $(at 40); sleep 2; gone "weather"; pic weather
+    adb shell input keyevent 4; sleep 2; pic again
   fi
 done
+adb shell input tap 300 $(at 740); sleep 3; gone "search page"; pic search
 echo "PAGE FINE"

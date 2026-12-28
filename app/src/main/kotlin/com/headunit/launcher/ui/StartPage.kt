@@ -132,6 +132,8 @@ internal object StartUi {
     var end by mutableFloatStateOf(0f)
     /** How far the map's buttons are from the screen's edge. */
     var inset by mutableFloatStateOf(0f)
+    /** Its colour while it shows, for the strips behind the clock and the gesture bar. */
+    var page by mutableStateOf<Color?>(null)
     /** The weather is folded out. */
     var wx by mutableStateOf(false)
     internal var wide = 1f
@@ -218,7 +220,9 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
 @Composable
 private fun startVw(): Vw {
     val c = LocalVw.current
-    return remember(c) { val page = c.surface.copy(alpha = 1f); c.copy(surface = page, tile = if (c.dark) c.sub.copy(alpha = 0.11f).compositeOver(page) else c.tile.compositeOver(page)) }
+    // (the nearly black colours are also the map's: there the page is a shade lighter, or its window couldn't be seen)
+    return remember(c) { val base = c.surface.copy(alpha = 1f); val page = if (c.low && !c.amoled) c.sub.copy(alpha = 0.06f).compositeOver(base) else base
+        c.copy(surface = page, tile = if (c.dark) c.sub.copy(alpha = if (c.low) 0.09f else 0.11f).compositeOver(page) else c.tile.compositeOver(page)) }
 }
 private fun onCard(c: Vw): Vw = c.copy(surface = c.tile, tile = c.sub.copy(alpha = 0.12f).compositeOver(c.tile))
 
@@ -249,7 +253,8 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
     val c = startVw()
     val look = startLook(engine)
     val top = 5f * u + 56f * u * 0.93f + 8f * u
-    DisposableEffect(Unit) { onDispose { engine.startCover = -1.0; engine.cardMoves(0.0); StartUi.wx = false } }
+    DisposableEffect(Unit) { onDispose { engine.startCover = -1.0; engine.cardMoves(0.0); StartUi.wx = false; StartUi.page = null } }
+    androidx.compose.runtime.SideEffect { val p = if (up && !hidden) c.surface else null; if (StartUi.page != p) StartUi.page = p }
     // your arrow stands in the lower part of the window, also as it gets smaller
     LaunchedEffect(up, high) {
         if (!up) { engine.startCover = -1.0; engine.cardMoves(0.0); return@LaunchedEffect }
@@ -284,6 +289,8 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
                 geo.path.addRoundRect(RoundRect(box, CornerRadius(round)))
             }
             drawPath(geo.path, c.surface)
+            // (pure black: a fine line instead)
+            if (c.amoled && o == 1f && b - a > 2f && abs(dx) < size.width) drawRoundRect(AmoledEdge, Offset(m + dx, a), Size(size.width - 2 * m, b - a), CornerRadius(minOf(r, (b - a) / 2)), style = androidx.compose.ui.graphics.drawscope.Stroke(u))
         })
         Box(Modifier.matchParentSize().graphicsLayer { val o = on(); translationY = (1f - o) * (size.height - StartUi.edge()).coerceAtLeast(0f); alpha = (o * 1.4f).coerceAtMost(1f)
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
