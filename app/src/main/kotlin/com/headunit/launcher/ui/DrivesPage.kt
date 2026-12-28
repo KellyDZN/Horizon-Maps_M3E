@@ -226,8 +226,9 @@ private fun SavedRow(engine: NavEngine, h: DriveHead, shape: RoundedCornerShape)
     val c = LocalVw.current
     val k = if (engine.imperial) 2.23694 else 3.6
     Row(Modifier.fillMaxWidth().clip(shape).background(c.tile).clickable { engine.drives.show(h.id) }.padding(start = 10.dp, end = 13.dp).height(86.dp), verticalAlignment = Alignment.CenterVertically) {
-        val ground = remember { Color(android.graphics.Color.parseColor(engine.map.landInk())) }
-        Canvas(Modifier.size(66.dp).clip(RoundedCornerShape(18.dp)).background(ground)) {
+        Canvas(Modifier.size(66.dp).clip(RoundedCornerShape(18.dp))) {
+            // (looked up as it's drawn: the page is put together before the map knows whether it's dark)
+            drawRect(Color(android.graphics.Color.parseColor(engine.map.landInk())))
             val m = 11.dp.toPx(); val s = size.width - 2 * m
             fun at(i: Int) = Offset(m + h.road[2 * i] * s, m + h.road[2 * i + 1] * s)
             for (i in 0 until minOf(h.road.size / 2, h.pace.size) - 1) drawLine(Color(DriveMath.colour((h.pace[i] + h.pace[i + 1]) / 2.0)), at(i), at(i + 1), 5.dp.toPx(), StrokeCap.Round)
