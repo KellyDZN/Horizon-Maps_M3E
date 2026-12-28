@@ -52,3 +52,4 @@ jobs:
           disable-animations: true
           script: |
             bash .github/scripts/start-check.sh app/build/outputs/apk/release/*.apk
+            bash .github/scripts/start-page.sh
