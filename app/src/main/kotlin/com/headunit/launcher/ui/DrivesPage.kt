@@ -128,7 +128,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * The drives you've made: the last five (one can still be saved afterwards) and the saved ones, and a page for each with its road on
+ * The drives you've made: the last ones (one can still be saved afterwards) and the saved ones, and a page for each with its road on
  * the map: how fast, where minutes were gained and lost, where you were at any minute, and all its figures. The map is the app's own,
  * seen through a frame in the page, so it can be moved and zoomed as ever.
  */
@@ -148,6 +148,8 @@ private fun long(s: Int): String = if (s < 3600) "%d:%02d min".format(s / 60, s 
 private fun corners(i: Int, n: Int, out: Dp = 24.dp, inner: Dp = 7.dp) = RoundedCornerShape(if (i == 0) out else inner, if (i == 0) out else inner, if (i == n - 1) out else inner, if (i == n - 1) out else inner)
 
 private fun name(h: DriveHead): String = if (h.from.isBlank() && h.to.isBlank()) L.t("Drive") else if (h.from.isBlank()) h.to else if (h.to.isBlank()) h.from else "${h.from} → ${h.to}"
+internal fun driveTitle(h: DriveHead) = name(h)
+internal fun driveDay(id: Long) = day(id).trimEnd().trimEnd(',')
 private fun day(id: Long) = Clock.format("EEE d MMM, ").format(java.util.Date(id))
 
 @Composable
@@ -239,6 +241,58 @@ private fun SavedRow(engine: NavEngine, h: DriveHead, shape: RoundedCornerShape)
     }
 }
 
+/** The look back beside the start page: how much was driven, day by day, and every drive. */
+@Composable
+internal fun HistoryPage(engine: NavEngine, bottom: Dp) {
+    gainLoss().let { DriveMath.paint(it.gain.toArgb(), it.loss.toArgb()) }
+    val c = LocalVw.current; val d = engine.drives
+    val list by produceState<List<DriveHead>?>(null, d.version) { value = withContext(Dispatchers.IO) { d.store.all() } }
+    var span by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    val all = list.orEmpty()
+    val today = remember(all) { java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }
+    // the last seven days, the last four weeks, or the last six months: each column's start, and its name
+    val bars = remember(span, today, L.locale) {
+        fun back(field: Int, n: Int) = java.util.Calendar.getInstance().apply { timeInMillis = today; if (field == java.util.Calendar.MONTH) set(java.util.Calendar.DAY_OF_MONTH, 1); add(field, -n) }.timeInMillis
+        when (span) {
+            0 -> (6 downTo 0).map { val a = back(java.util.Calendar.DAY_OF_YEAR, it); a to java.text.SimpleDateFormat("EEE", L.locale).format(java.util.Date(a)).trimEnd('.').take(3) }
+            1 -> (3 downTo 0).map { val a = back(java.util.Calendar.DAY_OF_YEAR, it * 7 + 6); a to java.text.SimpleDateFormat("d.M.", L.locale).format(java.util.Date(a)) }
+            else -> (5 downTo 0).map { val a = back(java.util.Calendar.MONTH, it); a to java.text.SimpleDateFormat("MMM", L.locale).format(java.util.Date(a)).trimEnd('.').take(3) }
+        }
+    }
+    val mine = remember(all, span, bars) { if (span == 2) all else all.filter { it.id >= bars[0].first } }
+    val each = remember(all, bars) { bars.indices.map { i -> all.filter { it.id >= bars[i].first && (i == bars.size - 1 || it.id < bars[i + 1].first) }.sumOf { it.metres } } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Words(L.t("History"), 32.sp, c.text, Modifier.padding(start = 8.dp, top = 14.dp, bottom = 10.dp))
+        Tabs(listOf(null to L.t("Week"), null to L.t("Month"), null to L.t("All")), span, 48.dp) { span = it }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(top = 9.dp), contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            item("sum") {
+                Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(30.dp)).background(c.tile).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp)) {
+                    val far = mine.sumOf { it.metres }; val secs = mine.sumOf { it.drive }; val k = if (engine.imperial) 2.23694 else 3.6
+                    Row { for ((v, n) in listOf(Geo.fmtDist(far, engine.imperial) to L.t("driven"), (if (secs < 3600) "${secs / 60} min" else "%d:%02d h".format(secs / 3600, secs % 3600 / 60)) to L.t("at the wheel"),
+                            (if (secs > 0) "${Math.round(far / secs * k)}" else "–") + (if (engine.imperial) " mph" else " km/h") to L.t("average"))) Column(Modifier.weight(1f)) { Words(v, 21.sp, c.text); Words(n, 13.sp, c.sub, weight = FontWeight.Bold) } }
+                    val most = each.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
+                    Row(Modifier.fillMaxWidth().height(112.dp).padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        each.forEachIndexed { i, v ->
+                            val tall by androidx.compose.animation.core.animateFloatAsState((v / most).toFloat(), if (AppLook.anim) spring(0.7f, 260f) else snap(), label = "bar")
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(30.dp, (6f + 66f * tall.coerceIn(0f, 1.1f)).dp).background(if (v <= 0.0) c.sub.copy(alpha = 0.25f) else if (v == each.maxOrNull()) c.accent else c.accent.copy(alpha = 0.5f), RoundedCornerShape(minOf(10f, 3f + 33f * tall.coerceAtLeast(0f)).dp)))
+                                Words(bars[i].second, 12.sp, c.sub, Modifier.padding(top = 5.dp), FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            if (list != null && mine.isEmpty()) item("none") {
+                Column(Modifier.fillMaxWidth().padding(top = 44.dp, start = 30.dp, end = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(BoldGlyphs.route, null, tint = c.accent, modifier = Modifier.size(48.dp))
+                    Text(L.t("Your drives appear here by themselves"), color = c.sub, fontSize = 16.sp, fontFamily = AppFont, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            itemsIndexed(mine, key = { _, h -> h.id }) { i, h -> SavedRow(engine, h, corners(i, mine.size, 27.dp)) }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- one drive
 
 private class Shown(val d: DriveData) {
@@ -291,7 +345,7 @@ private fun DrivePage(engine: NavEngine, id: Long, head: DriveHead?) {
     var piece by remember(id) { mutableIntStateOf(-1) }
     val second = remember(id) { mutableIntStateOf(-1) }
     val fromList = remember { head != null && drives.ended != id }
-    fun leave() { engine.map.setDrive(emptyList(), emptyList(), false); if (fromList) drives.shown = null else drives.close() }
+    fun leave() { engine.map.setDrive(emptyList(), emptyList(), false); if (fromList && StartUi.side == 0f) drives.shown = null else drives.close() }
     val away = remember { Animatable(if (AppLook.anim) 1f else 0f) }
     LaunchedEffect(Unit) { away.animateTo(0f, tween(340, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
     val pulled = rememberBackProgress(true) { leave() }
@@ -444,7 +498,7 @@ private fun RowScope.Act(icon: ImageVector, text: String, ink: Color, back: Colo
 
 /** Joined buttons, the one that's on rounder than the rest. */
 @Composable
-private fun Tabs(items: List<Pair<ImageVector?, String>>, on: Int, high: Dp, pick: (Int) -> Unit) {
+internal fun Tabs(items: List<Pair<ImageVector?, String>>, on: Int, high: Dp, pick: (Int) -> Unit) {
     val c = LocalVw.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEachIndexed { i, (icon, text) ->

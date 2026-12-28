@@ -867,6 +867,7 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nCurves.rows(code))
         for (code in m.keys) addOwn(m, code, I18nTimes.rows(code))
         for (code in m.keys) addOwn(m, code, I18nPillar.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nStart.rows(code))
         for (code in m.keys) addOwn(m, code, I18nMapMenu.rows(code))
         for (code in m.keys) addOwn(m, code, I18nExtras.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSharedReports.rows(code))

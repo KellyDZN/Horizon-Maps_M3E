@@ -485,7 +485,7 @@ private fun Tab(icon: ImageVector, name: String, sub: String, on: Boolean, modif
 
 private fun signFor(id: String): ImageVector? = when (id) {
     "fuel" -> BoldGlyphs.fuel; "charging" -> BoldGlyphs.charger; "food" -> BoldGlyphs.food; "coffee" -> BoldGlyphs.cafe; "parking" -> BoldGlyphs.parking
-    "toilets" -> BoldGlyphs.toilets; "places" -> BoldGlyphs.star; "tracks" -> BoldGlyphs.route; else -> null
+    "toilets" -> BoldGlyphs.toilets; "shops" -> BoldGlyphs.shop; "places" -> BoldGlyphs.star; "tracks" -> BoldGlyphs.route; else -> null
 }
 
 /**

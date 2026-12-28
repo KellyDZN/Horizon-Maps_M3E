@@ -129,7 +129,7 @@ private fun zoomText(v: Double) = (if (v >= 0) "+" else "") + String.format(java
 @Composable
 internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (Boolean) -> Unit, topPx: Float, bottomPx: Float, hudPx: Float,
                      away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onSettings: () -> Unit, onReport: () -> Unit,
-                     modifier: Modifier, home: Boolean = false, endPx: Float = 0f, across: Float = 0f, hide: () -> Float = { 0f }) {
+                     modifier: Modifier, home: Boolean = false, endPx: Float = 0f, across: Float = 0f, hide: () -> Float = { 0f }, inset: Float? = null, placeKey: String = PreferenceKeys.KEYS_PLACE, slides: (Float) -> androidx.compose.ui.geometry.Offset = { androidx.compose.ui.geometry.Offset.Zero }) {
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
     val dens = LocalDensity.current
@@ -169,7 +169,7 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     val further = MapKey(L.t("Further"), MenuGlyphs.minus) { engine.zoom(-1.0) }
     if (style == "pillar") {
         // (kept in one order, so a button stays where it was)
-        MapPillar(engine, keys + listOfNotNull(closer, further, save), open, setOpen, { touched++ }, topPx + with(dens) { 8.dp.toPx() }, endPx, across, home, "compass" !in hidden, modifier, hide)
+        MapPillar(engine, keys + listOfNotNull(closer, further, save), open, setOpen, { touched++ }, topPx + with(dens) { 8.dp.toPx() }, endPx, across, home, "compass" !in hidden, modifier, hide, inset, placeKey, slides)
         return
     }
     Box(modifier.fillMaxSize().graphicsLayer { val f = hide(); if (f > 0f) { alpha = smooth(1f - 2f * f); if (alpha <= 0f) translationX = 9_999f } }) {

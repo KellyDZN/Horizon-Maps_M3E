@@ -116,8 +116,9 @@ private fun inShort(h: WeatherHints.Hint, hours: List<WeatherHints.Hour>, f: Boo
 }
 
 @Composable
-internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings: () -> Unit) {
-    val dark = deepVw(LocalVw.current)
+internal fun WeatherBar(engine: NavEngine, more: Boolean = false, shut: Int = 0, onOpen: (Boolean) -> Unit, onSettings: () -> Unit) {
+    // ([more]: on the start page, which has the cards a shade lighter itself; [shut] going up folds it)
+    val dark = LocalVw.current.let { if (more) it else deepVw(it) }
     androidx.compose.runtime.CompositionLocalProvider(LocalVw provides dark) {
         val c = LocalVw.current
         LaunchedEffect(Unit) { engine.watchPlaceWeather() }
@@ -125,13 +126,14 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
         val f = isImperial(engine.prefs)
         var open by remember { mutableStateOf(false) }
         BackHandler(enabled = open) { open = false }
+        LaunchedEffect(shut) { open = false }
         // (the map buttons below move down out of its way)
         LaunchedEffect(open) { onOpen(open) }
         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onOpen(false) } }
         val hints = remember(w) { w?.let { WeatherHints.of(it.hours) }.orEmpty() }
         val grown by animateFloatAsState(if (open) 1f else 0f, if (AppLook.anim) spring(0.8f, 420f) else snap(), label = "bar")
         val g = grown.coerceIn(0f, 1f)
-        Column(Modifier.fillMaxWidth().panel(8.dp, RoundedCornerShape(30.dp), c.surface.copy(alpha = 1f))
+        Column(Modifier.fillMaxWidth().panel(if (more) 0.dp else 8.dp, RoundedCornerShape(30.dp), c.surface.copy(alpha = 1f))
             .clickable(remember { MutableInteractionSource() }, null) { if (w != null) open = !open }.padding((5 + 7 * g).dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (w == null) Icons.Rounded.Cloud else skyIcon(w.code, w.day), null, tint = (if (w == null) c.sub else skyTint(w.code, w.day)).read(), modifier = Modifier.padding(start = (13 - 9 * g).dp).size((28 + 14 * g).dp))
@@ -148,7 +150,7 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
             }
             AnimatedVisibility(open && w != null, enter = if (AppLook.anim) expandVertically(spring(0.85f, 420f)) + fadeIn(tween(200, 60)) else EnterTransition.None,
                 exit = if (AppLook.anim) shrinkVertically(spring(0.9f, 480f)) + fadeOut(tween(110)) else ExitTransition.None) {
-                if (w != null) Column(Modifier.padding(top = 11.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                if (w != null) Column((if (more) Modifier.heightIn(max = 640.dp).calmScroll() else Modifier).padding(top = 11.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     LazyRow(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(w.hours) { i, h ->
                             Column(Modifier.width(58.dp).height(146.dp).background(c.tile, RoundedCornerShape(8.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -166,9 +168,35 @@ internal fun WeatherBar(engine: NavEngine, onOpen: (Boolean) -> Unit, onSettings
                         }
                     }
                     if (hints.isNotEmpty()) key(hints.map { it.kind }) { HintPills(engine, hints, w.hours, f) }
+                    if (more) MoreWeather(engine, w, hints, f)
                 }
             }
         }
+    }
+}
+
+/** The day in four figures, and the next three days. */
+@Composable
+private fun MoreWeather(engine: NavEngine, w: com.headunit.launcher.Weather.Local, hints: List<WeatherHints.Hint>, f: Boolean) {
+    val c = LocalVw.current
+    fun shape(i: Int, n: Int, wide: Boolean): RoundedCornerShape { val a = if (i == 0) 20.dp else 8.dp; val b = if (i == n - 1) 20.dp else 8.dp; return if (wide) RoundedCornerShape(a, b, b, a) else RoundedCornerShape(a, a, b, b) }
+    val rain = w.hours.maxOfOrNull { it.chance } ?: 0; val ice = hints.firstOrNull { it.kind == "ice" }?.percent ?: 0
+    val four = listOf(Triple(BoldGlyphs.drop, "$rain %", L.t("Rain")) to Color(0xFF5BB8FF), Triple(BoldGlyphs.flake, "$ice %", L.t("Ice")) to Color(0xFF9FE0FF),
+        Triple(BoldGlyphs.wind, speed(engine, w.wind), L.t("Wind")) to c.text) + (if (w.sunset > 0L) listOf(Triple(BoldGlyphs.sun, Clock.hm(w.sunset), L.t("Sunset")) to Color(0xFFFFB84D)) else emptyList())
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        four.forEachIndexed { i, (x, tint) -> Column(Modifier.weight(1f).height(70.dp).background(c.tile, shape(i, four.size, true)), Arrangement.Center, Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(x.first, null, tint = tint.read(), modifier = Modifier.size(20.dp)); Words(x.second, 15.sp, c.text, Modifier.padding(start = 5.dp)) }
+            Words(x.third, 12.sp, c.sub, weight = FontWeight.Bold)
+        } }
+    }
+    if (w.days.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        w.days.take(3).forEachIndexed { i, d -> Row(Modifier.fillMaxWidth().height(50.dp).background(c.tile, shape(i, minOf(3, w.days.size), false)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words(if (i == 0) L.t("Tomorrow") else java.text.SimpleDateFormat("EEEE", L.locale).format(java.util.Date(d.at)), 15.sp, c.text, Modifier.width(104.dp))
+            Icon(skyIcon(d.code, true), null, tint = skyTint(d.code, true).read(), modifier = Modifier.size(24.dp))
+            val snow = d.cm >= 0.1
+            Words(if (snow || d.mm >= 0.1) fallen(if (snow) d.cm else d.mm, snow, f) else "", 14.sp, Color(0xFF5BB8FF).read(), Modifier.weight(1f).padding(start = 11.dp))
+            Words(degrees(d.low, f), 15.sp, c.sub); Words(degrees(d.high, f), 15.sp, c.text, Modifier.padding(start = 11.dp))
+        } }
     }
 }
 

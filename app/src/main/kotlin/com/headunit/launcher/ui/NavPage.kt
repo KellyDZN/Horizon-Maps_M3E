@@ -715,6 +715,7 @@ private fun nearbyIcon(kind: String?): androidx.compose.ui.graphics.vector.Image
     "coffee", "services" -> Icons.Rounded.LocalCafe
     "toilets" -> Icons.Rounded.Wc
     "lorrypark" -> Icons.Rounded.LocalShipping
+    "shops" -> BoldGlyphs.shop
     "places" -> Icons.Rounded.Bookmarks
     "tracks" -> Icons.Rounded.Route
     else -> Icons.Rounded.LocalParking
@@ -722,7 +723,7 @@ private fun nearbyIcon(kind: String?): androidx.compose.ui.graphics.vector.Image
 
 private fun nearbyTitle(kind: String?): String = if (kind != null && kind.contains(':')) kind.substringAfter(':') else when (kind) {
     "fuel" -> L.t("Fuel stations"); "charging" -> L.t("Charging points"); "food" -> L.t("Food"); "coffee" -> L.t("Coffee")
-    "toilets" -> L.t("Toilets"); "services" -> L.t("Services"); "lorrypark" -> L.t("Lorry parks")
+    "toilets" -> L.t("Toilets"); "services" -> L.t("Services"); "lorrypark" -> L.t("Lorry parks"); "shops" -> L.t("Shops")
     "places" -> L.t("Your places"); "tracks" -> L.t("Your tracks"); else -> L.t("Car parks")
 }
 

@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 15
+    const val NUMBER = 16
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Neue Startseite", "A new start page", listOf(
+            Item("star", "Karte im Fenster" to "Oben das Wetter, in der Mitte die Karte mit runden Ecken, darunter Suche, Orte und Kontakte. Drei Designs zur Wahl unter Einstellungen, HUD, Startseite.", "The map in a window" to "The weather on top, the map with round corners, and the search, places and contacts under it. Three designs under Settings, HUD, Start page."),
+            Item("clock", "Hochwischen" to "Die Karte wird kleiner, letzte Ziele und letzte Routen kommen dazu. Noch weiter hoch, und die Liste hat den ganzen Platz. Lange drücken entfernt einen Eintrag.", "Swipe up" to "The map gets smaller and your recent places and routes come in. Further up, and the list has all the room. Hold an entry to remove it."),
+            Item("route", "Verlauf" to "Unten nach links oder rechts wischen: Kilometer, Zeit und Schnitt für Woche, Monat oder alles, dazu jede Fahrt. Es bleiben jetzt 40 Fahrten statt 5.", "History" to "Swipe left or right at the bottom: distance, time and average for the week, the month or all, and every drive. 40 drives are kept now instead of 5."),
+            Item("search", "Wetter mit mehr Details" to "Antippen zeigt Stunden mit Regenmenge, Glätte, Wind, Untergang und die nächsten drei Tage. Der Ort folgt der Karte.", "More weather" to "Tap it for the hours with how much rain falls, ice, wind, sunset and the next three days. The place follows the map."),
+            Item("place", "Läden" to "Neben Parken und Tanken sucht eine Taste jetzt Läden in der Nähe.", "Shops" to "Next to parking and fuel, a button now finds shops nearby."),
+        )),
         Release("28.12.2026", "Untere Karte aus einem Guss", "The bottom card moves as one", listOf(
             Item("star", "Hochwischen" to "Die Karte folgt deinem Finger, und alles bewegt sich mit ihr: Die runden HUDs fahren auf ihr nach oben, Musik und Kompass blenden aus, die Navikarte faltet sich auf eine Zeile und dein Pfeil bleibt sichtbar.", "Swiping up" to "The card follows your finger and everything moves with it: the round displays ride up on it, music and map pill fade out, the turn card folds to one line and your arrow stays in view."),
             Item("music", "Lautstärke auf der Musikseite" to "Ein breiter Regler unter den Tasten. Alle Lautstärkeregler sind jetzt ohne Strich.", "Volume on the music page" to "A wide slider under the buttons. All volume sliders are now without the line."),

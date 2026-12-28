@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Start page with the map in a window: weather on top, search, places and contacts under it, in three designs (Settings, HUD). Swipe up for your recent places and routes, sideways for your drives (upright screen)
+- Weather on the start page opens to more: ice, wind, sunset and the next three days
+- Shops nearby, next to parking and fuel
 - Volume slider on the trip card's music page
 - Music while navigating, redesigned: a larger cover in a ring that is the volume. Tap to pause, swipe to skip, turn along the ring for the volume, hold for large buttons that fold away by themselves
 - Map menu as one pill with the compass and Mapbox's logo in it; it opens sideways and can be moved to the other side
@@ -32,7 +35,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Names on the map: streets as they're really written instead of in capitals, road numbers as signs, towns in pills. Each can be switched back under Settings, Map style
 - The road you're on, under your arrow: a pill made like the arrow, with road numbers as signs in the colours of the road or of the app
 - Roads on dark maps are lighter, in four steps to choose from
-- Drives: every drive is recorded with its road, speeds and minutes. The last five can be saved afterwards, the current one already on the way from the opened trip card, or on arrival. Open them from the home screen or Settings, Places & trips
+- Drives: every drive is recorded with its road, speeds and minutes. The last 40 are kept and can be saved for good, the current one already on the way from the opened trip card, or on arrival. Open them from the home screen or Settings, Places & trips
 - A drive's page: its road on the map in the colours of your speed, a chart in steps of ten to pick out just those speeds or everything faster or slower, where minutes were gained and lost, a timeline to slide along, breaks and stops, and all the figures. Move and zoom the map as usual
 - Your arrow: three shapes, white with a line round it in the colour of the map (three widths), without the blue circle. Pick them from pictures under Settings, Your arrow & route line
 - Warnings say who they come from: a small index on the sign for Waze, OpenStreetMap, other drivers, TomTom and Mapbox. Several that know the same camera stand side by side on one sign. As a dark pill or as coins, or off

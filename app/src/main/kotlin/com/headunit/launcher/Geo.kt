@@ -600,7 +600,7 @@ object TomTomRest {
     /** What to ask TomTom's search for each kind of place. */
     private fun poiQuery(kind: String) = when (kind) {
         "fuel" -> "petrol station"; "charging" -> "electric vehicle station"; "parking" -> "parking"
-        "food" -> "restaurant"; "coffee" -> "cafe"; "toilets" -> "toilet"; "services" -> "rest area"; else -> kind
+        "food" -> "restaurant"; "coffee" -> "cafe"; "toilets" -> "toilet"; "services" -> "rest area"; "shops" -> "supermarket"; else -> kind
     }
 
     private fun poiResult(x: JSONObject, kind: String, from: LL): Nearby? {
@@ -986,18 +986,26 @@ object Weather {
     } catch (e: Exception) { null }
 
     /** The weather at one place, for the bar on the home screen: now, and hour by hour. */
-    class Local(val at: LL, val name: String, val temp: Double, val feels: Double, val code: Int, val wind: Double, val day: Boolean, val hours: List<WeatherHints.Hour>, val got: Long)
+    class Local(val at: LL, val name: String, val temp: Double, val feels: Double, val code: Int, val wind: Double, val day: Boolean, val hours: List<WeatherHints.Hour>, val got: Long,
+                /** The next days, and when the sun goes down today (0: not known). */
+                val days: List<Ahead> = emptyList(), val sunset: Long = 0L)
+    /** One of the next days: [at] its noon; how much falls, in mm and in cm of snow. */
+    class Ahead(val at: Long, val code: Int, val low: Double, val high: Double, val mm: Double, val cm: Double)
 
     /** The weather at [p] (Open-Meteo), null when it can't be had. */
     fun local(p: LL, name: String): Local? = try {
         // (to about a kilometre: weather is no finer than that, and a place looked at stays roughly between you and the app)
         val url = String.format(java.util.Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f", p.lat, p.lon) +
             "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
-            "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,snowfall,wind_gusts_10m,relative_humidity_2m,is_day&forecast_hours=12&timeformat=unixtime&timezone=GMT"
+            "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,snowfall,wind_gusts_10m,relative_humidity_2m,is_day&forecast_hours=12&timeformat=unixtime&timezone=auto" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,sunset&forecast_days=4"
         val j = JSONObject(Http.text(url, connectMs = 10000, readMs = 15000, what = "open-meteo"))
         val cur = j.getJSONObject("current"); val h = j.getJSONObject("hourly")
         Local(p, name, cur.getDouble("temperature_2m"), cur.getDouble("apparent_temperature"), cur.getInt("weather_code"), cur.getDouble("wind_speed_10m"), cur.optInt("is_day", 1) == 1,
-            hoursOf(h), System.currentTimeMillis())
+            hoursOf(h), System.currentTimeMillis(), try {
+                val d = j.getJSONObject("daily"); fun num(k: String, i: Int) = d.optJSONArray(k)?.optDouble(i, 0.0)?.takeIf { !it.isNaN() } ?: 0.0
+                (1 until d.getJSONArray("time").length()).map { i -> Ahead(d.getJSONArray("time").getLong(i) * 1000L + 43_200_000L, num("weather_code", i).toInt(), num("temperature_2m_min", i), num("temperature_2m_max", i), num("precipitation_sum", i), num("snowfall_sum", i)) }
+            } catch (e: Exception) { emptyList() }, (j.optJSONObject("daily")?.optJSONArray("sunset")?.optLong(0, 0L) ?: 0L) * 1000L)
     } catch (e: Exception) { null }
 
     /** Hour by hour at several places at once, from three hours ago to [ahead] hours on; null when it can't be had. */

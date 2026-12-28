@@ -135,7 +135,7 @@ internal fun parkedAt(engine: NavEngine): Pair<LL, Long>? {
 
 /** Remember the car here: only once you've driven and stopped, and not on the phone while Android Auto is on (it saves by itself). */
 @Composable
-private fun ParkHere(engine: NavEngine) {
+internal fun ParkHere(engine: NavEngine) {
     if (parkedAt(engine) != null || engine.fix == null || !engine.justParked()) return
     if (!engine.isCar && com.headunit.launcher.RouteSync.carConnected()) return
     val c = LocalVw.current

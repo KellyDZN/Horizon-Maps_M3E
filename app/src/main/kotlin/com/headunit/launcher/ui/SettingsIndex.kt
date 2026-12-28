@@ -293,6 +293,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Waze alerts", "Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country", "HUD", 13),
     SettingRef("Turn card design", "The next turn, its lanes and the turn list", "HUD", 13),
     SettingRef("Choosing a route", "The routes with the weather on the way (upright phone)", "HUD", 13),
+    SettingRef("Start page", "The map in a window, with your places and contacts under it (upright screen)", "HUD", 13),
     SettingRef("Search page", "Opens over the whole screen when you tap the search bar (upright screen)", "HUD", 13),
     SettingRef("Fuel, parking and toilets", "How the places found look, in the list and as pins on the map", "HUD", 13),
     SettingRef("What's ahead on the trip card", "The last page when you swipe the card up: roadworks, jams, cameras and more, with details", "HUD", 13),

@@ -85,11 +85,11 @@ private const val TILE = (PH - 2 * PAD - 4f) / 2
 /** [top] to [end]: the room for it, in pixels of the box it's in, which is [across] wide. [keys]: the buttons, in reading order. */
 @Composable
 internal fun MapPillar(engine: NavEngine, keys: List<MapKey>, open: Boolean, setOpen: (Boolean) -> Unit, touch: () -> Unit, top: Float, end: Float, across: Float, home: Boolean,
-                       compass: Boolean, modifier: Modifier, hide: () -> Float) {
+                       compass: Boolean, modifier: Modifier, hide: () -> Float, inset: Float? = null, placeKey: String = PreferenceKeys.KEYS_PLACE, away: (Float) -> Offset = { Offset.Zero }) {
     val dens = LocalDensity.current; val prefs = engine.prefs; val u = dens.density
     val right = prefs.s(PreferenceKeys.KEYS_SIDE, "right") != "left"
-    val high = PH * u; val margin = 14f * u
-    val perch = rememberPerch(prefs.i(PreferenceKeys.KEYS_PLACE, 0), home, top, end, high)
+    val high = PH * u; val margin = inset ?: (14f * u)
+    val perch = rememberPerch(prefs.i(placeKey, if (placeKey == PreferenceKeys.KEYS_PLACE) 0 else 500), placeKey, top, end, high)
     val fit = animateFloatAsState(((end - top) / high).coerceIn(0.66f, 1f), if (AppLook.anim) spring(0.8f, 200f) else snap(), label = "fit")
     var origin by remember { mutableStateOf(Offset.Zero) }
     val goal = perch.goal(); val x0 = if (right) across - margin - PW * u else margin
@@ -103,7 +103,7 @@ internal fun MapPillar(engine: NavEngine, keys: List<MapKey>, open: Boolean, set
         Box(Modifier.layout { m, c ->
             val p = m.measure(Constraints())
             layout(c.maxWidth, c.maxHeight) { p.place(((if (right) c.maxWidth - margin - p.width else margin) + perch.x.value + (if (perch.held) perch.pulled.x else 0f)).roundToInt(), perch.now().roundToInt()) }
-        }.fades(hide, right).graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = TransformOrigin(if (right) 1f else 0f, 0f) }) {
+        }.graphicsLayer { val o = away(perch.place); translationX = o.x; translationY = o.y }.fades(hide, right).graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = TransformOrigin(if (right) 1f else 0f, 0f) }) {
             FixedSides {
                 PillarBody(engine, keys, open, setOpen, touch, right, across - 2 * margin, compass, perch.held, Modifier.holdToDrag(
                     onStart = { setOpen(false); perch.lift(); try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) { } },
@@ -113,7 +113,7 @@ internal fun MapPillar(engine: NavEngine, keys: List<MapKey>, open: Boolean, set
                             // (never both on one side: the music goes to the one this came from)
                             if (prefs.s(PreferenceKeys.MUSIC_HUD, "7") == "7") prefs.put(PreferenceKeys.MUSIC_SIDE, if (right) "right" else "left")
                         }
-                        prefs.put(PreferenceKeys.KEYS_PLACE, (perch.place * 1000).toInt())
+                        prefs.put(placeKey, (perch.place * 1000).toInt())
                     }) { perch.drag(it) })
             }
         }
@@ -190,6 +190,10 @@ private fun PillarTile(engine: NavEngine, k: MapKey, open: Boolean, after: Int, 
         }, androidx.compose.ui.text.font.FontWeight.Bold)
     }
 }
+
+/** The folded pill alone, for a picture of the start page. */
+@Composable
+internal fun MapPillarFolded(engine: NavEngine) = PillarBody(engine, emptyList(), false, {}, {}, true, 400f * LocalDensity.current.density, true, false, Modifier)
 
 /** For the settings: folded, or opened with a few buttons. */
 @Composable

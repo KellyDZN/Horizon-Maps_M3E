@@ -6735,6 +6735,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var movingNow = false
     /** In portrait: the share of the screen height covered by the trip card at the bottom (the locator is kept above it). */
     var bottomCover = 0.0
+    /** The upright start page: as [bottomCover], for the window the map is seen through there; below 0 without it. */
+    var startCover = -1.0
     /** Extra bottom coverage from a temporary alert popup, so the locator rises above it while visible. */
     var popupCover = 0.0
     /** The share of the screen height, from the bottom, up to the top of the opened trip display: your arrow is kept above it (0: folded). */
@@ -7171,6 +7173,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (popupCover <= 0.0) coverBeforePopup = bottomCover
         val combinedCover = ((if (popupCover > 0.0) max(bottomCover, coverBeforePopup) else bottomCover) + popupCover).coerceIn(0.0, 0.85)
         if (combinedCover > 0.0) pad = minOf(pad, 2.0 * (1.0 - combinedCover - 0.09) - 1.0).coerceAtLeast(0.0)
+        if (startCover >= 0.0 && !navigating && !previewing && !isCar) pad = (2.0 * (1.0 - startCover - 0.09) - 1.0).coerceIn(-0.42, 0.6)
         // (the opened trip display reaches past the middle: the arrow then goes above the middle too)
         if (hudCover > 0.0 && navigating && !isCar) pad = minOf(pad, 2.0 * (1.0 - hudCover - 0.07) - 1.0).coerceAtLeast(-0.42)
         // (not on a route, on a wide screen: your arrow and the road name under it kept above your saved places along the bottom)

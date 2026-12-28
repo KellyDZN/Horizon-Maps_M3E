@@ -83,7 +83,7 @@ import com.headunit.launcher.PreferenceKeys
  */
 
 /** The kinds of place near you that have this sheet; your own places, tracks and services keep their list, which has folders and filters. */
-internal val FIND_KINDS = setOf("fuel", "charging", "food", "coffee", "parking", "lorrypark", "toilets")
+internal val FIND_KINDS = setOf("fuel", "charging", "food", "coffee", "parking", "lorrypark", "toilets", "shops")
 
 /** One place found, whichever search it came from. */
 private class Hit(val id: String, val name: String, val where: String, val near: String, val cents: Double?, val unit: String, val mins: Int, val plus: Boolean, val dist: Double,
@@ -96,7 +96,7 @@ private fun minutes(secs: Double) = if (secs < 0) -1 else Math.max(1, Math.round
 /** What the places found are of: the sign and its colour. */
 internal fun findSign(kind: String): Pair<ImageVector, Color> = when (kind) {
     "fuel" -> BoldGlyphs.fuel to Color(0xFFFFB020); "charging" -> BoldGlyphs.charger to Color(0xFF34C759); "parking", "lorrypark" -> BoldGlyphs.parking to Color(0xFF6AA5FF)
-    "toilets" -> BoldGlyphs.toilets to Color(0xFF5BD0E0); "coffee" -> BoldGlyphs.cafe to Color(0xFFB58CFF); "food" -> BoldGlyphs.food to Color(0xFFFF8A5C)
+    "toilets" -> BoldGlyphs.toilets to Color(0xFF5BD0E0); "coffee" -> BoldGlyphs.cafe to Color(0xFFB58CFF); "food" -> BoldGlyphs.food to Color(0xFFFF8A5C); "shops" -> BoldGlyphs.shop to Color(0xFFFF8A5C)
     "rain" -> BoldGlyphs.drop to Color(0xFF5BB8FF); "ice" -> BoldGlyphs.flake to Color(0xFFA9D6FF); "snow" -> BoldGlyphs.flake to Color(0xFFE8EEFF)
     "thunder" -> BoldGlyphs.bolt to Color(0xFFC9B8FF); "wind" -> BoldGlyphs.wind to Color(0xFFFFB74D); "cloud" -> BoldGlyphs.cloud to Color(0xFFCFD6EA)
     "sun" -> BoldGlyphs.sun to Color(0xFFFFC53D); "moon" -> BoldGlyphs.moon to Color(0xFF8AB4F8)
@@ -231,7 +231,7 @@ private class Look2(val sign: ImageVector, val tint: Color, val low: Double?, va
 internal fun findLook(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.FIND_LOOK, "1")
 
 private fun findTitle(kind: String) = when (kind) {
-    "fuel" -> L.t("Fuel"); "charging" -> L.t("Charging points"); "food" -> L.t("Food"); "coffee" -> L.t("Coffee"); "toilets" -> L.t("Toilets"); "lorrypark" -> L.t("Lorry parks"); else -> L.t("Parking")
+    "fuel" -> L.t("Fuel"); "charging" -> L.t("Charging points"); "food" -> L.t("Food"); "coffee" -> L.t("Coffee"); "toilets" -> L.t("Toilets"); "lorrypark" -> L.t("Lorry parks"); "shops" -> L.t("Shops"); else -> L.t("Parking")
 }
 
 private fun ends(i: Int, n: Int): RoundedCornerShape { val a = if (i == 0) 26.dp else 8.dp; val b = if (i == n - 1) 26.dp else 8.dp; return RoundedCornerShape(a, a, b, b) }

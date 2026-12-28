@@ -1118,7 +1118,7 @@ object MapboxRest {
 
     private fun poiQuery(kind: String) = when (kind) {
         "fuel" -> "petrol station"; "charging" -> "ev charging station"; "parking" -> "car park"
-        "food" -> "restaurant"; "coffee" -> "cafe"; "toilets" -> "public toilet"; "services" -> "motorway services"; else -> kind
+        "food" -> "restaurant"; "coffee" -> "cafe"; "toilets" -> "public toilet"; "services" -> "motorway services"; "shops" -> "supermarket"; else -> kind
     }
 
     /**
@@ -1133,6 +1133,7 @@ object MapboxRest {
         "coffee" -> listOf("coffee", "cafe")
         "toilets" -> listOf("toilet", "public_toilet", "restroom")
         "services" -> listOf("rest_area")
+        "shops" -> listOf("supermarket", "grocery", "shopping_mall")
         else -> emptyList()
     }
 

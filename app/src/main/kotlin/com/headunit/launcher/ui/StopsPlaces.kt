@@ -179,7 +179,7 @@ private fun signOf(key: String) = signs.firstOrNull { it.key == key } ?: signs[0
 
 /** The colours a contact can have. */
 private val faces = listOf(Color(0xFFFFB3CF), Color(0xFFA9D6FF), Color(0xFFC9F0B8), Color(0xFFFFE08A), Color(0xFFD6BCFF), Color(0xFFFFC2A1))
-private fun face(n: Int) = faces[Math.floorMod(n, faces.size)]
+internal fun face(n: Int) = faces[Math.floorMod(n, faces.size)]
 
 /** What the form starts from. [kind]: "place", "contact", or "home" / "work". [was]: the name it's saved under now; [fav]: a favourite it replaces. */
 internal class PlaceDraft(val kind: String, val name: String = "", val place: Place? = null, val was: String? = null, val icon: String = "star",
@@ -223,17 +223,17 @@ internal fun savedContacts(engine: NavEngine): List<PlaceContact> {
 
 /** The row of tiles, joined into one shape that ends with "New": up to four share the width, more slide sideways with the next one peeking in. */
 @Composable
-internal fun TileRow(n: Int, contacts: Boolean, onNew: () -> Unit, tile: @Composable (Int, Modifier, Dp) -> Unit) {
+internal fun TileRow(n: Int, contacts: Boolean, onNew: () -> Unit, high: Dp = 86.dp, tile: @Composable (Int, Modifier, Dp) -> Unit) {
     val c = LocalVw.current
     val tone = c.sub.copy(alpha = 0.22f).compositeOver(c.tile.compositeOver(c.surface.copy(alpha = 1f)))
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(86.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(high)) {
         val each = (maxWidth - 46.dp - 16.dp) / 4.35f
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (n <= 4) for (i in 0 until n) tile(i, Modifier.weight(1f).height(86.dp), if (i == 0) 26.dp else 9.dp)
+            if (n <= 4) for (i in 0 until n) tile(i, Modifier.weight(1f).height(high), if (i == 0) 26.dp else 9.dp)
             else LazyRow(Modifier.weight(1f).clip(RoundedCornerShape(26.dp, 9.dp, 9.dp, 26.dp)), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(n) { i -> tile(i, Modifier.width(each).height(86.dp), if (i == 0) 26.dp else 9.dp) }
+                items(n) { i -> tile(i, Modifier.width(each).height(high), if (i == 0) 26.dp else 9.dp) }
             }
-            MorphBox(tone, if (n == 0) 26.dp else 9.dp, (if (n == 0) Modifier.weight(1f) else Modifier.width(46.dp)).height(86.dp), onNew, endCorner = 26.dp) { p ->
+            MorphBox(tone, if (n == 0) 26.dp else 9.dp, (if (n == 0) Modifier.weight(1f) else Modifier.width(46.dp)).height(high), onNew, endCorner = 26.dp) { p ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Icon(BoldGlyphs.plus, L.t("New"), tint = c.accent, modifier = Modifier.size(25.dp).turning(p, 90f))
                     if (n == 0) Words(if (contacts) L.t("New contact") else L.t("New place"), 15.sp, c.text)
@@ -284,7 +284,7 @@ internal fun ContactTile(engine: NavEngine, k: PlaceContact, modifier: Modifier,
 
 /** A contact's picture, or the first letter of the name. */
 @Composable
-private fun Face(name: String, photo: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun Face(name: String, photo: String, size: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val img by produceState<ImageBitmap?>(null, photo) {
         value = if (photo.isBlank()) null else withContext(Dispatchers.IO) { try { BitmapFactory.decodeFile(File(photoDir(ctx), photo).path)?.asImageBitmap() } catch (e: Throwable) { null } }

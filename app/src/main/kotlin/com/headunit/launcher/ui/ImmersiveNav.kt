@@ -607,6 +607,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // a place or contact being added or changed from the home screen: its form takes the cards' place
         var homeDraft by remember { mutableStateOf<PlaceDraft?>(null) }
         LaunchedEffect(sheetMode) { if (!sheetMode) homeDraft = null }
+        // the start page with the map in a window (ui/StartPage.kt); driving along with no route has the whole map, as before
+        val startUp = startWanted(engine, homeSheetUp && searchAtBottom && homeDraft == null && pageLook != "stock")
         val searchBar: @Composable () -> Unit = {
             // the upright home screen: the same search card as the stops page; its arrow folds the cards under it, or brings them back
             if (sheetMode) {
@@ -668,7 +670,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // the upright home screen: the weather and Settings in a bar of their own, always there but while you type
                 val typingNow = !pageShown && (searchFocused || q.isNotEmpty() || engine.results.isNotEmpty())
-                if (sheetMode && !typingNow) WeatherBar(engine, { wxOpen = it }) { sheet = false; onSettings() }
+                if (sheetMode && !typingNow && !startUp) WeatherBar(engine, onOpen = { wxOpen = it }) { sheet = false; onSettings() }
                 // (a search kept at the bottom doesn't jump up here while a place or a list has the bottom)
                 val away = sheetMode && engine.prefs.b(PreferenceKeys.SEARCH_BOTTOM, true) && !hudOff && engine.arrival == null && !typingNow
                 if (!searchAtBottom && !away) { if (sheetMode) FloatCard(elevation = 6.dp) { searchBar() } else searchBar() }
@@ -864,7 +866,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val pillar = engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar" && !previewing && !walking && (sheetMode || (routeSheet && routing))
         val brandAt = if (pillar || engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr" || (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
-            else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() }
+            else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) (if (startUp) StartUi.top + StartUi.inset / 2 else with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() })
             else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
         if (brandAt > 0f) {
             val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
@@ -901,7 +903,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         fun fixedPart(l: List<String>) = stacked(if (l.lastOrNull() == "wx") l.dropLast(1) else l)
         // (how tall the trip card's pages are: with the round displays on top of them still clear of the turn card's one line)
         val pagesHigh = with(dens) { val room = boxH - tripPx - 80.dp.toPx() - (if (spots != null) maxOf(stacked(spots.left), stacked(spots.right)) else 0f); minOf(334.dp, (room.toDp() - PAGES_FOOT).coerceAtLeast(262.dp)) }
-        androidx.compose.runtime.SideEffect { engine.cardOpenCover = if (cardRises) ((tripPx + with(dens) { (pagesHigh + PAGES_FOOT).toPx() }) / boxH).toDouble() else 0.0 }
+        androidx.compose.runtime.SideEffect { if (!startUp) engine.cardOpenCover = if (cardRises) ((tripPx + with(dens) { (pagesHigh + PAGES_FOOT).toPx() }) / boxH).toDouble() else 0.0 }
         val hudReservePx = if (spots != null) fixedPart(if (mir) spots.left else spots.right) else 0f
         fun hudTargets(id: String): List<HudTarget> {
             val now = spots ?: return emptyList(); val out = ArrayList<HudTarget>()
@@ -1037,7 +1039,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 }
                 // (out of the way while the list of turns is open: they'd be drawn across it)
                 // (with no route: under the weather bar, and above the home sheet or whatever is in its place)
-                val keysTop = if (homeKeys) with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
+                val keysTop = if (startUp) StartUi.top + StartUi.inset / 2 + brandH else if (homeKeys) with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() + brandH } else turnBottomPx - boxTopPx + brandH
                 val under = if (homeKeys) maxOf(tripPx, sheetPx) else sheetPx
                 val lift = if (sheetPx > 0) (sheetPx - tripPx).toFloat().coerceAtLeast(0f) else if (!homeKeys) hudReservePx.toFloat()
                     // (the speed at the bottom of the same side, driving with no route: above it)
@@ -1045,7 +1047,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 // (as one pill: down to just above the round displays of its side, the weather among them, so it never moves one)
                 val keysRight = engine.prefs.s(PreferenceKeys.KEYS_SIDE, "right") != "left"
                 val keysTop1 = if (homeKeys) keysTop else maxOf(keysTop, (if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx) - boxTopPx)
-                val keysEnd = boxH - gapPx - (if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
+                val keysEnd = if (startUp) StartUi.end - StartUi.inset / 2 else boxH - gapPx - (if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
                     else maxOf(sheetPx.toFloat(), tripPx + (if (spots != null) stacked(if (keysRight) spots.right else spots.left) else 0f)))
                 androidx.compose.animation.AnimatedVisibility(!altFocus && !listUp && !engine.itineraryOpen && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(if (keysOpen && keysStyle == "pillar") 8f else 5f),
                     enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
@@ -1057,7 +1059,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         onOptions = { quickReportOpen = false; sheet = !sheet },
                         onReport = { sheet = false; quickReportOpen = !quickReportOpen },
                         onSettings = { sheet = false; onSettings() },
-                        modifier = Modifier, home = homeKeys, endPx = keysEnd, across = boxW, hide = { rise.share })
+                        modifier = Modifier, home = homeKeys, endPx = keysEnd, across = boxW, hide = if (startUp) StartUi::hides else ({ rise.share }), inset = if (startUp) StartUi.inset else null, placeKey = if (startUp) PreferenceKeys.KEYS_PLACE_HOME else PreferenceKeys.KEYS_PLACE,
+                        slides = if (startUp) StartUi::slide else ({ androidx.compose.ui.geometry.Offset.Zero }))
                 }
             } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
                 val rail: @Composable (List<@Composable () -> Unit>) -> Unit = { part ->
@@ -1213,7 +1216,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val speedShareTrip = !narrow && tripPx > 0 && tripAt == speedAt
         // (not on a walk or a bike ride, or its arrival card: speed limits are for driving, and it peeked out from under the walk's bar)
         val walkUp = walking || engine.walkDone != null
-        if (!previewing && !altFocus && !hudOff && !walkUp && !speedGone && !coverUp) Box(
+        if (!previewing && !altFocus && !hudOff && !walkUp && !startUp && !speedGone && !coverUp) Box(
             when {
                 // Right by default for right-hand drive; left by default for left-hand drive.
                 routeSheet -> Modifier.align(if (speedAtEff == "left") Alignment.BottomStart else Alignment.BottomEnd)
@@ -1236,7 +1239,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (with a turn card, warnings and notices are in a card of their own right under it)
         val warnCardUp = warnInCard(engine) && routing && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() && engine.arrival == null
         // ---- the Waze warning: above the speedometer, ending flush with the limit sign (below it where the speed is at the top)
-        if (!previewing && !altFocus && !hudOff && !walkUp && !speedGone && !coverUp && speedHPx > 0 && speedRightPx > 0 &&
+        if (!previewing && !altFocus && !hudOff && !walkUp && !startUp && !speedGone && !coverUp && speedHPx > 0 && speedRightPx > 0 &&
             engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off" && !warnCardUp) {
             val pct = engine.prefs.i(PreferenceKeys.SPEED_SIZE, 100).coerceIn(50, 200) / 100f
             val onLeft = speedRightPx < boxW / 2f
@@ -1312,6 +1315,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         }
 
         Apart {
+            StartPage(engine, startUp, boxH, boxW, typingLocked, pageShown, { barY = it }, voice, openPage, { sheet = false; onSettings() }, { homeDraft = it }) {
+                StartNotices(engine) { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }
+            }
+        }
+        Apart {
         // ---- bottom left: hazards and the trip card (not while the "all locations" / add-a-stop panel is open: it's in the same
         // corner and the panel lets the map show through, so the trip card's figures showed through it)
         if (!previewing && !altFocus && !hudOff && engine.arrival == null && engine.chain == null && !engine.chainBusy) {
@@ -1325,7 +1333,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = (size.height + rise.up) * gone() }) {
                 if (engine.simMode != 0) DemoPanel(engine) else TripSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, hClass, rise, pagesHigh,
                     onOptions = { quickReportOpen = false; sheet = true }, onReport = { sheet = false; quickReportOpen = true })
-            } else if (searchAtBottom) {
+            } else if (startUp) androidx.compose.runtime.SideEffect { val t = (boxH - StartUi.end).toInt(); if (StartUi.end > 0f && tripPx != t) tripPx = t; if (tripWPx != 0) tripWPx = 0; engine.setPanel(1, 0f, 0f, 0f, 0f) }
+            else if (searchAtBottom) {
                 // the results sit just above the search bar (not counted as covered map: they come and go as you type)
                 // (kept below the top of the screen with the keyboard up: the list is up to 420 dp, more than a phone has left over it)
                 val imeDp = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
@@ -3057,6 +3066,25 @@ private fun HomeSheet(engine: NavEngine, media: Boolean, screenH: Dp, onOffline:
                 }
             }
         }
+    }
+}
+
+/** Whether the start page shows, given that [free] nothing else has the screen. (Driving takes it away, and a stop at lights doesn't bring it back at once.) */
+@Composable
+private fun startWanted(engine: NavEngine, free: Boolean): Boolean {
+    val drives = engine.cruising
+    var held by remember { mutableStateOf(drives) }
+    LaunchedEffect(drives) { if (drives) held = true else if (held) { delay(45_000L); held = false } }
+    return free && !drives && !held && startLook(engine) != "stock" && engine.shownTrack == null && !engine.stopsEditor
+}
+
+/** The notices, a place sent from your phone and a trip to carry on with, over the list on the start page. */
+@Composable
+private fun StartNotices(engine: NavEngine, onOffline: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        NoticeStack(Int.MAX_VALUE, { "" }, {}, listOf({ PlannedCard(engine) }, { CarStands(engine) }, { DepartureNudge(engine) }, { SheetGlance(engine) }, { Box(Modifier) { OfflineHealth(engine, onOffline) } },
+            { AppUpdateCard(engine) }, { if (engine.dataUpdates.isNotEmpty()) DataUpdateCard(engine) else PackAgeCard(engine) }, { engine.phoneDest?.let { pd -> PhoneDestCard(engine, pd) } },
+            { if (engine.resume != null) ImmQuick(engine, showSaved = false, parked = false, soft = true) }, { Box(Modifier.height(if (engine.resume != null || engine.phoneDest != null) 2.dp else 0.dp)) }))
     }
 }
 

@@ -1680,6 +1680,9 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SDesigns(L.t("Choosing a route"), L.t("The routes with the weather on the way (upright phone)"),
                 listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")),
                 routeLook(engine), SampleSize(238, 386, 400, 649), { prefs.put(PreferenceKeys.ROUTE_LOOK, it) }) { RouteSample(engine, it) }
+            SDesigns(L.t("Start page"), L.t("The map in a window, with your places and contacts under it (upright screen)"),
+                listOf("a1" to "Design 1", "a2" to "Design 2", "a3" to "Design 3", "stock" to L.t("Original")),
+                startLook(engine), SampleSize(238, 460, 411, 794), { if (it != "stock" && searchLook(engine) == "stock") prefs.put(PreferenceKeys.SEARCH_LOOK, "1"); prefs.put(PreferenceKeys.START_LOOK, it) }) { StartSample(engine, it) }
             SDesigns(L.t("Search page"), L.t("Opens over the whole screen when you tap the search bar (upright screen)"),
                 listOf("1" to "Design 1", "2" to "Design 2", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")),
                 searchLook(engine), SampleSize(238, 386, 400, 649), { prefs.put(PreferenceKeys.SEARCH_LOOK, it) }) { SearchSample(engine, it) }

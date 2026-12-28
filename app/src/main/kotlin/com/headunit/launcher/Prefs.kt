@@ -306,6 +306,10 @@ internal object PreferenceKeys {
     /** The map menu as one pill: which side it's on, and how far down (thousandths of the way). */
     const val KEYS_SIDE = "keysside"
     const val KEYS_PLACE = "keysplace"
+    const val KEYS_PLACE_HOME = "keysplacehome"
+    /** The upright start page: "a1", "a2", "a3" (ui/StartPage.kt) or "stock", and what its list shows: "places" or "routes". */
+    const val START_LOOK = "startlook"
+    const val START_LIST = "startlist"
     /** The weather's card under the turn card: whether it looks like the cameras' ("" yes, "own" not), and its own form and line. */
     const val CARD_SAME = "cardsame"
     const val WX_CARD = "wxcard"

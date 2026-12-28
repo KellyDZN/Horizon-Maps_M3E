@@ -82,7 +82,7 @@ class DriveStore(files: File) {
     @Synchronized fun delete(id: Long) { File(dir, "$id.json").delete(); File(dir, "$id.pts").delete() }
 
     companion object {
-        const val LOG = 5
+        const val LOG = 40
         /** The names of its files, as they go into the backup. */
         val names = Regex("[0-9]{1,20}\\.(json|pts)")
     }
