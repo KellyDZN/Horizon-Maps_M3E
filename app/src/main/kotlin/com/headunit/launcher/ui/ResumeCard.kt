@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -93,7 +92,7 @@ internal fun BoxScope.ResumeCard(engine: NavEngine, show: Boolean, start: Boolea
             enter = if (AppLook.anim) slideInVertically(spring(0.8f, 380f)) { it / 2 } + scaleIn(spring(0.8f, 380f), 0.9f) + fadeIn(tween(200)) else fadeIn(androidx.compose.animation.core.snap()),
             exit = if (AppLook.anim) slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + scaleOut(tween(220), 0.94f) + fadeOut(tween(160)) else fadeOut(androidx.compose.animation.core.snap())) {
             val t = last ?: return@AnimatedVisibility
-            Box(Modifier.onSizeChanged { val h = it.height + (if (start) 14f else 10f) * u; if (up.targetState && ResumeSpot.px != h) ResumeSpot.px = h }.padding(horizontal = if (start) 20.dp else 12.dp).widthIn(max = 420.dp)) {
+            Box(Modifier.onSizeChanged { val h = it.height + (if (start) 14f else 10f) * u; if (up.targetState && ResumeSpot.px != h) ResumeSpot.px = h }.padding(horizontal = if (start) 20.dp else 12.dp).widthIn(max = if (slim) 440.dp else 480.dp)) {
                 ResumeFace(engine, t, slim)
             }
         }
@@ -107,7 +106,7 @@ private fun ResumeFace(engine: NavEngine, t: OpenTrip, slim: Boolean) {
     Column(Modifier.fillMaxWidth().panel(8.dp, shape, surface).drawBehind { val w = 1.4.dp.toPx(); drawRoundRect(line, androidx.compose.ui.geometry.Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(28.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
         .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (slim) 14.dp else 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(c.accent.copy(alpha = 0.22f), RoundedCornerShape(15.dp)), Alignment.Center) { Icon(Icons.Rounded.Route, null, tint = c.accent, modifier = Modifier.size(25.dp)) }
+            Box(Modifier.size(44.dp).background(c.accent.copy(alpha = 0.22f), RoundedCornerShape(15.dp)), Alignment.Center) { Icon(BoldGlyphs.route, null, tint = c.accent, modifier = Modifier.size(25.dp)) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Words(L.t("Trip interrupted"), 12.8.sp, c.sub)
                 Words(t.dest.name, 19.sp, c.text)

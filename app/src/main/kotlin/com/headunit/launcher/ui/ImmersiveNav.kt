@@ -1326,7 +1326,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         }
         // a trip closed on the way, to carry on with
         Apart {
-            ResumeCard(engine, !routing && !previewing && !engine.busy && !pageShown && !searchFocused && q.isEmpty() && engine.results.isEmpty() && !sheet && !engine.stopsEditor && !engine.homeSheetOpen && homeDraft == null && !walking &&
+            ResumeCard(engine, !routing && !previewing && !engine.busy && !pageShown && !searchFocused && q.isEmpty() && engine.results.isEmpty() && !sheet && !engine.stopsEditor && (startUp || !engine.homeSheetOpen) && homeDraft == null && !walking &&
                 engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy && engine.arrival == null && engine.simMode == 0, startUp, boxW, boxH,
                 maxOf(tripPx.toFloat(), sheetPx.toFloat(), if (speedTopPx > boxH / 2) boxH - speedTopPx else 0f), !narrow)
         }
