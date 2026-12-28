@@ -182,6 +182,7 @@ internal class StartMove(private val scope: CoroutineScope) {
         StartUi.side = (s - dx / StartUi.wide).coerceIn(-1f, 1f)
     }
     fun beside(s: Float, speed: Float = 0f) {
+        android.util.Log.w("M3EMOVE", "beside $s from ${StartUi.side}", Throwable())
         across?.cancel()
         if (!AppLook.anim) { StartUi.side = s; return }
         across = scope.launch { animate(StartUi.side, s, speed, spring(0.95f, 320f, 0.001f)) { v, _ -> StartUi.side = v.coerceIn(-1f, 1f) } }
@@ -203,7 +204,8 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
         var way = 0; var over0 = Offset.Zero; val v = VelocityTracker(); v.addPosition(down.uptimeMillis, there(down.position))
         val from = awaitTouchSlopOrCancellation(down.id) { ch, over ->
             if (abs(over.x) > abs(over.y) * 1.15f) { way = 1; over0 = over; ch.consume() } else if (upToo) { way = 2; over0 = over; ch.consume() }
-        } ?: return@awaitEachGesture
+        } ?: run { android.util.Log.w("M3EMOVE", "lost at ${down.position} up=$upToo"); return@awaitEachGesture }
+        android.util.Log.w("M3EMOVE", "way=$way over=$over0 up=$upToo side=${StartUi.side}")
         move.hold(way == 1)
         var last = there(from.position); v.addPosition(from.uptimeMillis, last)
         // (what it had moved by then counts too: a quick flick on a slow device can be all there is)
@@ -214,6 +216,7 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
             last = at; ch.consume()
         }
         val s = v.calculateVelocity(); val fast = 380.dp.toPx()
+        android.util.Log.w("M3EMOVE", "let go way=$way speed=$s side=${StartUi.side} pull=${StartUi.pull}")
         if (way == 1) move.leave(s.x, fast) else move.drop(s.y, fast)
     }
 }
@@ -234,6 +237,7 @@ internal fun BoxScope.StartPage(engine: NavEngine, up: Boolean, high: Float, acr
     val on = remember { Animatable(if (up) 1f else 0f) }
     var there by remember { mutableStateOf(up) }
     LaunchedEffect(up) {
+        android.util.Log.w("M3EMOVE", "up=$up")
         if (up) { there = true; if (AppLook.anim) on.animateTo(1f, tween(420, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) else on.snapTo(1f) }
         else if (there) { if (AppLook.anim) on.animateTo(0f, tween(300, easing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f))) else on.snapTo(0f); there = false; StartUi.side = 0f; StartUi.pull = 0f }
     }
