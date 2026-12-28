@@ -246,7 +246,7 @@ internal fun SChoice(title: String, options: List<Pair<String, String>>, value: 
     var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(found) }
     Segment {
         Column(Modifier.fillMaxWidth()) {
-            if (joined) { SItem(title, sub); Joined(options, value, onPick) }
+            if (joined) { SItem(title, sub); Joined(options, value, onPick = onPick) }
             else {
                 val c = LocalVw.current
                 SItem(title, sub, onClick = { open = !open }) {
