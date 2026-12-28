@@ -150,7 +150,9 @@ internal object StartUi {
 internal class StartMove(private val scope: CoroutineScope) {
     private var up: Job? = null
     private var across: Job? = null
-    fun hold(sideways: Boolean) { (if (sideways) across else up)?.cancel() }
+    /** Which page it was on as the finger came: a fifth of the way over is enough to go on. */
+    private var started = 0f
+    fun hold(sideways: Boolean) { (if (sideways) across else up)?.cancel(); if (sideways) started = Math.round(StartUi.side).toFloat() }
 
     private val first: Float get() = (StartUi.end - StartUi.half).coerceAtLeast(1f)
     private val second: Float get() = (StartUi.half - StartUi.top).coerceAtLeast(1f)
@@ -179,17 +181,17 @@ internal class StartMove(private val scope: CoroutineScope) {
     fun slide(dx: Float) {
         var s = StartUi.side
         if (s == 1f && dx < 0f) s = -1f else if (s == -1f && dx > 0f) s = 1f
+        if (s != StartUi.side) started = s
         StartUi.side = (s - dx / StartUi.wide).coerceIn(-1f, 1f)
     }
     fun beside(s: Float, speed: Float = 0f) {
-        android.util.Log.w("M3EMOVE", "beside $s from ${StartUi.side}", Throwable())
         across?.cancel()
         if (!AppLook.anim) { StartUi.side = s; return }
         across = scope.launch { animate(StartUi.side, s, speed, spring(0.95f, 320f, 0.001f)) { v, _ -> StartUi.side = v.coerceIn(-1f, 1f) } }
     }
     fun leave(speed: Float, fast: Float) {
-        val s = StartUi.side; val v = -speed / StartUi.wide
-        val to = if (abs(speed) > fast) (if (v > 0f) (if (s < 0f) 0f else 1f) else (if (s > 0f) 0f else -1f)) else Math.round(s).toFloat()
+        val s = StartUi.side; val v = -speed / StartUi.wide; val far = s - started
+        val to = if (abs(speed) > fast) (if (v > 0f) (if (s < 0f) 0f else 1f) else (if (s > 0f) 0f else -1f)) else if (abs(far) < 0.2f) Math.round(started).toFloat() else if (abs(started) > 0.5f) 0f else if (far > 0f) 1f else -1f
         beside(to, v.coerceIn(-9f, 9f))
     }
 }
@@ -204,8 +206,7 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
         var way = 0; var over0 = Offset.Zero; val v = VelocityTracker(); v.addPosition(down.uptimeMillis, there(down.position))
         val from = awaitTouchSlopOrCancellation(down.id) { ch, over ->
             if (abs(over.x) > abs(over.y) * 1.15f) { way = 1; over0 = over; ch.consume() } else if (upToo) { way = 2; over0 = over; ch.consume() }
-        } ?: run { android.util.Log.w("M3EMOVE", "lost at ${down.position} up=$upToo"); return@awaitEachGesture }
-        android.util.Log.w("M3EMOVE", "way=$way over=$over0 up=$upToo side=${StartUi.side}")
+        } ?: return@awaitEachGesture
         move.hold(way == 1)
         var last = there(from.position); v.addPosition(from.uptimeMillis, last)
         // (what it had moved by then counts too: a quick flick on a slow device can be all there is)
@@ -216,7 +217,6 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
             last = at; ch.consume()
         }
         val s = v.calculateVelocity(); val fast = 380.dp.toPx()
-        android.util.Log.w("M3EMOVE", "let go way=$way speed=$s side=${StartUi.side} pull=${StartUi.pull}")
         if (way == 1) move.leave(s.x, fast) else move.drop(s.y, fast)
     }
 }
@@ -237,7 +237,6 @@ internal fun BoxScope.StartPage(engine: NavEngine, up: Boolean, high: Float, acr
     val on = remember { Animatable(if (up) 1f else 0f) }
     var there by remember { mutableStateOf(up) }
     LaunchedEffect(up) {
-        android.util.Log.w("M3EMOVE", "up=$up")
         if (up) { there = true; if (AppLook.anim) on.animateTo(1f, tween(420, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) else on.snapTo(1f) }
         else if (there) { if (AppLook.anim) on.animateTo(0f, tween(300, easing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f))) else on.snapTo(0f); there = false; StartUi.side = 0f; StartUi.pull = 0f }
     }
@@ -276,7 +275,9 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
     val listed by remember { derivedStateOf { StartUi.pull > 0f } }
     // (the list is put together once the page has settled, so it's there when it's pulled up)
     var warm by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(1_500); warm = true }
+    // (and the drives made after it: put together only as it's swiped, the first swipe stuttered)
+    var behind by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(1_500); warm = true; delay(1_500); behind = true }
     BackHandler(enabled = up && !hidden && (raised || aside)) { if (aside) move.beside(0f) else move.to(0f) }
     var shut by remember { mutableIntStateOf(0) }
 
@@ -332,8 +333,8 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
                 layout(w, h) { head.place(0, 0); list.place(0, if (StartUi.pull <= 0f) 2 * h else head.height) }
             }
         }
-        if (aside) Box(Modifier.matchParentSize().layout { m, k -> val p = m.measure(k); layout(p.width, p.height) {
-                val s = StartUi.side; val x = ((if (s >= 0f) 1f - s else -1f - s) * p.width).roundToInt(); geo.hx = x.toFloat(); p.place(x, 0) } }
+        if (aside || behind) Box(Modifier.matchParentSize().layout { m, k -> val p = m.measure(k); layout(p.width, p.height) {
+                val s = StartUi.side; val x = ((if (s >= 0f) 1f - s else -1f - s) * p.width).roundToInt(); geo.hx = x.toFloat(); if (s != 0f) p.place(x, 0) } }
             .moves(geo, move, false).background(c.surface)) { CompositionLocalProvider(LocalDensity provides bar) { HistoryPage(engine, 70.dp) } }
         // the list runs out softly, down to the very edge of the screen
         if (listed || aside) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp).graphicsLayer { alpha = on() * maxOf((StartUi.pull * 1.8f).coerceIn(0f, 1f), abs(StartUi.side)) }.drawBehind {

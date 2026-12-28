@@ -67,11 +67,28 @@ for n in 0 1 2 4; do
 done
 adb shell chown -R $U:$U $D; adb shell restorecon -R $D
 adb logcat -c
-adb shell am force-stop $P; want startlook a1; fresh; pic a1
-H=$(python3 -c "from PIL import Image; print(Image.open('s.png').height)"); at() { echo $((H * $1 / 1000)); }
-adb logcat -c
-adb shell input swipe 800 $(at 815) 200 $(at 815) 600; sleep 2; pic one; adb logcat -d -s M3EMOVE:W | grep -vE "at (kotlin|android|java|com.android)" | cut -c1-200 | head -40; adb logcat -c
-[ -n "$(adb shell dumpsys activity activities | grep -E 'ResumedActivity.*headunit')" ] || adb shell am start -W -n $P/com.headunit.launcher.MainActivity > /dev/null
-echo ---two; adb shell input swipe 800 $(at 740) 200 $(at 740) 600; sleep 2; pic two; adb logcat -d -s M3EMOVE:W | grep -vE "at (kotlin|android|java|com.android)" | cut -c1-200 | head -40; adb logcat -c
-echo ---three; adb shell input swipe 200 $(at 815) 900 $(at 815) 300; sleep 2; pic three; adb logcat -d -s M3EMOVE:W | grep -vE "at (kotlin|android|java|com.android)" | cut -c1-200 | head -40
+for look in a1; do
+  adb shell am force-stop $P; want startlook $look; fresh; gone "$look"; pic $look
+  H=$(python3 -c "from PIL import Image; print(Image.open('s.png').height)"); at() { echo $((H * $1 / 1000)); }
+  if [ $look = a1 ]; then
+    adb shell dumpsys gfxinfo $P reset > /dev/null; sleep 6; echo "IDLE $(adb shell dumpsys gfxinfo $P | grep -E 'Total frames|50th percentile|90th percentile' | tr -d '\r' | tr '\n' ' ')"
+    adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; gone "pulled up"; pic up
+    adb shell input swipe 300 $(at 880) 300 $(at 400) 700; sleep 2; gone "all the way"; pic full
+    adb shell input keyevent 4; sleep 2
+    adb shell input swipe 800 $(at 815) 200 $(at 815) 600; sleep 2; gone "history"; pic history
+    adb shell input keyevent 4; sleep 2
+    adb shell input tap 400 $(at 40); sleep 2; gone "weather"; pic weather
+    adb shell input keyevent 4; sleep 2; pic again
+  fi
+done
+adb shell am force-stop $P; want startlook a2; want keysmenu grid; fresh; tapdesc More; gone "menu"; pic menugrid
+adb shell am force-stop $P; want keysmenu list; want logoplace bottom; fresh; tapdesc More; gone "menu list"; pic menulist
+adb shell am force-stop $P; want logoplace top; fresh; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; adb shell input swipe 800 $(at 800) 200 $(at 800) 300; sleep 2; gone "routes"; pic routes
+adb shell am force-stop $P; want settingscat 13; fresh; tapdesc Settings; sleep 2; gone "settings"; pic settings
+tapon "My M3E extras"; sleep 2; gone "extras"; pic extras
+look4() { for n in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "text=\"$1\"" && return; adb shell input swipe 540 $(at 800) 540 $(at 350) 500; sleep 1; done; }
+look4 "Animation speed"; tapon "Animation speed"; sleep 1; gone "speed page"; pic speed; pic speed2
+adb shell input keyevent 4; sleep 2
+look4 "Map menu, opened"; adb shell input swipe 540 $(at 700) 540 $(at 400) 500; sleep 2; gone "menus"; pic menus
+look4 "Mapbox logo"; adb shell input swipe 540 $(at 700) 540 $(at 350) 500; sleep 2; gone "logos"; pic logos
 echo "PAGE FINE"
