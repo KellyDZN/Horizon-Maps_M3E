@@ -104,7 +104,10 @@ internal fun FuelPage(prefs: Prefs, engine: NavEngine) {
             val fill by animateColorAsState(if (on) c.accent.copy(alpha = 0.27f).compositeOver(c.surface2) else c.surface2, tween(if (anim) 220 else 0), label = "fill")
             val ink by animateColorAsState(if (on) c.accent.read() else c.sub, tween(if (anim) 220 else 0), label = "ink")
             Column(Modifier.weight(1f).height(142.dp).pressClick { prefs.put(PreferenceKeys.FUEL_CAR, r.id); if (r.use > 0) { use(r.use); prefs.put(PreferenceKeys.FUEL_TYPE, "B7") } }.clip(RoundedCornerShape(9.dp)).background(fill).padding(14.dp), Arrangement.SpaceBetween) {
-                if (r.use > 0) RideShape(r, ink, fill, Modifier.fillMaxWidth(0.86f).height(48.dp)) else Icon(BoldGlyphs.gear, null, tint = ink, modifier = Modifier.size(38.dp))
+                // (picked, it drives in and comes to a stop)
+                val roll = remember { androidx.compose.animation.core.Animatable(0f) }; var known by remember { mutableStateOf(on) }
+                LaunchedEffect(on) { if (on && !known && anim) { roll.snapTo(-1f); roll.animateTo(0f, spring(0.55f, 130f)) }; known = on }
+                if (r.use > 0) RideShape(r, ink, fill, Modifier.fillMaxWidth(0.86f).height(48.dp).graphicsLayer { translationX = roll.value * size.width * 1.25f; rotationZ = 0f }) else Icon(BoldGlyphs.gear, null, tint = ink, modifier = Modifier.size(38.dp))
                 Column {
                     Words(r.name.ifEmpty { L.t("Own car") }, 15.5.sp, c.text)
                     Words(if (r.use > 0) r.engine else per?.takeIf { on }?.let { litres(it) + " l" } ?: "–", 12.5.sp, c.sub, weight = FontWeight.Bold)
@@ -117,7 +120,8 @@ internal fun FuelPage(prefs: Prefs, engine: NavEngine) {
         // what 100 km come to
         Segment { Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Words(L.t("Per 100 km"), 16.sp, c.text); Words(per?.let { litres(it) + " l" } ?: "–", 13.sp, c.sub, weight = FontWeight.Bold) }
-            Words(engine.fuelCostOf(100_000.0)?.let { formatMoney(prefs, it) } ?: "–", 30.sp, c.accent.read())
+            val cost = engine.fuelCostOf(100_000.0); val runs by animateFloatAsState((cost ?: 0.0).toFloat(), if (AppLook.anim) spring(0.9f, 160f) else snap(), label = "cost")
+            Words(if (cost != null) formatMoney(prefs, runs.toDouble()) else "–", 30.sp, c.accent.read())
         } }
         Bar(L.t("Consumption"), ((per ?: 7.0) * 10).toFloat().coerceIn(30f, 160f), 30f..160f, { v -> if (mi) "${Math.round(2824.81 / v)} mpg" else litres(v / 10.0) + " l" }) { use(it / 10.0) }
         Pick(L.t("Your fuel"), listOf("B7" to L.t("Diesel"), "E10" to "E10", "E5" to L.t("Super")), prefs.s(PreferenceKeys.FUEL_TYPE, "B7")) { prefs.put(PreferenceKeys.FUEL_TYPE, it) }

@@ -29,13 +29,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:800 16p
 #sheet{position:fixed;left:0;right:0;bottom:0;z-index:4;height:calc(100dvh - 12px - env(safe-area-inset-top));background:var(--sf);border-radius:32px 32px 0 0;box-shadow:inset 0 1.4px 0 #26262a,0 -10px 40px #0008;transform:translateY(calc(100% - var(--peek)));transition:transform .42s cubic-bezier(.2,1.05,.35,1);will-change:transform;touch-action:none}
 #sheet.drag{transition:none}
 #sheet.full{transform:none}
+#grab:after{content:"";position:absolute;z-index:1;left:0;right:0;top:0;height:46px}
 #credit{position:absolute;right:16px;top:-20px;font-size:10.5px;font-weight:700;color:#ffffffa6;text-shadow:0 0 4px #000;transition:opacity .2s}
 #credit a{color:inherit;text-decoration:none}
 .full #credit{opacity:0;pointer-events:none}
 #grab{height:22px;display:grid;place-items:center;cursor:grab}
 #grab:before{content:"";width:40px;height:5px;border-radius:3px;background:#3a3b42}
 #body{height:calc(100% - 22px);overflow:hidden;padding:0 14px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;overscroll-behavior:contain}
-.full #body{overflow-y:auto;touch-action:pan-y}
+.full #body{overflow-y:auto;touch-action:pan-y;overscroll-behavior:none}
 #body>*{flex:none}
 small{display:block;font-size:13.5px;font-weight:700;color:var(--su);line-height:1.35}
 #at{font-size:44px;line-height:50px;letter-spacing:-.5px}
@@ -108,11 +109,11 @@ const say=(h,p)=>{$('msg').classList.toggle('on',!!h);if(h){$('msg').querySelect
 
 // ---------------------------------------------------------------- getting it
 const [id,secret]=location.hash.slice(1).split('.');
-let key,cur=null,road=null,roadV='',askedAt=0,ended=false,shown=null,timer=0;
+let same=0,key,cur=null,road=null,roadV='',askedAt=0,ended=false,shown=null,timer=0;
 const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function gist(g){
   // (GitHub answers 60 questions an hour for each connection; past that its plain copy does, up to five minutes old)
-  let r=await fetch('https://api.github.com/gists/'+g,{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+  let r=await fetch('https://api.github.com/gists/'+g+'?n='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
   let x;
   if(r.status===404)throw {gone:1};
   if(r.ok)x=(await r.json()).files['live.txt'].content;
@@ -128,7 +129,7 @@ async function ask(){
     const p=await gist(id);
     if(p.r&&p.r+p.rv!==roadV){try{const r=await gist(p.r),pts=unline(r.l||'');let c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+gap(pts[i-1],pts[i]));road=pts.length>1?{pts,c,k:c[c.length-1]/(r.n||c[c.length-1])}:null;roadV=p.r+p.rv}catch(e){}}
     if(!p.r){road=null;roadV=''}
-    const first=!cur,was=place();cur=p;cur.trail=p.d?unline(p.d):[];
+    const first=!cur,was=place();same=cur&&cur.t===p.t?same+1:0;cur=p;cur.trail=p.d?unline(p.d):[];
     // (it glides from where it was shown to where it really is)
     const to=place();slip=was&&to&&was.at!=null&&to.at!=null&&Math.abs(was.at-to.at)<8000?{d:was.at-to.at,t:performance.now()}:null;
     say();draw(first);if(p.st==='end')ended=true;
@@ -137,20 +138,22 @@ async function ask(){
     if(e instanceof DOMException||e instanceof SyntaxError){say(T.badH,T.badP);ended=true;return}
     if(!cur)say(T.netH,T.netP);
   }
-  const every=(cur&&cur.ev||2)*6e4,next=cur?cur.t+every+9000-Date.now():20000;
-  timer=setTimeout(ask,Math.max(next,cur?70000:20000));
+  const every=(cur&&cur.ev||2)*6e4,next=cur?cur.t+every+15000-Date.now():20000;
+  // (not there yet: twice more soon, then with patience)
+  timer=setTimeout(ask,Math.max(next,cur&&same>2?70000:20000));
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-askedAt>45000)ask()});
 
 // ---------------------------------------------------------------- where it is now
 let slip=null;
-/** Between two reports it's moved on along the route, as fast as the arrival time says. */
+/** Between two reports it's moved on along the route, as fast as it was going; each report puts it back to where it really is. */
 function place(){
   if(!cur||cur.la==null)return null;
   const p={at:null,ll:[cur.lo,cur.la],turn:null,more:0,el:0};
   if(cur.st==='end')return p;
-  if(cur.st==='drive'){p.el=Math.max(0,Math.min(Date.now()-cur.t,(cur.ev||2)*9e4))/1000;
-  if(cur.eta&&cur.left>0){p.more=Math.min(cur.left,p.el*cur.left/Math.max(30,(cur.eta-cur.t)/1000))}}
+  if(cur.st==='drive'){p.el=Math.max(0,Math.min(Date.now()-cur.t,(cur.ev||2)*6e4+3e4))/1000;
+  // (standing still it stays where it is; otherwise no faster than it went in the last minute)
+  if(cur.eta&&cur.left>0){const v=cur.left/Math.max(30,(cur.eta-cur.t)/1000),go=cur.go??(cur.sp!=null&&cur.sp<3?0:v);p.more=Math.min(cur.left,p.el*Math.min(v,go))}}
   if(road&&cur.al!=null){
     let a=(cur.al+p.more);if(slip){const q=Math.exp(-(performance.now()-slip.t)/900);if(q>.01)a+=slip.d*q}
     p.at=a;const m=a*road.k,c=road.c;let l=0,h=c.length-1;while(l<h-1){const x=l+h>>1;if(c[x]<=m)l=x;else h=x}
@@ -268,18 +271,34 @@ function draw(first){
 const sheet=$('sheet'),body=$('body');let peek=500;
 /** Folded it shows down to the comparison, however tall that is, and leaves the map at least a third. */
 function size(){if(sheet.classList.contains('full'))return;const c=cur&&cur.ok?$('cmp'):$('t1');const h=c.offsetTop+c.offsetHeight-sheet.offsetTop*0+22;peek=Math.max(260,Math.min(h,innerHeight*.66));document.documentElement.style.setProperty('--peek',peek+'px')}
-let y0=0,go=null,vy=0,ly=0,lt=0;
 const full=on=>{sheet.classList.toggle('full',on);if(!on)body.scrollTop=0;$('fresh').style.opacity=on&&innerWidth<900?0:1;if(!on)size()};
-sheet.addEventListener('pointerdown',e=>{if(innerWidth>=900||e.target.closest('a'))return;y0=ly=e.clientY;lt=e.timeStamp;vy=0;go=null});
-addEventListener('pointermove',e=>{
-  if(!y0)return;const d=e.clientY-y0,on=sheet.classList.contains('full');
-  if(go==null){if(Math.abs(d)<7)return;go=!on||e.target.closest('#grab')||(d>0&&body.scrollTop<=0);if(!go){y0=0;return}sheet.classList.add('drag')}
-  vy=(e.clientY-ly)/Math.max(1,e.timeStamp-lt);ly=e.clientY;lt=e.timeStamp;
-  const H=sheet.offsetHeight-peek,b=on?0:H;sheet.style.transform=`translateY(${Math.max(0,Math.min(H+40,b+d))}px)`;
-});
-const up=e=>{if(!y0)return;const d=e.clientY-y0,on=sheet.classList.contains('full');y0=0;sheet.classList.remove('drag');sheet.style.transform='';
-  if(go)full(on?!(d>90||vy>.5):(d<-60||vy<-.4));else if(go==null&&(e.target.closest('#grab')||!on))full(!on);go=null};
-addEventListener('pointerup',up);addEventListener('pointercancel',e=>{if(y0){y0=0;sheet.classList.remove('drag');sheet.style.transform='';go=null}});
+// (a finger is read from its touches, not as a pointer: the browser took a pull down for scrolling and kept it to itself)
+let g=null;
+const begin=(y,t,e)=>{g=innerWidth>=900||e.target.closest('a')?null:{y,from:y,ly:y,lt:t,v:0,on:null,full:sheet.classList.contains('full'),grab:!!e.target.closest('#grab')}};
+/** True once the finger moves the sheet, and not what's in it. */
+const move=(y,t)=>{
+  if(!g)return false;const d=y-g.y;
+  if(g.on==null&&d){g.on=!g.full||g.grab||(d>0&&body.scrollTop<=0);if(g.on){g.y=y;sheet.classList.add('drag')}}
+  const dt=Math.max(1,t-g.lt);g.v=g.v*.4+(y-g.ly)/dt*.6;g.ly=y;g.lt=t;
+  // (scrolled back up to the top and pulled on from there: that folds it too)
+  if(!g.on){if(g.on===false&&g.top==null&&body.scrollTop<=0)g.top=y;return false}
+  const H=sheet.offsetHeight-peek,at=(g.full?0:H)+y-g.y,soft=at<0?at*.15:at>H?H+(at-H)*.35:at;
+  sheet.style.transform=`translateY(${soft}px)`;return true;
+};
+const end=(t,cut)=>{
+  if(!g)return;const q=g;g=null;const d=q.ly-q.from,v=t-q.lt>140?0:q.v;sheet.classList.remove('drag');sheet.style.transform='';
+  if(cut)return;
+  if(q.on)full(q.full?!(d>50&&v>-.3||v>.25):d<-50&&v<.3||v<-.25);
+  else if(q.on==null){if(q.grab||!q.full)full(!q.full)}
+  else if(q.top!=null&&q.ly-q.top>60)full(false);
+};
+sheet.addEventListener('touchstart',e=>{if(e.touches.length===1)begin(e.touches[0].clientY,e.timeStamp,e);else end(e.timeStamp,true)},{passive:true});
+sheet.addEventListener('touchmove',e=>{if(move(e.touches[0].clientY,e.timeStamp)&&e.cancelable)e.preventDefault()},{passive:false});
+sheet.addEventListener('touchend',e=>{if(!e.target.closest('a')&&e.cancelable&&g)e.preventDefault();end(e.timeStamp)});
+sheet.addEventListener('touchcancel',e=>end(e.timeStamp,true));
+sheet.addEventListener('mousedown',e=>begin(e.clientY,e.timeStamp,e));
+addEventListener('mousemove',e=>{if(g)move(e.clientY,e.timeStamp)});
+addEventListener('mouseup',e=>end(e.timeStamp));
 addEventListener('resize',()=>{size();if(innerWidth>=900)sheet.classList.add('full');look(false)});
 if(innerWidth>=900)sheet.classList.add('full');
 

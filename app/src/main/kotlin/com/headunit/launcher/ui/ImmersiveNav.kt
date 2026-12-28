@@ -1518,7 +1518,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         // ---- bottom centre: re-centre once you have panned away, or zoomed in / out with the buttons (it puts the zoom back to automatic)
         AnimatedVisibility(
-            !previewing && away && (engine.stopShownAt != null || !recentreWithZoom || (!routing && engine.walk == null && engine.following && kotlin.math.abs(engine.zoomOffset) > 0.01)), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
+            !previewing && away && !LocationAsk.up && (engine.stopShownAt != null || !recentreWithZoom || (!routing && engine.walk == null && engine.following && kotlin.math.abs(engine.zoomOffset) > 0.01)), modifier = Modifier.align(Alignment.BottomCenter).then(if (startUp) Modifier.inWindow(boxH) else Modifier).padding(bottom = if (startUp) 14.dp else (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
                 // (on a walk: above the walk's bottom card, which is measured by the card itself; read at layout time, so the screen isn't redrawn)
                 .offset { androidx.compose.ui.unit.IntOffset(0, -engine.walkBarPx) },
             enter = fadeIn(tween(200)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 0.85f), exit = fadeOut(tween(150)) + androidx.compose.animation.scaleOut(tween(150), targetScale = 0.9f),
@@ -1628,7 +1628,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 onClose = { engine.stopsEditor = false })
         // the phone's location is switched off: a card above what's along the bottom
         val lctx = androidx.compose.ui.platform.LocalContext.current
-        if (!previewing && !pageShown) LocationCard(Modifier.align(Alignment.BottomCenter).zIndex(5f).padding(start = 14.dp, end = 14.dp, bottom = if (narrow && tripPx > 0) minOf(tripH + 10.dp, (screenH - 200.dp).coerceAtLeast(16.dp)) else 16.dp)) {
+        if (!previewing && !pageShown) LocationCard(Modifier.align(Alignment.BottomCenter).zIndex(5f).then(if (startUp) Modifier.inWindow(boxH) else Modifier).padding(start = if (startUp) 18.dp else 14.dp, end = if (startUp) 18.dp else 14.dp, bottom = if (startUp) 8.dp else if (narrow && tripPx > 0) minOf(tripH + 10.dp, (screenH - 200.dp).coerceAtLeast(16.dp)) else 16.dp)) {
             openSystemSettings(lctx, android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
         }
         // the search page, over everything else on the home screen

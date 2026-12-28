@@ -142,7 +142,7 @@ internal fun PlacesPage(prefs: Prefs, engine: NavEngine) {
     val rows = mine.size + favs.size
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(3.dp)) {
         mine.forEachIndexed { i, m -> key(m.label) {
-            PlaceRow(m.icon.ifBlank { "star" }, m.label, m.place.name + (if (m.place.sub.isNotBlank()) ", " + m.place.sub else ""), ends(i, rows + 1), { PlaceSheet.draft = own[m.label]?.draft }) {
+            PlaceRow(m.icon.ifBlank { "star" }, m.label, m.place.name + (if (m.place.sub.isNotBlank()) ", " + m.place.sub else ""), ends(i, rows + 1), { PlaceSheet.draft = own[m.label]?.draft }, Modifier.glides()) {
                 if (i > 0) Small(ArrowUp, L.t("Move up"), c.sub) { pl.moveCustom(m.label, -1) }
                 Small(BoldGlyphs.star, L.t(if (m.pinned) "Shown next to Home and Work" else "Not shown next to Home and Work"), if (m.pinned) Color(0xFFFFC53D) else c.sub.copy(alpha = 0.45f)) { pl.setPinned(m.label, !m.pinned) }
             }
@@ -176,9 +176,9 @@ internal fun PlacesPage(prefs: Prefs, engine: NavEngine) {
 private val ArrowUp: ImageVector get() = SetGlyphs.arrow
 
 @Composable
-private fun PlaceRow(sign: String, name: String, sub: String, shape: RoundedCornerShape, open: () -> Unit, end: @Composable () -> Unit) {
+private fun PlaceRow(sign: String, name: String, sub: String, shape: RoundedCornerShape, open: () -> Unit, modifier: Modifier = Modifier, end: @Composable () -> Unit) {
     val c = LocalVw.current; val (icon, tint) = placeSign(sign)
-    Row(Modifier.fillMaxWidth().clip(shape).background(c.surface2).clickable { open() }.heightIn(min = 68.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(shape).background(c.surface2).clickable { open() }.heightIn(min = 68.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         SignBox(icon, tint)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Words(name, 16.5.sp, c.text); if (sub.isNotBlank()) Words(sub, 13.sp, c.sub, weight = FontWeight.Bold) }
         end()
@@ -259,10 +259,10 @@ internal fun DrivesSettings(engine: NavEngine) {
         Words(L.t("Last 30 days"), 14.sp, c.accent.read(), Modifier.padding(bottom = 8.dp))
         Row { for ((v, n) in listOf(Geo.fmtDist(far, engine.imperial) to L.t("driven"), (if (secs < 3600) "${secs / 60} min" else "%d:%02d h".format(secs / 3600, secs % 3600 / 60)) to L.t("at the wheel"),
                 (if (secs > 0) "${Math.round(far / secs * k)}" else "–") + (if (engine.imperial) " mph" else " km/h") to L.t("average"))) Column(Modifier.weight(1f)) { Words(v, 21.sp, c.text); Words(n, 13.sp, c.sub, weight = FontWeight.Bold) } }
-        val most = days.maxOf { it.second }
+        val most = days.maxOf { it.second }; var grown by remember { mutableStateOf(!AppLook.anim) }; LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); grown = true }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(100.dp), verticalAlignment = Alignment.Bottom) {
             for ((name, v) in days) {
-                val tall by animateFloatAsState(if (most > 0) (v / most).toFloat() else 0f, if (AppLook.anim) spring(0.7f, 260f) else snap(), label = "bar")
+                val tall by animateFloatAsState(if (grown && most > 0) (v / most).toFloat() else 0f, if (AppLook.anim) spring(0.7f, 260f) else snap(), label = "bar")
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(30.dp, (7f + 65f * tall.coerceIn(0f, 1.1f)).dp).background(if (v <= 0.0) c.sub.copy(alpha = 0.25f) else if (v == most) c.accent else c.accent.copy(alpha = 0.5f), RoundedCornerShape(10.dp)))
                     Words(name, 12.sp, c.sub, Modifier.padding(top = 5.dp), FontWeight.Bold)

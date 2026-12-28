@@ -117,8 +117,8 @@ internal fun accentInk(c: Vw) = if (c.m3e || c.look != null) c.onAccent else ink
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MorphBox(color: Color, corner: Dp, modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null, endCorner: Dp = corner, content: @Composable (State<Float>) -> Unit) {
-    val src = remember { MutableInteractionSource() }
+internal fun MorphBox(color: Color, corner: Dp, modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null, endCorner: Dp = corner, source: MutableInteractionSource? = null, content: @Composable (State<Float>) -> Unit) {
+    val src = source ?: remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val press = animateFloatAsState(if (pressed && AppLook.anim) 1f else 0f, spring(0.42f, 480f), label = "morph")
     val haptic = LocalHapticFeedback.current

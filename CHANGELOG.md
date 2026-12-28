@@ -121,6 +121,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Settings: a category grows out of its row again, its blocks rise one after another, and buttons, signs and values move on springs
+- Swiping between the tabs of a settings category: a short swipe is enough, and the mark at the top follows your finger
 - Keys at a glance: which are entered, and where to get one
 - A version number of its own that matches What's new; text starts at 95 %
 - Gone from the settings: GPX tracks, Google Maps import, the electric car, British and Australian fuel prices, update checks, setup and donations
@@ -207,6 +209,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Start page: "Location is off" and Re-centre stay with the map's window as you swipe to your drives or pull the page up
+- Share live: the arrow on the web page stays put while you stand still, and each report sets it back to where you really are
+- Share live: the web page's panel folds away again with every swipe down
 - Night brightness did next to nothing on nearly black maps
 - A drive that never reached its destination is named after where it really ended
 - Backup: large backups were refused when restoring; the page now says how many settings are in it

@@ -126,13 +126,15 @@ internal fun SItem(title: String, sub: String? = null, onClick: (() -> Unit)? = 
     val folded = !sub.isNullOrBlank() && sub.length > 46
     var told by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val nudge = src.held().let { h -> androidx.compose.animation.core.animateFloatAsState(if (h && com.headunit.launcher.AppLook.anim) 1f else 0f, springMenu(0.36f, 480f), label = "nudge") }
     // (fjanakovic: with long words, or buttons, the title was squeezed to one word or letter per line. The buttons now sit beside the
     // title only while it keeps at least half the width; otherwise they go on their own line under it, wrapping if they need to)
     androidx.compose.ui.layout.Layout(
         content = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (lead != null) Box(Modifier.padding(end = 12.dp)) { lead() }
-                else if (look != null) Box(Modifier.padding(end = 12.dp)) { SettingSign(settingSign(title) ?: look.icon, look.tint) }
+                val tip = Modifier.padding(end = 12.dp).graphicsLayer { val s = 1f + 0.12f * nudge.value; scaleX = s; scaleY = s; rotationZ = -9f * nudge.value }
+                if (lead != null) Box(tip) { lead() }
+                else if (look != null) Box(tip) { SettingSign(settingSign(title) ?: look.icon, look.tint) }
                 Column(Modifier.weight(1f, fill = false)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, color = c.text, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
@@ -269,7 +271,12 @@ internal fun ValuePill(text: String, modifier: Modifier = Modifier) {
     val c = LocalVw.current
     val tint = LocalPageLook.current?.tint ?: c.accent
     Box(modifier.background(tint.copy(alpha = 0.14f), androidx.compose.foundation.shape.CircleShape).padding(horizontal = 12.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = tint.read(), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        // (a new value pushes the old one up and out)
+        androidx.compose.animation.AnimatedContent(text, label = "value", transitionSpec = {
+            if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
+            else androidx.compose.animation.ContentTransform(androidx.compose.animation.slideInVertically(springMenu(0.55f, 420f)) { it } + androidx.compose.animation.fadeIn(tweenMenu(160)),
+                androidx.compose.animation.slideOutVertically(tweenMenu(160)) { -it } + androidx.compose.animation.fadeOut(tweenMenu(120)))
+        }) { t -> Text(t, color = tint.read(), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
     }
 }
 
@@ -281,6 +288,10 @@ internal fun Joined(options: List<Pair<String, String>>, value: String, signs: M
     Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         options.forEachIndexed { i, (k, label) ->
             val sel = k == value
+            // (pressed it pushes the ones beside it aside; picked, its sign gives a little jump)
+            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }; val held = src.held()
+            val push by androidx.compose.animation.core.animateFloatAsState(if (held && anim) 1f else 0f, springMenu(0.42f, 520f), label = "push")
+            val hop = androidx.compose.animation.core.animateFloatAsState(if (sel) 1f else 0f, if (anim) springMenu(0.35f, 420f) else androidx.compose.animation.core.snap(), label = "hop")
             val spec: androidx.compose.animation.core.AnimationSpec<Float> = if (anim) springMenu(0.6f, 420f) else androidx.compose.animation.core.snap()
             val dp: androidx.compose.animation.core.AnimationSpec<Dp> = if (anim) springMenu(0.6f, 420f) else androidx.compose.animation.core.snap()
             // (by the length of its name, so a long one isn't cut short beside short ones)
@@ -289,9 +300,9 @@ internal fun Joined(options: List<Pair<String, String>>, value: String, signs: M
             val b by androidx.compose.animation.core.animateDpAsState(if (sel || i == options.size - 1) 23.dp else 8.dp, dp, label = "right")
             val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.tile, tweenMenu(if (anim) 200 else 0), label = "back")
             val ink by androidx.compose.animation.animateColorAsState(if (sel) accentInk(c) else c.text, tweenMenu(if (anim) 200 else 0), label = "ink")
-            MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight(wide.coerceAtLeast(0.1f)).height(46.dp), { onPick(k) }, endCorner = b.coerceAtLeast(0.dp)) {
+            MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight((wide * (1f + 0.22f * push)).coerceAtLeast(0.1f)).height(46.dp), { onPick(k) }, endCorner = b.coerceAtLeast(0.dp), source = src) {
                 Row(Modifier.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    signs[k]?.let { androidx.compose.material3.Icon(it, null, tint = ink, modifier = Modifier.padding(end = 7.dp).size(19.dp)) }
+                    signs[k]?.let { androidx.compose.material3.Icon(it, null, tint = ink, modifier = Modifier.padding(end = 7.dp).size(19.dp).graphicsLayer { val s = 0.86f + 0.14f * hop.value; scaleX = s; scaleY = s; rotationZ = -14f * (1f - hop.value) }) }
                     Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }

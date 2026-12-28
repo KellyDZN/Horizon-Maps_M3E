@@ -175,6 +175,13 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     var showList by rememberSaveable { mutableStateOf(true) }
     val pageBack = rememberBackProgress(narrowS && !showList) { showList = true }
+    // (the blocks of a page rise as it opens)
+    val rise = remember { Glide(1f) }
+    androidx.compose.runtime.LaunchedEffect(showList) {
+        if (showList || !narrowS || !com.headunit.launcher.AppLook.anim) { rise.value = 1f; return@LaunchedEffect }
+        rise.value = 0f; repeat(5) { androidx.compose.runtime.withFrameNanos { } }
+        rise.to(1f, 0.66f, 130f)
+    }
     // (kept here: the list leaves the screen while a page is open)
     val listScroll = rememberScrollState()
     // Horizon Maps Plus (Play edition, once its key server is set up)
@@ -201,8 +208,16 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val fresh = remember { newSections() }
     // (a row of designs or a slider at its end mustn't pull the page along)
     val stays = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-        override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) = androidx.compose.ui.geometry.Offset(available.x, 0f)
-        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = androidx.compose.ui.unit.Velocity(available.x, 0f)
+        // (one that didn't move at all passes the swipe on to the pages)
+        var moved = false
+        override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+            if (kotlin.math.abs(consumed.x) > 0.5f) moved = true
+            return if (moved) androidx.compose.ui.geometry.Offset(available.x, 0f) else androidx.compose.ui.geometry.Offset.Zero
+        }
+        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+            val was = moved; moved = false
+            return if (was) androidx.compose.ui.unit.Velocity(available.x, 0f) else androidx.compose.ui.unit.Velocity.Zero
+        }
     } }
     Row(Modifier.fillMaxSize().background(c.bg).onGloballyPositioned { origin = it.positionInRoot() }.padding(if (narrowS) 0.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // the list of sections
@@ -220,9 +235,9 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             StopSearch(query, { query = it; highlight = null }, L.t("Search settings"), false, false, field, c.bg, speak, onSearch = { focus.clearFocus() }, onDown = { if (query.isNotEmpty()) { query = ""; focus.clearFocus() } else onClose() })
             if (words.isNotEmpty()) {
                 if (matches.isEmpty()) Text(L.t("Nothing matches \"{0}\"", query.trim()), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
-                matches.forEach { r ->
+                matches.forEachIndexed { n, r ->
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                        Modifier.rise(n).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
                             query = ""; focus.clearFocus(); openPage(r.section, r.title)
                         }.padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
@@ -244,23 +259,34 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
               val to = here.tabs.indexOf(cat)
               if (to >= 0 && to != pager.targetPage) { if (com.headunit.launcher.AppLook.anim) pager.animateScrollToPage(to, animationSpec = springMenu(0.9f, 380f)) else pager.scrollToPage(to) }
           }
+          // (wherever it comes to rest is the page that's on, also when a swipe is taken back or a tap is interrupted)
           androidx.compose.runtime.LaunchedEffect(pager) {
-              androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { p -> here.tabs.getOrNull(p)?.let { if (cat != it) { cat = it; highlight = null } } }
+              androidx.compose.runtime.snapshotFlow { if (pager.isScrollInProgress) -1 else pager.currentPage }.collect { p -> here.tabs.getOrNull(p)?.let { if (cat != it) { cat = it; highlight = null } } }
           }
+          val tabScope = rememberCoroutineScope()
+          // (the pages beside this one are put together once it has opened, so a swipe doesn't have to wait for them)
+          var beside by remember(pager) { mutableStateOf(false) }
+          androidx.compose.runtime.LaunchedEffect(pager) { kotlinx.coroutines.delay(900); beside = true }
           Column(Modifier.padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (narrowS) MorphBox(c.accent, 28.dp, Modifier.size(60.dp, 56.dp), { showList = true }) { Icon(Icons.Rounded.ArrowBack, L.t("All settings"), tint = accentInk(c), modifier = Modifier.size(27.dp).turning(it, -20f)) }
                 Words(here.title, 25.sp, c.text, Modifier.weight(1f).padding(horizontal = 13.dp))
                 CatSign(here.icon, here.tone, prefs.s(PreferenceKeys.MENU_LOOK, "strong"), 52.dp)
             }
-            if (here.tabs.size > 1) PageTabs(here.tabs.map { it to sections[it].title }, { here.tabs.getOrElse(pager.targetPage) { cat } }, here.tone) { cat = it; highlight = null }
+            if (here.tabs.size > 1) PageTabs(here.tabs.map { it to sections[it].title }, { pager.currentPage + pager.currentPageOffsetFraction }, here.tone) { i ->
+                highlight = null; tabScope.launch { if (com.headunit.launcher.AppLook.anim) pager.animateScrollToPage(i, animationSpec = springMenu(0.86f, 330f)) else pager.scrollToPage(i) }
+            }
           }
           // (one real map for all the map's tabs: it stays while they change, instead of being built anew for each)
           val pinMap = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
           if (cat in 0..3 && pinMap) Box(Modifier.padding(start = if (narrowS) 14.dp else 0.dp, end = if (narrowS) 14.dp else 0.dp, top = 8.dp)) { SettingsMapPreview(engine, if (narrowS) 170 else 210, tabs = cat != 0) }
-          androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), pageSpacing = 10.dp, userScrollEnabled = here.tabs.size > 1, key = { here.tabs.getOrElse(it) { 0 } }) { at ->
+          androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), pageSpacing = 10.dp, userScrollEnabled = here.tabs.size > 1, beyondViewportPageCount = if (beside && here.tabs.size > 1 && cat !in 0..3) 1 else 0,
+              // (a fifth of the way is enough to go on to the next page, or a quick flick)
+              flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapAnimationSpec = springMenu(0.86f, 330f), snapPositionalThreshold = 0.2f), key = { here.tabs.getOrElse(it) { 0 } }) { at ->
+          val onNow = cat == here.tabs.getOrNull(at)
           val cat = here.tabs.getOrElse(at) { here.tabs[0] }
-          CompositionLocalProvider(LocalSettingHighlight provides highlight, LocalPageLook provides settingsCats[catOf(cat)].let { PageLook(groupTone(it.tone), it.icon) }) {
+          val off = { if (com.headunit.launcher.AppLook.anim) pager.getOffsetDistanceInPages(at.coerceIn(0, here.tabs.lastIndex)).coerceIn(-1f, 1f) else 0f }
+          CompositionLocalProvider(LocalSettingHighlight provides (if (onNow) highlight else null), LocalPageLook provides settingsCats[catOf(cat)].let { PageLook(groupTone(it.tone), it.icon) }) {
            // the map pages show the real map at the top, so every change can be seen as it's made
            val withPreview = cat in 0..3
            val cardsPreview = cat == 6 || cat == 13 || cat == 14
@@ -274,7 +300,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
            // can be seen as it's made, GitHub #124. Only a really short screen still scrolls it away, to leave room for the settings)
            val pinPreview = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
            val scroll = rememberScrollState()
-           Column(Modifier.fillMaxSize().nestedScroll(stays).padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
+           Column(Modifier.fillMaxSize().graphicsLayer { val o = kotlin.math.abs(off()); val s = 1f - 0.07f * o; scaleX = s; scaleY = s; alpha = 1f - 0.45f * o }.nestedScroll(stays).padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
             // portrait: the back arrow and the page name sit in a bar that stays put above everything, so going back never
             // means scrolling up first (the whole bar is the tap target)
             // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
@@ -314,7 +340,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
              }.padding(top = 4.dp, bottom = 18.dp)) {
                 if (withPreview && !pinPreview) SettingsMapPreview(engine, 170, tabs = cat != 0)
                 if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
-                Column(Modifier.widthIn(max = 820.dp)) {
+                BlockColumn(Modifier.widthIn(max = 820.dp), { rise.value }, off) {
                     when (cat) {
                         0 -> MapColoursPage(prefs, engine)
                         1 -> MapFontPage(prefs, engine)
@@ -359,7 +385,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
         } } }
         if (!narrowS) { listPane(); pagePane(Modifier.weight(1f)) }
         // one pane at a time: a page opens out of its row in the list, and closes back into it
-        else GrowPane(open = !showList, from = rows[catOf(cat)]?.takeIf { it.height > 20f }?.translate(-origin.x, -origin.y), card = c.panel, list = listPane) { Box(Modifier.fillMaxSize().backShrink(pageBack).background(c.bg)) { pagePane(Modifier.fillMaxWidth()) } }
+        else GrowPane(open = !showList, from = rows[catOf(cat)]?.takeIf { it.height > 20f }?.translate(-origin.x, -origin.y), card = androidx.compose.ui.graphics.lerp(c.panel, groupTone(settingsCats[catOf(cat)].tone), 0.34f), list = listPane) { Box(Modifier.fillMaxSize().backShrink(pageBack).background(c.bg)) { pagePane(Modifier.fillMaxWidth()) } }
 
     }
     }

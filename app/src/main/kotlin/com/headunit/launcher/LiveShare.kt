@@ -53,6 +53,8 @@ class LiveShare(private val ctx: Context, private val scope: CoroutineScope, pri
     private var done = false
     private val trail = ArrayList<LL>()
     private val bands = IntArray(5)
+    /** The speed at each look of the last minute (m/s), for how far the page may let the arrow go on between two reports. */
+    private val pace = ArrayDeque<Double>()
     private var town = ""
     private var townAt: LL? = null
 
@@ -123,7 +125,7 @@ class LiveShare(private val ctx: Context, private val scope: CoroutineScope, pri
     }
 
     private fun close() { job?.cancel(); job = null; share = null; cardUntil = 0L; failing = false; prefs.put(PreferenceKeys.LIVE_NOW, "") }
-    private fun clean() { trail.clear(); bands.fill(0); town = ""; townAt = null; goneSince = 0L; done = false; sentRoute = null; sentPaused = false }
+    private fun clean() { trail.clear(); bands.fill(0); pace.clear(); town = ""; townAt = null; goneSince = 0L; done = false; sentRoute = null; sentPaused = false }
 
     // ------------------------------------------------------------------ on the way
 
@@ -140,6 +142,7 @@ class LiveShare(private val ctx: Context, private val scope: CoroutineScope, pri
             if (now - goneSince > (if (engine.openTrip != null) HOLD else 60_000L)) { stop(); return }
         } else if (!engine.previewing) goneSince = 0L
         val paused = r == null || engine.tripValues.paused
+        if (f != null) { pace.addLast(if (f.speed < 0.8) 0.0 else f.speed); while (pace.size > 12) pace.removeFirst() }
         if (r != null && f != null && !paused) {
             if (trail.isEmpty() || Geo.dist(trail.last(), f.pos) > STEP) trail += f.pos
             if (trail.size > 4000) { val few = LiveSeal.thin(trail, 40.0, 1500); trail.clear(); trail.addAll(few) }
@@ -201,6 +204,9 @@ class LiveShare(private val ctx: Context, private val scope: CoroutineScope, pri
         if (e != null || state == "end") o.put("left", Math.round(left)).put("eta", if (state == "end") now else now + (e!!.secs * 1000).toLong())
         else if (kept != null) o.put("left", Math.round(kept.left))
         if (r != null) o.put("al", Math.round((r.len - left).coerceAtLeast(0.0)))
+        // (standing still, the page leaves the arrow where it is)
+        val going = if (pace.isEmpty()) (f?.speed ?: 0.0) else if (pace.takeLast(4).all { it == 0.0 }) 0.0 else pace.average()
+        if (speed || going < 0.8) o.put("go", if (going < 0.8) 0.0 else Math.round(going * 10) / 10.0)
         v.avg?.let { o.put("avg", Math.round(it * 3.6)) }
         if (speed) {
             if (f != null) o.put("sp", Math.round(f.speed * 3.6))

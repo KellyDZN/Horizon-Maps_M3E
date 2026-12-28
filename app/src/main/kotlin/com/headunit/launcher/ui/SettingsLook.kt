@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  * The settings added in the version being made, by their English titles: they carry a "NEW" badge, and so does their page in the list.
  * Only ever the newest version's: empty this and start again with each new version.
  */
-internal val NEW_SETTINGS = setOf("Your car", "Custom colours", "Version", "Drives")
+internal val NEW_SETTINGS = setOf<String>()
 
 private val newShown: Set<String> get() = NEW_SETTINGS + NEW_SETTINGS.map { L.t(it) }
 internal fun isNewSetting(title: String) = NEW_SETTINGS.isNotEmpty() && title in newShown
@@ -324,6 +324,51 @@ internal fun InfoSign(open: Boolean, color: Color, onClick: () -> Unit) {
     }
 }
 
+// ------------------------------------------------------------------ movement that doesn't skip
+
+/**
+ * A value on a spring that counts drawn frames, not the clock: a frame that took long (a page being put together) makes it wait
+ * instead of jump, so the movement is always seen whole.
+ */
+internal class Glide(start: Float) {
+    var value by androidx.compose.runtime.mutableFloatStateOf(start)
+    private var speed = 0f
+    suspend fun to(target: Float, damping: Float, stiffness: Float) {
+        val k = stiffness * Pace.menu * Pace.menu; val d = 2f * damping * kotlin.math.sqrt(k)
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = ((now - last) / 1e9f).coerceIn(0f, 0.02f) / 4f; last = now
+            var x = value
+            repeat(4) { speed += (-k * (x - target) - d * speed) * dt; x += speed * dt }
+            if (abs(x - target) < 0.0012f && abs(speed) < 0.03f) break
+            value = x
+        }
+        value = target; speed = 0f
+    }
+}
+
+/**
+ * The blocks of a page under each other. As it opens they rise one after another, the lower ones from further and with more of a
+ * bounce ([rise], 0 to 1); swiped aside they trail each other ([off], pages from the middle). Moved while drawing only.
+ */
+@Composable
+internal fun BlockColumn(modifier: Modifier, rise: () -> Float, off: () -> Float, content: @Composable () -> Unit) = Layout(content, modifier) { ms, cons ->
+    val ps = ms.map { it.measure(Constraints(maxWidth = cons.maxWidth)) }
+    layout((ps.maxOfOrNull { it.width } ?: 0).coerceIn(cons.minWidth, cons.maxWidth), ps.sumOf { it.height }.coerceAtLeast(cons.minHeight)) {
+        var y = 0; var n = 0
+        for (p in ps) {
+            val i = n.coerceAtMost(6); if (p.height > 0) n++
+            p.placeWithLayer(0, y) {
+                val r = 1f - (1f - rise()) * (1f + 0.28f * i)
+                translationY = (1f - r) * 74.dp.toPx(); translationX = off() * (10f + 20f * i).dp.toPx()
+                alpha = (r * 1.5f).coerceIn(0f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+            y += p.height
+        }
+    }
+}
+
 // ------------------------------------------------------------------ a page growing out of its row
 
 private class GrowShape(private val from: Rect, private val p: Float, private val r0: Float) : Shape {
@@ -337,25 +382,25 @@ private class GrowShape(private val from: Rect, private val p: Float, private va
 /** The list with a page over it that opens out of [from] (the row tapped, within this box) and closes back into it. Everything moves while drawing only. */
 @Composable
 internal fun GrowPane(open: Boolean, from: Rect?, card: Color, list: @Composable () -> Unit, page: @Composable () -> Unit) {
-    val p = remember { Animatable(if (open) 1f else 0f) }
+    val p = remember { Glide(if (open) 1f else 0f) }
     var there by remember { mutableStateOf(open) }
     LaunchedEffect(open) {
-        if (!AppLook.anim) { there = open; p.snapTo(if (open) 1f else 0f); return@LaunchedEffect }
+        if (!AppLook.anim) { there = open; p.value = if (open) 1f else 0f; return@LaunchedEffect }
         if (open) {
             there = true
             // (the page is put together first, under the row's own colour, and only then set moving: it stuttered at the start otherwise)
             withFrameNanos { }; withFrameNanos { }
-            p.animateTo(1f, tween(430, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+            p.to(1f, 0.84f, 210f)
         } else {
-            p.animateTo(0f, tween(320, easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
+            p.to(0f, 1f, 300f)
             there = false
         }
     }
     Box(Modifier.fillMaxSize()) {
         // (it stays put together underneath, so that closing has nothing to build)
-        Box(Modifier.fillMaxSize().then(if (there) Modifier.clearAndSetSemantics { } else Modifier).graphicsLayer { val v = p.value; alpha = if (v > 0.995f) 0f else 1f - 0.5f * v; val s = 1f - 0.05f * v; scaleX = s; scaleY = s }) { list() }
+        Box(Modifier.fillMaxSize().then(if (there) Modifier.clearAndSetSemantics { } else Modifier).graphicsLayer { val v = p.value; alpha = if (v > 0.995f) 0f else 1f - 0.6f * v; val s = 1f - 0.08f * v; scaleX = s; scaleY = s }) { list() }
         if (there) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.graphicsLayer {
-            val v = p.value
+            val v = p.value.coerceIn(0f, 1f)
             if (v < 0.999f) {
                 clip = true
                 shape = GrowShape(from ?: Rect(size.width * 0.06f, size.height * 0.42f, size.width * 0.94f, size.height * 0.5f), v, 22.dp.toPx())
@@ -364,8 +409,11 @@ internal fun GrowPane(open: Boolean, from: Rect?, card: Color, list: @Composable
             } else clip = false
         }.drawWithContent {
             drawContent()
-            val veil = 1f - (p.value - 0.05f) / 0.45f
+            val veil = 1f - (p.value - 0.12f) / 0.5f
             if (veil > 0.01f) drawRect(card, alpha = veil.coerceIn(0f, 1f))
-        }) { page() }
+        }) {
+            // (the page comes along with the card's upper edge)
+            Box(Modifier.fillMaxSize().graphicsLayer { translationY = (from?.top ?: 0f) * (1f - p.value) }) { page() }
+        }
     }
 }

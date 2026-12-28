@@ -105,10 +105,14 @@ internal fun SavedThemes(prefs: Prefs) {
  */
 @Composable
 internal fun OwnColours(prefs: Prefs, engine: NavEngine) {
-    val c = LocalVw.current; val map = engine.map; val anim = AppLook.anim
     var open by rememberSaveable { mutableStateOf(false) }
     SGroup(null) { SItem(L.t("Custom colours"), L.t("Tap a part of the map and set its colour"), onClick = { open = !open }) { SpringSwitch(open) { open = it } } }
-    if (!open) return
+    Reveal(open) { Column { OwnBody(prefs, engine) } }
+}
+
+@Composable
+private fun OwnBody(prefs: Prefs, engine: NavEngine) {
+    val c = LocalVw.current; val map = engine.map; val anim = AppLook.anim
     val savedDay = prefs.s(PreferenceKeys.CUSTOM_DAY, ""); val savedNight = prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""); val savedW = prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
     val base = prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox")
     var day by remember(savedDay) { mutableStateOf(CustomLook.parse(savedDay)) }; var dark by remember(savedNight) { mutableStateOf(CustomLook.parse(savedNight)) }

@@ -147,6 +147,13 @@ internal object StartUi {
     fun hides(): Float = smooth((pull - 1f) * 2.2f)
 }
 
+/** At the bottom of the start page's window and moving with it: aside with the page, up with its edge, and gone once the window is. */
+internal fun Modifier.inWindow(high: Float): Modifier = graphicsLayer {
+    val a = 1f - StartUi.hides(); alpha = a
+    translationX = if (a > 0f) -StartUi.side * StartUi.wide else 9_999f
+    if (StartUi.end > 0f) translationY = StartUi.edge() - ResumeSpot.px - high
+}
+
 /** Moves the page: the finger takes it over from whatever it was doing. */
 internal class StartMove(private val scope: CoroutineScope) {
     private var up: Job? = null

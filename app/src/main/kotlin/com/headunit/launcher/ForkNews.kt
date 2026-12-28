@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 22
+    const val NUMBER = 23
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("29.12.2026", "Mehr Bewegung", "More movement", listOf(
+            Item("star", "Einstellungen gehen wieder auf" to "Eine Kategorie wächst wieder aus ihrer Zeile und geht dorthin zurück. Ihre Blöcke steigen nacheinander auf.", "Settings open up again" to "A category grows out of its row again and goes back into it. Its blocks rise one after another."),
+            Item("arrow", "Wischen zwischen Seiten" to "Ein kurzer Wisch reicht jetzt, und die Seite bleibt nicht mehr hängen. Die Markierung oben läuft mit dem Finger mit.", "Swiping between pages" to "A short swipe is enough now, and the page no longer gets stuck. The mark at the top goes along with your finger."),
+            Item("palette", "Federnde Knöpfe" to "Gedrückte Knöpfe schieben ihre Nachbarn zur Seite, Icons und Werte bewegen sich mit, und dein Auto fährt beim Auswählen vor.", "Buttons on springs" to "Pressed buttons push their neighbours aside, signs and values move along, and your car drives up as you pick it."),
+            Item("place", "Startseite" to "„Standort ist aus“ und „Zentrieren“ bleiben beim Kartenfenster, auch beim Wischen und Hochziehen.", "Start page" to "\"Location is off\" and \"Re-centre\" stay with the map's window, also as you swipe or pull up."),
+            Item("route", "Live teilen" to "Im Stand bleibt der Pfeil auf der Webseite stehen, und jede Meldung setzt ihn auf deinen echten Standort.", "Share live" to "While you stand still the arrow on the web page stays put, and each report sets it back to where you really are."),
+        )),
         Release("29.12.2026", "Neue Einstellungen, Teil 3", "New settings, part 3", listOf(
             Item("place", "Orte, Routen und Fahrten" to "Zuhause und Arbeit groß, deine Orte und Kontakte mit Icons, Antippen zum Ändern. Eigene Routen und deine Fahrten der letzten 30 Tage haben eigene Reiter.", "Places, routes and drives" to "Home and work large, your places and contacts with their signs, tap to change. Your own routes and your drives of the last 30 days have tabs of their own."),
             Item("speed", "Tanken" to "Wähle dein Auto: Audi A6, BMW 118d oder Ford Transit Custom, mit typischem Verbrauch. Du siehst sofort, was 100 km kosten.", "Fuel" to "Pick your car: Audi A6, BMW 118d or Ford Transit Custom, with its typical consumption. What 100 km cost shows at once."),
