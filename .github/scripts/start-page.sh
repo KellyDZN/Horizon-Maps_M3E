@@ -71,10 +71,11 @@ for look in a1; do
   adb shell am force-stop $P; want startlook $look; fresh; gone "$look"; pic $look
   H=$(python3 -c "from PIL import Image; print(Image.open('s.png').height)"); at() { echo $((H * $1 / 1000)); }
   if [ $look = a1 ]; then
+    adb shell dumpsys gfxinfo $P reset > /dev/null; sleep 6; echo "IDLE $(adb shell dumpsys gfxinfo $P | grep -E 'Total frames|50th percentile|90th percentile' | tr -d '\r' | tr '\n' ' ')"
     adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; gone "pulled up"; pic up
-    adb shell input swipe 300 $(at 900) 300 $(at 400) 400; sleep 2; gone "all the way"; pic full
+    adb shell input swipe 300 $(at 880) 300 $(at 400) 700; sleep 2; gone "all the way"; pic full
     adb shell input keyevent 4; sleep 2
-    adb shell input swipe 800 $(at 815) 200 $(at 815) 300; sleep 2; gone "history"; pic history
+    adb shell input swipe 800 $(at 815) 200 $(at 815) 600; sleep 2; gone "history"; pic history
     adb shell input keyevent 4; sleep 2
     adb shell input tap 400 $(at 40); sleep 2; gone "weather"; pic weather
     adb shell input keyevent 4; sleep 2; pic again
@@ -84,8 +85,10 @@ adb shell am force-stop $P; want startlook a2; want keysmenu grid; fresh; tapdes
 adb shell am force-stop $P; want keysmenu list; want logoplace bottom; fresh; tapdesc More; gone "menu list"; pic menulist
 adb shell am force-stop $P; want logoplace top; fresh; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; adb shell input swipe 800 $(at 800) 200 $(at 800) 300; sleep 2; gone "routes"; pic routes
 adb shell am force-stop $P; want settingscat 13; fresh; tapdesc Settings; sleep 2; gone "settings"; pic settings
-tapon "Animation speed"; sleep 1; gone "speed page"; pic speed
+tapon "My M3E extras"; sleep 2; gone "extras"; pic extras
+look4() { for n in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "text=\"$1\"" && return; adb shell input swipe 540 $(at 800) 540 $(at 350) 500; sleep 1; done; }
+look4 "Animation speed"; tapon "Animation speed"; sleep 1; gone "speed page"; pic speed; pic speed2
 adb shell input keyevent 4; sleep 2
-for n in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 $(at 850) 540 $(at 250) 300; sleep 1; adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "Mapbox logo" && break; done
-sleep 1; gone "designs"; pic designs
+look4 "Map menu, opened"; adb shell input swipe 540 $(at 700) 540 $(at 400) 500; sleep 2; gone "menus"; pic menus
+look4 "Mapbox logo"; adb shell input swipe 540 $(at 700) 540 $(at 350) 500; sleep 2; gone "logos"; pic logos
 echo "PAGE FINE"

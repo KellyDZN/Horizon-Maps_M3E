@@ -200,12 +200,14 @@ private fun Modifier.moves(geo: StartGeo, move: StartMove, upToo: Boolean): Modi
     fun there(p: Offset) = if (upToo) Offset(p.x + geo.x, p.y + geo.y) else Offset(p.x + geo.hx, p.y)
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        var way = 0
+        var way = 0; var over0 = Offset.Zero; val v = VelocityTracker(); v.addPosition(down.uptimeMillis, there(down.position))
         val from = awaitTouchSlopOrCancellation(down.id) { ch, over ->
-            if (abs(over.x) > abs(over.y) * 1.15f) { way = 1; ch.consume() } else if (upToo) { way = 2; ch.consume() }
+            if (abs(over.x) > abs(over.y) * 1.15f) { way = 1; over0 = over; ch.consume() } else if (upToo) { way = 2; over0 = over; ch.consume() }
         } ?: return@awaitEachGesture
         move.hold(way == 1)
-        val v = VelocityTracker(); var last = there(from.position); v.addPosition(from.uptimeMillis, last)
+        var last = there(from.position); v.addPosition(from.uptimeMillis, last)
+        // (what it had moved by then counts too: a quick flick on a slow device can be all there is)
+        if (way == 1) move.slide(over0.x) else move.drag(over0.y)
         drag(from.id) { ch ->
             val at = there(ch.position); v.addPosition(ch.uptimeMillis, at)
             if (way == 1) move.slide(at.x - last.x) else move.drag(at.y - last.y)
