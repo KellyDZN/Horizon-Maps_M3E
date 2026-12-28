@@ -5,6 +5,9 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Share live: send a link, and whoever opens it sees where you are, the route, the arrival and your figures so far in a browser. It runs over your own GitHub account, is locked with a key only the link has, and ends when you arrive
+- Round displays: hold the speed, average, weather or curves in Settings, Navigation, HUD and drag them into place
+- Swipe between the tabs of a settings category
 - Route planning settings in three tabs with tiles: what to avoid (toll countries at a glance, Europe only), country roads, and suggestions with the arrival time
 - Average speed checks in a card under the turn card: your average, what's left of it and the speed that keeps you under
 - Each warning (cameras, average speed checks, roadworks, jams) on screen only, with a tone, or spoken
@@ -114,6 +117,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Turn card settings: a lower preview in your own map colours, so more of the settings fits on the screen
+- The curve display is picked from pictures like the other designs, and the designs of the original app are gone from the HUD page
 - Map colours by day are dark presets too, a little lighter than by night, with a switch for automatic, day and night above them
 - Schools, level crossings, fords, speed bumps and the next speed limit are signs on the map only; roadworks look like the other warnings
 - Sliders in the settings are plain bars without a handle

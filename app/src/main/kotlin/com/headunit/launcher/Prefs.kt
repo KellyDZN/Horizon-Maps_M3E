@@ -315,6 +315,14 @@ internal object PreferenceKeys {
     const val BEND_HUD = "bendhud"
     /** Where the round displays are, from the bottom up: "speed,wx|trip" (left|right); empty: worked out from the other settings. */
     const val HUD_SPOTS = "hudspots"
+    /** Live sharing (LiveShare.kt): the GitHub key, the share under way and what's still to be deleted; what's shown and how often; and where its button is ("over" or "beside"). */
+    const val LIVE_KEY = "livekey"
+    const val LIVE_NOW = "livenow"
+    const val LIVE_GONE = "livegone"
+    const val LIVE_SPEED = "livespeed"
+    const val LIVE_ROUTE = "liveroute"
+    const val LIVE_EVERY = "liveevery"
+    const val LIVE_BUTTON = "livebutton"
     const val MUSIC_SIDE = "musicside"
     /** The map menu as one pill: which side it's on, and how far down (thousandths of the way). */
     const val KEYS_SIDE = "keysside"
@@ -772,6 +780,7 @@ class Prefs(ctx: Context) {
         /** Kept in the small, often-written file (see spOften). */
         val OFTEN_KEYS = setOf(PreferenceKeys.RESUME, PreferenceKeys.OPEN_TRIP)
         val SECRET_KEYS = setOf(PreferenceKeys.API_KEY, PreferenceKeys.MAPBOX_TOKEN, PreferenceKeys.GOOGLE_API_KEY, PreferenceKeys.METOFFICE_KEY,
+            PreferenceKeys.LIVE_KEY, PreferenceKeys.LIVE_NOW, PreferenceKeys.LIVE_GONE,
             // (the random ID for shared reports: two phones restored from one backup shouldn't look like one phone to the server)
             PreferenceKeys.SHARED_INSTALL)
         var RAW: HashMap<String, String>? = null
@@ -802,7 +811,14 @@ class Prefs(ctx: Context) {
 
     private fun state(k: String): MutableState<String?> = synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
 
-    fun s(k: String, d: String) = Settled.all[k] ?: state(k).value ?: ForkDefaults.of(this, k) ?: d
+    /** Designs that are gone: whoever had one gets the standard one. */
+    private object Gone {
+        val all = mapOf(PreferenceKeys.TURN_DESIGN to setOf("stock"), PreferenceKeys.SPEED_STYLE to setOf("stock", "level", "round"), PreferenceKeys.TRIP_HUD to setOf("r"), PreferenceKeys.TRIP_BAR to setOf("compact", "original"),
+            PreferenceKeys.ROUTE_LOOK to setOf("stock"), PreferenceKeys.START_LOOK to setOf("stock"), PreferenceKeys.SEARCH_LOOK to setOf("stock"), PreferenceKeys.FIND_LOOK to setOf("stock"))
+    }
+    private fun kept(k: String): String? = state(k).value?.takeIf { v -> Gone.all[k]?.contains(v) != true }
+
+    fun s(k: String, d: String) = Settled.all[k] ?: kept(k) ?: ForkDefaults.of(this, k) ?: d
     fun b(k: String, d: Boolean) = (Settled.all[k] ?: state(k).value ?: ForkDefaults.of(this, k))?.toBooleanStrictOrNull() ?: d
     /** Whether [k] was ever set here (or came with a backup). */
     fun has(k: String): Boolean = state(k).value != null

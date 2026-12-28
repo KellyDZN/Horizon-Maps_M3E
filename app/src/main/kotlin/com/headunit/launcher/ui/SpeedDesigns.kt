@@ -49,7 +49,7 @@ import com.headunit.launcher.PreferenceKeys
 
 /** The speedometers a swipe goes through: the arc, and the arc with the average inside. The earlier ones only among themselves. */
 private val SPEED_STYLES = listOf("arc", "duo")
-private val SPEED_OLD = listOf("round", "sign", "level")
+private val SPEED_OLD = listOf("sign")
 
 /** The chosen speedometer: "stock" (the app's own) or one of these. */
 internal fun speedStyle(engine: NavEngine): String = engine.prefs.s(PreferenceKeys.SPEED_STYLE, "arc")

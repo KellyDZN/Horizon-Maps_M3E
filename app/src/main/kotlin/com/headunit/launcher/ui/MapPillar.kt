@@ -244,6 +244,10 @@ private fun BoxScope.Scene(engine: NavEngine, keys: List<MapKey>, list: Boolean,
         if (shown) Icon(MenuGlyphs.close, L.t("Close"), tint = c.onAccent, modifier = Modifier.size(25.dp).graphicsLayer { val g = go.value; alpha = (2f * g - 1f).coerceIn(0f, 1f); rotationZ = -90f * (1f - g); scaleX = 0.6f + 0.4f * g; scaleY = scaleX })
     }
 
+    // ---- the drive is being shared live
+    if (engine.live.on) Box(Modifier.put { val q = button(); val s = 19f * u; Rect(q.right - s * 0.82f, q.top - s * 0.18f, q.right + s * 0.18f, q.top + s * 0.82f) }.graphicsLayer { alpha = (1f - 2f * go.value).coerceIn(0f, 1f) }
+        .background(surface, CircleShape).padding(3.dp).background(if (engine.live.failing) Warn else LiveInk, CircleShape))
+
     // ---- whose map it is
     if (logo == "pill") Brand(engine, Modifier.put { val px = x(); val b = under() + 5f * u; Rect(px, b, px + PW * u, b + (LOGO - 4f) * u) }.graphicsLayer { alpha = HudShow.brand.value })
     else if (logo == "off" && shown) Box(Modifier.put { val q = pill(); val w = 230f * u; val b = under() + 5f * u; val l = if (right) q.right - w else q.left; Rect(l, b, l + w, b + 20f * u) }

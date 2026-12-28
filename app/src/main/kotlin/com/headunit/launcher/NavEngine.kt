@@ -85,6 +85,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var rideSavedAt = 0L
     /** Every drive with its road, speeds and minutes, for the drives' pages. */
     val drives by lazy { Drives(ctx, scope, this) }
+    /** Sharing the drive live over a link. */
+    val live by lazy { LiveShare(ctx, scope, this) }
     fun townOf(p: LL): String = if (hasMapbox && !Net.offline) MapboxRest.townAt(mbToken, p) else ""
     /** From a drive's page back to where you are. */
     fun leaveDrives() { here = null; if (route == null) { if (fix != null) recenter() else following = true } }
@@ -1217,6 +1219,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         Overpass.localWays = { p -> OfflineLimits.waysNear(ctx, p) }
         // the phone and car screens share the trip (joined a moment after start, once this engine is fully set up)
         scope.launch { delay(1500); RouteSync.register(this@NavEngine) }
+        if (!isCar) live.begin()
         // a place sent from your phone (Settings > Places & trips): looked for shortly after starting, then every minute
         scope.launch {
             delay(6000)
@@ -9377,6 +9380,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val dd = max(0.0, tripDist - navStartDist)
                 val sideA = try { arrivalSide(r, r.steps.lastOrNull()?.maneuver ?: "") } catch (e: Exception) { "" }
                 val a = ArrivalInfo(dest, dest?.name ?: "Destination", dd, secsT, if (secsT > 0) dd / secsT else 0.0, sideA, if (liveFuelOn()) fuelCostOf(dd) else null, tripValues.takeIf { it.started }?.let { it.gainedSecs - it.lostSecs })
+                try { live.arrived() } catch (e: Exception) { }
                 try { finishDriven(dest?.name ?: L.t("Destination")) } catch (e: Exception) { }
                 if (simMode == 0) try { drives.finish() } catch (e: Exception) { }
                 // how long it really took, for next time ([JourneyTimes]; offline routes, real drives only)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,17 +110,22 @@ internal fun SettingsMenu(prefs: Prefs, now: Int, fresh: Set<Int>, name: (Int) -
 }
 
 /** The tabs of a page: the one shown is round and filled, and springs over to the next. More than four scroll sideways. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun PageTabs(tabs: List<Pair<Int, String>>, value: Int, tone: Int, pick: (Int) -> Unit) {
-    val c = LocalVw.current; val many = tabs.size > 4; val ground = groupTone(tone)
+internal fun PageTabs(tabs: List<Pair<Int, String>>, shown: () -> Int, tone: Int, pick: (Int) -> Unit) {
+    val value = shown()
+    // (names too long to stand beside each other scroll as well, instead of being cut)
+    val c = LocalVw.current; val many = tabs.size > 4 || tabs.sumOf { it.second.length } > 34; val ground = groupTone(tone)
     Row((if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier).fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(4.dp)) {
         tabs.forEachIndexed { i, (id, label) ->
             val on = id == value; val anim = AppLook.anim
+            val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            if (many) LaunchedEffect(on) { if (on) try { view.bringIntoView() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } }
             val wide by animateFloatAsState((label.length + 5f) * (if (on) 1.15f else 1f), if (anim) spring(0.6f, 420f) else snap(), label = "wide")
             val l by animateDpAsState(if (on || i == 0) 22.dp else 10.dp, if (anim) spring(0.6f, 420f) else snap(), label = "l")
             val r by animateDpAsState(if (on || i == tabs.lastIndex) 22.dp else 10.dp, if (anim) spring(0.6f, 420f) else snap(), label = "r")
             val back by animateColorAsState(if (on) ground else c.panel, tween(if (anim) 220 else 0), label = "back"); val ink by animateColorAsState(if (on) Color(0xFF07090D) else c.text.copy(alpha = 0.8f), tween(if (anim) 220 else 0), label = "ink")
-            MorphBox(back, l.coerceAtLeast(0.dp), (if (many) Modifier else Modifier.weight(wide.coerceAtLeast(1f))).height(44.dp), { pick(id) }, endCorner = r.coerceAtLeast(0.dp)) {
+            MorphBox(back, l.coerceAtLeast(0.dp), (if (many) Modifier.bringIntoViewRequester(view) else Modifier.weight(wide.coerceAtLeast(1f))).height(44.dp), { pick(id) }, endCorner = r.coerceAtLeast(0.dp)) {
                 Words(label, 14.sp, ink, Modifier.padding(horizontal = if (many) 17.dp else 5.dp))
             }
         }

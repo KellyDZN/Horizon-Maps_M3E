@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 20
+    const val NUMBER = 21
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Live teilen", "Sharing live", listOf(
+            Item("route", "Live teilen" to "Auf der Stopps-Seite der Fahrtkarte: Link verschicken, und wer ihn öffnet, sieht Position, Route, Ankunft und deine Werte im Browser. Einmal einen GitHub-Schlüssel eintragen, dann reicht ein Tipp. Bei der Ankunft endet es von selbst.", "Share live" to "On the trip card's page of stops: send a link, and whoever opens it sees your position, route, arrival and figures in a browser. Enter a GitHub key once, then one tap is enough. It ends by itself when you arrive."),
+            Item("star", "Wischen in den Einstellungen" to "Zwischen den Reitern einer Kategorie wechselst du jetzt auch durch Wischen nach links und rechts.", "Swiping in the settings" to "The tabs of a category now change with a swipe left or right too."),
+            Item("speed", "Runde Anzeigen verschieben" to "Unter Navigation, HUD hältst du Tacho, Schnitt, Wetter oder Kurven gedrückt und ziehst sie an ihren Platz, wie beim Fahren.", "Moving the round displays" to "Under Navigation, HUD hold the speed, average, weather or curves and drag them into place, just as on the road."),
+            Item("turn", "Abbiegekarte" to "Kleinere Vorschau in deinen Kartenfarben mit neuem Umschalter für Tag und Nacht.", "Turn card" to "A lower preview in your map colours, with a new switch for day and night."),
+            Item("fix", "Aufgeräumt" to "Die Original-Designs und die Regler für den Wetterkreis sind weg. Die Kurven wählst du mit Bildern wie alles andere.", "Tidied up" to "The original designs and the sliders for the weather circle are gone. The curves are picked from pictures like everything else."),
+        )),
         Release("28.12.2026", "Neue Einstellungen, Teil 2: Fahren", "New settings, part 2: driving", listOf(
             Item("route", "Routenplanung" to "Kacheln mit klaren Icons in drei Reitern: Vermeiden, Landstraßen, Vorschläge. Mautländer auf einen Blick, nur Europa. Dein Höchsttempo für die Ankunftszeit ist jetzt ein Regler bis 200 km/h.", "Route planning" to "Tiles with clear signs in three tabs: avoid, country roads, suggestions. Toll countries at a glance, Europe only. Your top speed for the arrival time is a slider up to 200 km/h."),
             Item("camera", "Warnungen" to "Abschnittskontrollen haben eine eigene Karte unter der Navikarte, mit Schnitt, Rest und dem Tempo, das noch passt. Blitzer, Abschnittskontrolle, Baustellen und Stau: jeweils nur Bildschirm, nur Ton oder mit Stimme.", "Warnings" to "Average speed checks have a card of their own under the turn card, with your average, what's left and the speed that still fits. Cameras, checks, roadworks and jams: each on screen only, with a tone, or spoken."),

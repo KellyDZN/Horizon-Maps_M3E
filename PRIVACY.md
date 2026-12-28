@@ -59,3 +59,6 @@ If this policy changes, the new version will be published at this same address w
 ## Contact
 
 Email the developer at the address shown on the app's Google Play page, or open an issue at [github.com/benbishop028-arch/Horizon-Maps](https://github.com/benbishop028-arch/Horizon-Maps/issues).
+
+## Share live (this fork)
+Only when you tap "Share live": your position, the route, the arrival time and the drive's figures are locked on your phone and kept in two secret gists of your own GitHub account, written anew every 2, 5 or 10 minutes. The key that unlocks them is only in the link you send, after its "#", which browsers don't send to any server. Whoever has the link can see the drive. Both gists are deleted when you end it, and two hours after you arrive (the next time the app is open). The page loads its map from OpenFreeMap, which sees the viewer's address and the part of the map looked at.

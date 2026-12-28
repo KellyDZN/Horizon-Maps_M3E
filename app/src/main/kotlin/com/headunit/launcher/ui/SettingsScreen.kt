@@ -113,6 +113,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 /** A settings section; [heading] puts a small group heading (Map, Driving, You, Device) above it in the list. */
 private class Section(val title: String, val sub: String)
@@ -196,6 +197,11 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
         cat = i; highlight = find; showList = false
     }
     val fresh = remember { newSections() }
+    // (a row of designs or a slider at its end mustn't pull the page along)
+    val stays = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) = androidx.compose.ui.geometry.Offset(available.x, 0f)
+        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = androidx.compose.ui.unit.Velocity(available.x, 0f)
+    } }
     Row(Modifier.fillMaxSize().background(c.bg).onGloballyPositioned { origin = it.positionInRoot() }.padding(if (narrowS) 0.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // the list of sections
         val listPane: @Composable () -> Unit = { Column(
@@ -230,31 +236,28 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
         // the chosen section (each opens at the top), sliding up gently into place
         val pagePane: @Composable (Modifier) -> Unit = { paneModifier -> Column(paneModifier.fillMaxHeight()) {
           val here = settingsCats[catOf(cat)]
+          // (the pages of a category lie beside each other: swiped, or picked with the pills)
+          val pager = androidx.compose.runtime.key(catOf(cat)) { androidx.compose.foundation.pager.rememberPagerState(here.tabs.indexOf(cat).coerceAtLeast(0)) { here.tabs.size } }
+          androidx.compose.runtime.LaunchedEffect(pager, cat) {
+              val to = here.tabs.indexOf(cat)
+              if (to >= 0 && to != pager.targetPage) { if (com.headunit.launcher.AppLook.anim) pager.animateScrollToPage(to, animationSpec = springMenu(0.9f, 380f)) else pager.scrollToPage(to) }
+          }
+          androidx.compose.runtime.LaunchedEffect(pager) {
+              androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { p -> here.tabs.getOrNull(p)?.let { if (cat != it) { cat = it; highlight = null } } }
+          }
           Column(Modifier.padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (narrowS) MorphBox(c.accent, 28.dp, Modifier.size(60.dp, 56.dp), { showList = true }) { Icon(Icons.Rounded.ArrowBack, L.t("All settings"), tint = accentInk(c), modifier = Modifier.size(27.dp).turning(it, -20f)) }
                 Words(here.title, 25.sp, c.text, Modifier.weight(1f).padding(horizontal = 13.dp))
                 CatSign(here.icon, here.tone, prefs.s(PreferenceKeys.MENU_LOOK, "strong"), 52.dp)
             }
-            if (here.tabs.size > 1) PageTabs(here.tabs.map { it to sections[it].title }, cat, here.tone) { cat = it; highlight = null }
+            if (here.tabs.size > 1) PageTabs(here.tabs.map { it to sections[it].title }, { here.tabs.getOrElse(pager.targetPage) { cat } }, here.tone) { cat = it; highlight = null }
           }
           // (one real map for all the map's tabs: it stays while they change, instead of being built anew for each)
           val pinMap = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
           if (cat in 0..3 && pinMap) Box(Modifier.padding(start = if (narrowS) 14.dp else 0.dp, end = if (narrowS) 14.dp else 0.dp, top = 8.dp)) { SettingsMapPreview(engine, if (narrowS) 170 else 210, tabs = cat != 0) }
-          androidx.compose.animation.AnimatedContent(
-            targetState = cat,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            transitionSpec = {
-                if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                else {
-                    // (the page comes in from the side its tab is on)
-                    val t = settingsCats[catOf(targetState)].tabs; val way = if (initialState in t) (if (t.indexOf(targetState) > t.indexOf(initialState)) 1 else -1) else 0
-                    (androidx.compose.animation.fadeIn(tweenMenu(200, 60)) + androidx.compose.animation.slideInHorizontally(springMenu(0.85f, 420f)) { it / 5 * way }) togetherWith
-                        (androidx.compose.animation.fadeOut(tweenMenu(100)) + androidx.compose.animation.slideOutHorizontally(tweenMenu(160)) { -it / 8 * way })
-                }
-            },
-            label = "section",
-        ) { cat ->
+          androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), pageSpacing = 10.dp, userScrollEnabled = here.tabs.size > 1, key = { here.tabs.getOrElse(it) { 0 } }) { at ->
+          val cat = here.tabs.getOrElse(at) { here.tabs[0] }
           CompositionLocalProvider(LocalSettingHighlight provides highlight, LocalPageLook provides settingsCats[catOf(cat)].let { PageLook(groupTone(it.tone), it.icon) }) {
            // the map pages show the real map at the top, so every change can be seen as it's made
            val withPreview = cat in 0..3
@@ -269,12 +272,13 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
            // can be seen as it's made, GitHub #124. Only a really short screen still scrolls it away, to leave room for the settings)
            val pinPreview = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
            val scroll = rememberScrollState()
-           Column(Modifier.fillMaxSize().padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
+           Column(Modifier.fillMaxSize().nestedScroll(stays).padding(horizontal = if (narrowS) 14.dp else 0.dp)) {
             // portrait: the back arrow and the page name sit in a bar that stays put above everything, so going back never
             // means scrolling up first (the whole bar is the tap target)
             // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
             // places, so each change can be seen as it's made, without a demo drive (ole1993)
-            if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
+            if (cat == 6 && narrowS && confS.screenHeightDp >= 560) TurnCardPreview(prefs, engine)
+            else if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
             // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
             // typed in can be seen, smikkelvriend #200)
             // (Text and button size and Text size make this page bigger or smaller too, and it jumped, losing the place: the
@@ -1035,9 +1039,10 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
     CompositionLocalProvider(LocalFork provides true) {
         HudCards(prefs, engine)
         SGroup(null) { KeysEditor(prefs, engine) }
+        SGroup(null) { PillsEditor(prefs, engine); SToggle(prefs, L.t("Weather while navigating"), PreferenceKeys.WX_HUD, true) }
         SGroup(L.t("HUD")) {
-            SDesigns(L.t("Bottom bar while navigating"), L.t("Compact: one slim row, swipe up for Fuel, Add stop and Sound (upright screen)"),
-                listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5", "compact" to L.t("Compact"), "original" to L.t("Original")),
+            SDesigns(L.t("Bottom bar while navigating"), null,
+                listOf("n1" to "Design 1", "n2" to "Design 2", "n3" to "Design 3", "n4" to "Design 4", "n5" to "Design 5"),
                 tripCardStyle(prefs), SampleSize(290, 150, 400, 207), { prefs.put(PreferenceKeys.TRIP_BAR, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter)) { TripCardSample(engine, it) } }
             SDesigns(L.t("Map menu, opened"), L.t("Folded it's always the slim pill with the compass"),
                 listOf("grid" to "Design 1", "list" to "Design 2", "stock" to L.t("Original")),
@@ -1047,26 +1052,32 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("pill" to L.t("Under the pill"), "bottom" to L.t("Bottom centre"), "top" to L.t("Under the turn card"), "off" to L.t("Off")),
                 logoPlace(prefs), SampleSize(176, 372, 440, 930), { prefs.put(PreferenceKeys.LOGO_PLACE, it) }) { LogoSample(engine, it) }
             SDesigns(L.t("Trip values"), null,
-                listOf("arc" to L.t("Arc"), "seg" to L.t("Segments"), "time" to L.t("Time large"), "r" to L.t("Race"), "off" to L.t("Off")),
+                listOf("arc" to L.t("Arc"), "seg" to L.t("Segments"), "time" to L.t("Time large"), "off" to L.t("Off")),
                 tripStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.TRIP_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); TripHudSample(engine, it) } }
             SDesigns(L.t("Speedometer"), null,
-                listOf("arc" to L.t("Arc"), "duo" to L.t("With average"), "round" to "Design 1", "sign" to "Design 2", "level" to "Design 4", "stock" to L.t("Original")),
+                listOf("arc" to L.t("Arc"), "duo" to L.t("With average"), "sign" to "Design 2"),
                 speedStyle(engine), SampleSize(158, 134, 190, 161), { prefs.put(PreferenceKeys.SPEED_STYLE, it) }) { MapGround(); SpeedSample(engine, it) }
+            SDesigns(L.t("Curves on country roads"), L.t("The speed is a comfortable one worked out from the road's shape. Signs and the road itself come first"),
+                listOf("next" to L.t("Next curve"), "road" to L.t("Course of the road"), "off" to L.t("Off")),
+                bendStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.BEND_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); BendSample(it) } }
             SDesigns(L.t("Turn card design"), L.t("The next turn, its lanes and the turn list"),
-                listOf("1" to "Design 1", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")),
+                listOf("1" to "Design 1", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5"),
                 turnDesign(engine), SampleSize(290, 160, 400, 220), { prefs.put(PreferenceKeys.TURN_DESIGN, it) }) { MapGround(); Box(Modifier.align(Alignment.TopCenter).padding(10.dp)) { TurnSample(engine, it) } }
             SDesigns(L.t("Choosing a route"), L.t("The routes with the weather on the way (upright phone)"),
-                listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")),
+                listOf("1" to "Design 1", "3" to "Design 3", "5" to "Design 5", "6" to "Design 6"),
                 routeLook(engine), SampleSize(238, 386, 400, 649), { prefs.put(PreferenceKeys.ROUTE_LOOK, it) }) { RouteSample(engine, it) }
             SDesigns(L.t("Start page"), L.t("The map in a window, with your places and contacts under it (upright screen)"),
-                listOf("a1" to "Design 1", "a2" to "Design 2", "a3" to "Design 3", "stock" to L.t("Original")),
-                startLook(engine), SampleSize(238, 460, 411, 794), { if (it != "stock" && searchLook(engine) == "stock") prefs.put(PreferenceKeys.SEARCH_LOOK, "1"); prefs.put(PreferenceKeys.START_LOOK, it) }) { StartSample(engine, it) }
+                listOf("a1" to "Design 1", "a2" to "Design 2", "a3" to "Design 3"),
+                startLook(engine), SampleSize(238, 460, 411, 794), { prefs.put(PreferenceKeys.START_LOOK, it) }) { StartSample(engine, it) }
             SDesigns(L.t("Search page"), L.t("Opens over the whole screen when you tap the search bar (upright screen)"),
-                listOf("1" to "Design 1", "2" to "Design 2", "5" to "Design 5", "6" to "Design 6", "stock" to L.t("Original")),
+                listOf("1" to "Design 1", "2" to "Design 2", "5" to "Design 5", "6" to "Design 6"),
                 searchLook(engine), SampleSize(238, 386, 400, 649), { prefs.put(PreferenceKeys.SEARCH_LOOK, it) }) { SearchSample(engine, it) }
             SDesigns(L.t("Fuel, parking and toilets"), L.t("How the places found look, in the list and as pins on the map"),
-                listOf("1" to "Design 1", "2" to "Design 2", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5", "stock" to L.t("Original")),
+                listOf("1" to "Design 1", "2" to "Design 2", "3" to "Design 3", "4" to "Design 4", "5" to "Design 5"),
                 findLook(engine), SampleSize(238, 330, 400, 555), { prefs.put(PreferenceKeys.FIND_LOOK, it) }) { MapGround(); Box(Modifier.align(Alignment.BottomCenter).padding(10.dp)) { FindSample(it) } }
+            SDesigns(L.t("Share live"), L.t("Where its button is on the trip card's page of stops"),
+                listOf("over" to L.t("Above"), "beside" to L.t("Beside")),
+                liveButton(prefs), SampleSize(270, 150, 400, 222), { prefs.put(PreferenceKeys.LIVE_BUTTON, it) }) { LiveButtonSample(it) }
             SDesigns(L.t("What's ahead on the trip card"), L.t("The last page when you swipe the card up: roadworks, jams, cameras and more, with details"),
                 listOf("a" to "Design A", "b" to "Design B", "c" to "Design C"),
                 eventsLook(engine), SampleSize(270, 208, 400, 308), { prefs.put(PreferenceKeys.EVENTS_LOOK, it) }) { EventsSample(engine, it) }
@@ -1074,14 +1085,6 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
                 listOf("off" to L.t("Off"), "7" to "Design 7", "1" to "Design 1", "2" to "Design 2", "4" to "Design 4", "5" to "Design 5", "5b" to "Design 5B", "6" to "Design 6"),
                 prefs.s(PreferenceKeys.MUSIC_HUD, "7"), SampleSize(150, 282, 225, 423), { prefs.put(PreferenceKeys.MUSIC_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); MusicSample(prefs, it) } }
             if (prefs.s(PreferenceKeys.MUSIC_HUD, "7") != "off") SongAccessRow()
-            val at = if (!prefs.b(PreferenceKeys.WX_HUD, true)) "off" else if (prefs.s(PreferenceKeys.WX_HUD_SIDE, "speed") == "other") "other" else "speed"
-            SDesigns(L.t("Weather while navigating"), L.t("The weather, rain and ice ahead in a circle. Swipe up or down: change, tap: more, hold: move (upright screen)"),
-                listOf("speed" to L.t("Over the speedometer"), "other" to L.t("Other side"), "off" to L.t("Off")), at, SampleSize(186, 178, 250, 240),
-                { prefs.put(PreferenceKeys.WX_HUD, it != "off"); if (it != "off") { prefs.put(PreferenceKeys.WX_HUD_SIDE, it); prefs.put(PreferenceKeys.HUD_SPOTS, "") } }) { if (it == "off") OffSample() else { MapGround(); WeatherHudSample(engine, it == "speed") } }
-            if (at != "off") {
-                SSlider(L.t("Size of the weather circle"), prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, " %", sub = L.t("100 % is as large as the speedometer"), reset = 100f) { prefs.put(PreferenceKeys.WX_HUD_SIZE, it) }
-                SSlider(L.t("Position of the weather circle"), prefs.i(PreferenceKeys.WX_HUD_Y, 0) / 10f, 0f..100f, " %", reset = 0f) { prefs.put(PreferenceKeys.WX_HUD_Y, it * 10) }
-            }
             SDesigns(L.t("Waze alerts"), L.t("Shows warnings from a patched Waze on this phone. Speed camera warnings are not allowed in every country"),
                 listOf("off" to L.t("Off"), "1" to "Design 1", "2" to "Design 2"),
                 prefs.s(PreferenceKeys.WAZE_ALERTS, "off"), SampleSize(186, 104, 186, 104), { prefs.put(PreferenceKeys.WAZE_ALERTS, it) }) { if (it == "off") OffSample() else { MapGround(); WazeFace(engine, wazeSample, it, 1f) } }
@@ -1195,6 +1198,11 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
             placeholder = L.t("Paste a key")) { prefs.setApiKey(it) }
         SFieldItem(L.t("Mapbox access token"), prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""), L.t("Use an active public token starting pk. (never sk.). If the map reports 401, open account.mapbox.com > Tokens, copy an active token, and check it has styles:read and fonts:read permissions."),
             placeholder = L.t("Paste a token")) { prefs.setMapboxToken(it) }
+    }
+    SGroup(L.t("Share live")) {
+        SFieldItem(L.t("GitHub key"), prefs.s(PreferenceKeys.LIVE_KEY, ""), L.t("The link runs over your own GitHub account. This key may only write gists, and stays on this phone"), placeholder = L.t("Paste a key"), password = true) { prefs.put(PreferenceKeys.LIVE_KEY, it.trim()) }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        SItem(L.t("Get a key"), "github.com") { SButton(L.t("Open")) { openKeyPage(ctx) } }
     }
     if (engine.hasKey && engine.hasMapbox) SGroup(L.t("Routes, search and traffic"), footer = L.t("Auto uses Mapbox while the Mapbox map is showing, and TomTom otherwise. If the one in use stops working (its daily limit, a refused key, an outage), the other takes over by itself for a while.")) {
         SChoice(L.t("Use"), listOf("auto" to L.t("Auto"), "tomtom" to L.t("TomTom"), "mapbox" to L.t("Mapbox")), prefs.s(PreferenceKeys.DATAPROV, "auto")) { prefs.put(PreferenceKeys.DATAPROV, it) }
@@ -1527,17 +1535,7 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int, tabs: Boolean =
         // (touches stop here: the preview only shows)
         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
         // day, night or as it is now, along the bottom (the colours' page has the real switch right under it)
-        if (tabs) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            val tabs = listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now"))
-            tabs.forEachIndexed { i, (id, label) ->
-                val sel = id == mode
-                val spec: androidx.compose.animation.core.AnimationSpec<androidx.compose.ui.unit.Dp> = if (com.headunit.launcher.AppLook.anim) springMenu(0.6f, 420f) else androidx.compose.animation.core.snap()
-                val a by androidx.compose.animation.core.animateDpAsState(if (sel || i == 0) 20.dp else 8.dp, spec, label = "left")
-                val b by androidx.compose.animation.core.animateDpAsState(if (sel || i == 2) 20.dp else 8.dp, spec, label = "right")
-                val back by androidx.compose.animation.animateColorAsState(if (sel) c.accent else c.bg.copy(alpha = 1f), label = "tab")
-                MorphBox(back, a.coerceAtLeast(0.dp), Modifier.weight(1f).height(40.dp), { mode = id }, endCorner = b.coerceAtLeast(0.dp)) { Text(label, color = if (sel) accentInk(c) else c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-            }
-        }
+        if (tabs) LightTabs(listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now")), mode, Modifier.align(Alignment.BottomCenter)) { mode = it }
     }
 }
 

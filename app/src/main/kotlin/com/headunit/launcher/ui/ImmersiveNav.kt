@@ -888,7 +888,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val bendLook = bendStyle(engine.prefs)
         val bendUp = hudsUp && spots != null && bendLook != "off" && engine.curveShown
         val wxUp = spots != null && engine.prefs.b(PreferenceKeys.WX_HUD, true) && engine.driveWx != null
-        val wxPx = circlePx * engine.prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
+        val wxPx = circlePx
         // (opened, the trip display is always its own size, however small the round ones are; a little less where there's no room for that)
         val tripOpenSize = if (spots == null) 0f else with(dens) {
             val across = if (spots.isLeft("trip")) spots.right else spots.left
@@ -1457,6 +1457,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             }
         }
         }
+        // ---- sharing live: its card under the turn card, and the sheet it's started from
+        Apart { if (!engine.isCar) LiveLayer(engine, if (cardBottomPx > 0f) cardBottomPx - boxTopPx else 0f) }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
             engine.chain == null && !engine.chainBusy && !engine.itineraryOpen && !altFocus && !homeSheetUp && !routeSheet && !hudMin
         val tripW = with(dens) { tripWPx.toDp() }
@@ -4111,17 +4113,7 @@ internal fun SettingsCardsPreview(engine: NavEngine, car: Boolean, maxHeightDp: 
         val k = minOf(maxWidth.value / scrW, maxH / scrH)
         Column(Modifier.align(Alignment.TopCenter).width((scrW * k).dp)) {
             // what it is, and the day and night looks (Day / Night: the drawn map only, the cards keep their own colours)
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(L.t("Example turn"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(c.tile)) {
-                    for ((n, label) in listOf(false to L.t("Day"), true to L.t("Night"))) {
-                        val sel = n == night
-                        Box(Modifier.background(if (sel) c.accent else Color.Transparent).clickable { night = n }.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                            Text(label, color = if (sel) Color.White else c.text, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
-                        }
-                    }
-                }
-            }
+            LightTabs(listOf("day" to L.t("Day"), "night" to L.t("Night")), if (night) "night" else "day", Modifier) { night = it == "night" }
             val shape = RoundedCornerShape(14.dp)
             Box(Modifier.size((scrW * k).dp, (scrH * k).dp).clip(shape).border(1.dp, c.line, shape)) {
                 val dens = LocalDensity.current

@@ -79,7 +79,7 @@ adb shell am force-stop $P; want settingscat 0; fresh; tapdesc Settings; sleep 2
 tapon "Colours, Font, Places, Zoom"; sleep 4; gone "map page"; pic mapcolours; adb shell input keyevent 4; sleep 2
 tapon "Avoid, Country roads, Suggestions"; sleep 2; gone "avoid page"; tapon "Tolls"; tapon "In some countries"; sleep 1; pic avoid
 tapon "Country roads"; sleep 2; gone "country page"; tapon "Scenic country roads"; sleep 1; pic scenic; tapon "Suggestions"; sleep 2; gone "suggest page"; pic suggest
-adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; gone "turn card page"; pic turncard; tapon "HUD"; sleep 3; gone "hud page"; pic hud; tapon "While driving"; sleep 2; gone "driving page"
+adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; gone "turn card page"; pic turncard; adb shell input swipe 350 1700 40 1700 250; sleep 3; gone "swiped"; pic swiped; tapon "HUD"; sleep 3; gone "hud page"; adb shell input swipe 200 1800 200 900 300; sleep 3; gone "round displays"; pic hud; adb shell input swipe 200 1800 200 700 300; sleep 3; gone "hud lower"; pic hudlow; tapon "While driving"; sleep 2; gone "driving page"
 adb shell input keyevent 4; sleep 2; tapon "Alerts, Sound &amp; voice"; sleep 2; gone "warnings page"; pic warnings; tapon "Sound &amp; voice"; sleep 2; gone "voice page"; pic voice
 adb shell input keyevent 4; sleep 2; tapon "Arrow &amp; route"; sleep 2; gone "arrow page"
 echo "PAGE FINE"

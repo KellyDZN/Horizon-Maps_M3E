@@ -276,15 +276,8 @@ internal fun HudStops(engine: NavEngine, height: androidx.compose.ui.unit.Dp, on
                 if (AppLook.anim) (fadeIn(tween(180, 50)) + slideInVertically(spring(0.7f, 450f)) { it / 2 }) togetherWith fadeOut(tween(90)) using SizeTransform(false) else EnterTransition.None togetherWith ExitTransition.None
             }, label = "foot") { ch ->
                 if (ch) UpdateRow(engine, fits, { stops = engine.via; goal = engine.dest; gone = null }) { goal?.let { engine.setTrip(stops, it) }; close() }
-                else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val ink = accentInk(c)
-                    MorphBox(c.accent, 28.dp, Modifier.weight(1f).height(56.dp), { close(); engine.stopsEditor = true }, endCorner = 10.dp) { p ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(BoldGlyphs.plus, null, tint = ink, modifier = Modifier.size(24.dp).turning(p, 90f))
-                            Words(L.t("Add stop"), 17.sp, ink, Modifier.padding(start = 9.dp))
-                        }
-                    }
-                    MorphBox(c.accent.copy(alpha = 0.26f).compositeOver(c.surface.copy(alpha = 1f)), 10.dp, Modifier.size(62.dp, 56.dp), speak, endCorner = 28.dp) { p -> BoldIcon(BoldSign.MIC, c.accent.read(), 27.dp, L.t("Voice search"), Modifier.turning(p, 10f)) }
+                else { val ctx = androidx.compose.ui.platform.LocalContext.current
+                    StopsFoot(engine.live, liveButton(engine.prefs), engine.route != null && engine.dest != null && !engine.isCar, { close(); engine.stopsEditor = true }, speak) { onTouch(); sendLink(ctx, engine) }
                 }
             }
         }

@@ -161,14 +161,6 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
         }
     }
     LimitSource(prefs, engine)
-    RowsCard(L.t("Curves on country roads")) {
-        val look = bendStyle(prefs)
-        Stage(150, 400, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 13.dp)) {
-            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(26.dp)) { for (k in listOf("next", "road")) Box(Modifier.graphicsLayer { alpha = if (look == "off" || look == k) 1f else 0.4f; if (look == "off") alpha = 0.4f }) { BendSample(k) } }
-        }
-        PickRow(Icons.Rounded.Route, L.t("Curve display"), listOf(Triple("next", L.t("Next curve"), null), Triple("road", L.t("Course of the road"), null), Triple("off", L.t("Off"), null)), look, under = true) { prefs.put(PreferenceKeys.BEND_HUD, it) }
-        Hint(L.t("The speed is a comfortable one worked out from the road's shape. Signs and the road itself come first"))
-    }
     val own = prefs.s(PreferenceKeys.CARD_SAME, "") == "own"
     var rain by remember { mutableStateOf(false) }
     val form = listOf(Triple("dock", L.t("Docked"), null), Triple("ring", L.t("Round"), null)); val line = listOf(Triple("glow", L.t("Glowing"), null), Triple("fine", L.t("Thin"), null))
@@ -176,7 +168,7 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
         Stage(196, 400, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 13.dp)) {
             val way = remember(L.locale) { WayWarning(com.headunit.launcher.WazeLink.Warning(com.headunit.launcher.WazeLink.CAMERA, 300, 0.62f, "wo", 70), L.t("Speed camera")) }
             CompositionLocalProvider(LocalWarnSample provides WarnSampleLook(if (rain) null else way, warnForm(prefs, rain), warnEdge(prefs, rain))) {
-                Box(Modifier.align(Alignment.TopCenter).padding(12.dp)) { TurnSample(engine, turnDesign(engine).let { if (it == "stock") "3" else it }) }
+                Box(Modifier.align(Alignment.TopCenter).padding(12.dp)) { TurnSample(engine, turnDesign(engine)) }
             }
         }
         PickRow(Icons.Rounded.Crop169, L.t("Form"), form, prefs.s(PreferenceKeys.WARN_CARD, "dock")) { rain = false; prefs.put(PreferenceKeys.WARN_CARD, it) }
@@ -198,7 +190,6 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
         PickRow(Icons.Rounded.Timer, L.t("Trip values"), ways, prefs.s(PreferenceKeys.SWIPE_TRIP, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_TRIP, it) }
         PickRow(Icons.Rounded.WaterDrop, L.t("Weather"), ways, prefs.s(PreferenceKeys.SWIPE_WX, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_WX, it) }
         PickRow(Icons.Rounded.Route, L.t("Curve display"), ways, prefs.s(PreferenceKeys.SWIPE_BEND, "v"), under = true) { prefs.put(PreferenceKeys.SWIPE_BEND, it) }
-        Hint(L.t("Hold a round display and drag it to move it to the other side or swap it with another"))
     }
 }
 

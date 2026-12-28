@@ -110,7 +110,7 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
     val wx = engine.driveWx ?: return
     val left = engine.eta?.dist ?: return
     val prefs = engine.prefs
-    val size = pct * prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
+    val size = pct
     val f = isImperial(prefs)
     // (looked at again every 200 m at most: the distance changes many times a second)
     val at = Math.round(left / 200.0) * 200.0
@@ -308,18 +308,11 @@ private fun OnTheWay(engine: NavEngine, points: List<RouteWeather.Point>, f: Boo
     }
 }
 
-/** The circle over the speedometer or across from it, for the settings. */
+/** The circle with example figures, for the settings. */
 @Composable
-internal fun androidx.compose.foundation.layout.BoxScope.WeatherHudSample(engine: NavEngine, over: Boolean) {
+internal fun WeatherPill() {
     val c = navVw(LocalVw.current)
-    val k = engine.prefs.i(PreferenceKeys.WX_HUD_SIZE, 100).coerceIn(50, 150) / 100f
-    val d = LocalDensity.current
-    Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) { SpeedSample(engine, "sign") }
     androidx.compose.runtime.CompositionLocalProvider(LocalVw provides c) {
-        Box(Modifier.align(if (over) Alignment.BottomStart else Alignment.BottomEnd).padding(start = (12f + 52f * (1 - k)).coerceAtLeast(2f).dp, end = 12.dp, bottom = if (over) (12 + 104 + 8).dp else 12.dp)) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) {
-                Box(Modifier.background(c.surface.copy(alpha = 1f), CircleShape)) { Disc(Face(Icons.Rounded.WaterDrop, String.format(L.locale, "%.1f", 2.4), "mm", RainInk, 0.7f)) }
-            }
-        }
+        Box(Modifier.background(c.surface.copy(alpha = 1f), CircleShape)) { Disc(Face(Icons.Rounded.WaterDrop, String.format(L.locale, "%.1f", 2.4), "mm", RainInk, 0.7f)) }
     }
 }
