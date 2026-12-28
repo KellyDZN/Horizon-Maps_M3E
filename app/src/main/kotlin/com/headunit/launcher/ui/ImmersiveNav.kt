@@ -876,7 +876,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             MapboxPill(engine, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).graphicsLayer { translationY = at.value; if (startUp) { val o = StartUi.slide(0f); translationX = o.x; alpha = 1f - StartUi.hides() } }.padding(horizontal = if (startUp) with(dens) { StartUi.inset.toDp() } else 14.dp))
         }
         else if (pillar && logoAt == "bottom" && tripPx > 0) BrandBottom(engine, Modifier.align(Alignment.BottomCenter).then(if (routeSheet) Modifier.riding(rise) else Modifier)
-            .graphicsLayer { if (startUp) { val o = StartUi.slide(1f); translationX = o.x; translationY = o.y; alpha = 1f - StartUi.hides() } }.padding(bottom = tripH + if (startUp) 10.dp else 7.dp))
+            .graphicsLayer { if (startUp) { val o = StartUi.slide(1f); translationX = o.x; translationY = o.y; alpha = 1f - StartUi.hides() } }.padding(bottom = tripH + if (startUp) with(dens) { ResumeSpot.px.toDp() } + 10.dp else 7.dp))
         val brandH = if (brandAt > 0f) with(dens) { 34.dp.toPx() } else 0f
         // ---- the round displays: what stands on what in each column, in pixels from the bottom up
         val mover = remember { HudMover() }
@@ -1052,7 +1052,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 // (as one pill: down to just above the round displays of its side, the weather among them, so it never moves one)
                 val keysRight = engine.prefs.s(PreferenceKeys.KEYS_SIDE, "right") != "left"
                 val keysTop1 = if (homeKeys) keysTop else maxOf(keysTop, (if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx) - boxTopPx)
-                val keysEnd = if (startUp) StartUi.end - StartUi.inset / 2 else boxH - gapPx - (if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
+                val keysEnd = if (startUp) StartUi.end - StartUi.inset / 2 - ResumeSpot.px else boxH - gapPx - (if (homeKeys && ResumeSpot.px > 0f) ResumeSpot.px + maxOf(tripPx.toFloat(), sheetPx.toFloat(), if (speedTopPx > boxH / 2) boxH - speedTopPx else 0f) else if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
                     else maxOf(sheetPx.toFloat(), tripPx + (if (spots != null) stacked(if (keysRight) spots.right else spots.left) else 0f)))
                 androidx.compose.animation.AnimatedVisibility(!altFocus && (keysStyle == "pillar" || (!listUp && !engine.itineraryOpen)) && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(if (listUp) 1f else if (keysOpen && keysStyle == "pillar") 8f else 5f),
                     enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
@@ -1323,6 +1323,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             StartPage(engine, startUp, boxH, boxW, typingLocked, pageShown, { barY = it }, voice, openPage, { sheet = false; onSettings() }, { homeDraft = it }) {
                 StartNotices(engine) { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }
             }
+        }
+        // a trip closed on the way, to carry on with
+        Apart {
+            ResumeCard(engine, !routing && !previewing && !engine.busy && !pageShown && !searchFocused && q.isEmpty() && engine.results.isEmpty() && !sheet && !engine.stopsEditor && !engine.homeSheetOpen && homeDraft == null && !walking &&
+                engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy && engine.arrival == null && engine.simMode == 0, startUp, boxW, boxH,
+                maxOf(tripPx.toFloat(), sheetPx.toFloat(), if (speedTopPx > boxH / 2) boxH - speedTopPx else 0f), !narrow)
         }
         Apart {
         // ---- bottom left: hazards and the trip card (not while the "all locations" / add-a-stop panel is open: it's in the same

@@ -36,8 +36,8 @@ object Backup {
             (if (File(ctx.filesDir, "locator.png").isFile) 1 else 0) + (if (OwnModel.file(ctx) != null) 1 else 0))
     }
 
-    /** Settings that belong to this device, never carried over: the automatic backup's folder (its permission is for this unit) and when it ran. */
-    private val LOCAL = setOf(PreferenceKeys.AUTO_BACKUP_DIR, PreferenceKeys.AUTO_BACKUP_AT)
+    /** What belongs to this device or moment, never carried over: the automatic backup's folder (its permission is for this unit), when it ran, and a trip under way. */
+    private val LOCAL = setOf(PreferenceKeys.AUTO_BACKUP_DIR, PreferenceKeys.AUTO_BACKUP_AT, PreferenceKeys.AUTO_BACKUP_AT + "fail", PreferenceKeys.RESUME, PreferenceKeys.OPEN_TRIP)
 
     /** The whole backup as text. (Off the main thread: with tracks it can be a couple of megabytes.) */
     fun export(ctx: Context, prefs: Prefs): String {

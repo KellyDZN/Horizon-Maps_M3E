@@ -105,7 +105,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
             var limit = a.limit
             val src = if (a.kind == CAMERA) WarnArt.join(a.src, engine.cameraSources(a.pos)) else a.src
             if (route != null) {
-                val off = offsets.getOrPut(a.id) { offsetOn(route, a.pos) }
+                val off = offsets.getOrPut(a.id) { offsetOn(route, a.pos, a.kind) }
                 if (off >= 0) {
                     events.add(BarEvent(off, "waze${a.kind}", if (a.mobile) "mobile" else "", src = src))
                     // Waze sends no limit: it's the route's own speed limit data at that spot, where there is any
@@ -121,8 +121,8 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         if (events.map { Triple(it.off, it.kind, it.src) } != onRoute.map { Triple(it.off, it.kind, it.src) }) onRoute = events
     }
 
-    private fun offsetOn(r: Route, p: LL): Double {
-        var best = 45.0
+    private fun offsetOn(r: Route, p: LL, kind: Int): Double {
+        var best = if (kind == CAMERA) BESIDE_CAM else BESIDE
         var off = -1.0
         for (i in 0 until r.pts.size - 1) {
             // (a quick skip for the stretches nowhere near)
@@ -262,6 +262,12 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         received = out.size
     }
 
+    /** Everyone who knows the camera at [p], as [WarnArt] has it: Waze too, however far away it still is. */
+    fun sources(p: LL): String {
+        val theirs = (alerts + kept.values.map { it.first }).firstOrNull { it.kind == CAMERA && abs(it.pos.lat - p.lat) < 0.002 && Geo.dist(it.pos, p) < SAME_M }?.src.orEmpty()
+        return WarnArt.join(theirs, engine.cameraSources(p)).ifEmpty { "o" }
+    }
+
     /** Behind the car, or too far off to matter. */
     private fun passed(a: Alert): Boolean {
         val fix = engine.fix ?: return false
@@ -329,7 +335,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
                 val direct = Geo.dist(fix.pos, a.pos)
                 if (direct > 1500.0) continue
                 // on a route: only what lies along the road still to come; otherwise only what's ahead of the arrow
-                val d = if (route != null && from >= 0) alongRoute(route, from, a.pos) ?: continue
+                val d = if (route != null && from >= 0) alongRoute(route, from, a.pos, a.kind) ?: continue
                 else {
                     if (fix.speed < 2.0) continue
                     var turn = abs(Geo.bearing(fix.pos, a.pos) - fix.heading) % 360.0
@@ -344,7 +350,7 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         // the app's own cameras (OpenStreetMap): one nearer than anything Waze has, and not the same one
         val own = engine.camAhead
         if (own != null && on(CAMERA) && own.second <= 1000.0 && best.let { it == null || (own.second < bestD - 1.0 && !(it.kind == CAMERA && Geo.dist(it.pos, own.first) < SAME_M)) }) {
-            best = Alert("own" + Math.round(own.first.lat * 1e4) + "," + Math.round(own.first.lon * 1e4), CAMERA, own.first, 500.0, "o"); bestD = own.second
+            best = Alert("own" + Math.round(own.first.lat * 1e4) + "," + Math.round(own.first.lon * 1e4), CAMERA, own.first, 500.0, sources(own.first)); bestD = own.second
         }
         val b = best
         val next = b?.let { a ->
@@ -382,17 +388,19 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         return at
     }
 
-    private fun alongRoute(r: Route, from: Int, p: LL): Double? {
+    private fun alongRoute(r: Route, from: Int, p: LL, kind: Int): Double? {
         var i = from
         val end = r.cum[from] + 1600.0
+        var at = -1; var near = if (kind == CAMERA) BESIDE_CAM else BESIDE
         while (i < r.pts.size - 1 && r.cum[i] < end) {
-            if (segDist(p, r.pts[i], r.pts[i + 1]) < 45.0) {
-                val d = r.cum[i] - r.cum[from] + Geo.dist(r.pts[i], p) - Geo.dist(r.pts[from], engine.fix?.pos ?: r.pts[from])
-                return d.takeIf { it > -20.0 }?.coerceAtLeast(0.0)
-            }
+            val d = segDist(p, r.pts[i], r.pts[i + 1])
+            // (the nearest place on the road, not the first that's near enough: with more room that would be well before it)
+            if (d < near) { near = d; at = i } else if (at >= 0 && r.cum[i] - r.cum[at] > 200.0) break
             i++
         }
-        return null
+        if (at < 0) return null
+        val d = r.cum[at] - r.cum[from] + Geo.dist(r.pts[at], p) - Geo.dist(r.pts[from], engine.fix?.pos ?: r.pts[from])
+        return d.takeIf { it > -20.0 }?.coerceAtLeast(0.0)
     }
 
     /** Metres from a point to a short stretch of road (flat earth, fine at this size). */
@@ -416,6 +424,9 @@ class WazeLink(private val ctx: Context, private val engine: NavEngine) {
         private const val STATE_REQUEST = "nl.johninnl.navigation.NAVIGATION_STATE_REQUEST"
         /** Cameras this close together are one and the same. */
         const val SAME_M = 120.0
+        /** How far beside the route something still belongs to it (m). A camera more: Waze's are where a driver tapped, and wide roads have theirs over on the other side. */
+        private const val BESIDE = 45.0
+        private const val BESIDE_CAM = 90.0
         private const val STATE_MS = 40_000L
         private const val ACTION_REQUEST = "org.ungoogled.waze.ALERTS_REQUEST"
         private const val ACTION_WAKE = "org.ungoogled.waze.WAKE"

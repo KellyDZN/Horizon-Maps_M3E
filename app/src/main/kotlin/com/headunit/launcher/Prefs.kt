@@ -629,6 +629,8 @@ internal object PreferenceKeys {
     const val SHARED_INSTALL = "sharedinstall"
     const val SHARED_RULES = "sharedrules"
     const val RESUME = "resume"
+    /** The trip cut short, with its figures: see OpenTrip. */
+    const val OPEN_TRIP = "open_trip"
     const val ROADFAM = "roadfam"
     const val ROUTE_ECO = "route_eco"
     const val PREFER_SIMPLE = "prefer_simple"
@@ -755,7 +757,7 @@ class Prefs(ctx: Context) {
         val LOCK = Any()
         /** The API keys: only in a backup when asked for. */
         /** Kept in the small, often-written file (see spOften). */
-        val OFTEN_KEYS = setOf(PreferenceKeys.RESUME)
+        val OFTEN_KEYS = setOf(PreferenceKeys.RESUME, PreferenceKeys.OPEN_TRIP)
         val SECRET_KEYS = setOf(PreferenceKeys.API_KEY, PreferenceKeys.MAPBOX_TOKEN, PreferenceKeys.GOOGLE_API_KEY, PreferenceKeys.METOFFICE_KEY,
             // (the random ID for shared reports: two phones restored from one backup shouldn't look like one phone to the server)
             PreferenceKeys.SHARED_INSTALL)
@@ -785,9 +787,12 @@ class Prefs(ctx: Context) {
         o.toString(2)
     }
 
+    /** How many settings and lists are kept here. */
+    fun count(): Int = synchronized(LOCK) { raw.size }
+
     /** Restores values from [exportJson] output; validates the complete file before changing settings. */
     fun importJson(text: String, before: () -> Unit = {}): Int {
-        require(text.isNotBlank() && text.length <= 2 * 1024 * 1024) { "Backup is empty or too large" }
+        require(text.isNotBlank() && text.length <= 24 * 1024 * 1024) { "Backup is empty or too large" }
         val o = JSONObject(text)
         // Parse and validate everything first, so a malformed backup can never leave half the settings restored.
         val pending = LinkedHashMap<String, String>()

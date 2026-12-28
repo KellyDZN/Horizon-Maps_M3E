@@ -27,6 +27,13 @@ class Sectors {
     private var legReal = 0.0
     private var legPlan = 0.0
 
+    fun keep(): String = listOf(done.joinToString("/"), legDone, legReal, legPlan).joinToString(",")
+    fun take(s: String) {
+        val p = s.split(",")
+        done = p[0].split("/").mapNotNull { it.toIntOrNull() }; legDone = p[1].toDouble(); legReal = p[2].toDouble(); legPlan = p[3].toDouble()
+        gap()
+    }
+
     /** Nothing was counting: the next figures start a fresh step. */
     fun gap() { lastLeft = -1.0 }
 
@@ -131,8 +138,32 @@ class RouteStats {
     private var histStep = HIST_STEP
     var values = TripValues()
         private set
+    // the trip was closed and carried on: up to when its new route's arrival time still settles (0: from the next one on, -1: not)
+    private var carriedUntil = -1L
+
+    /** Everything counted so far as one line of text, for a trip that's cut short. */
+    fun keep(): String = listOf(VERSION, metres, seconds, top, if (paused) 1 else 0, startedAt, endedAt, ranNanos, leftOutMs, baseArrival, baseAt, plan ?: -1.0, gainedMs, stoodNanos, lostMs, lostAnchor,
+        shown, leftMetres, secsAhead, jamNanos + slowRun(), breakNanos, histStep, hist.joinToString("/"), sectors.keep()).joinToString(";")
+
+    /** Takes [kept] back up for the trip to [to], cut short [awayMs] ago: that time is a break. False when it can't be read. */
+    fun take(kept: String, to: LL, nanos: Long, awayMs: Long): Boolean = try {
+        val p = kept.split(";")
+        require(p[0] == VERSION)
+        reset()
+        metres = p[1].toDouble(); seconds = p[2].toDouble(); top = p[3].toDouble(); paused = p[4] == "1"; startedAt = p[5].toLong(); endedAt = p[6].toLong(); ranNanos = p[7].toLong()
+        leftOutMs = p[8].toLong(); baseArrival = p[9].toLong(); baseAt = p[10].toLong(); plan = p[11].toDouble().takeIf { it >= 0.0 }; gainedMs = p[12].toLong(); stoodNanos = p[13].toLong()
+        lostMs = p[14].toLong(); lostAnchor = p[15].toLong(); shown = p[16].toInt(); leftMetres = p[17].toDouble(); secsAhead = p[18].toDouble(); jamNanos = p[19].toLong(); breakNanos = p[20].toLong()
+        histStep = p[21].toLong().coerceAtLeast(HIST_STEP); hist = p[22].split("/").mapNotNull { it.toFloatOrNull() }; sectors.take(p[23])
+        dest = to; nowNanos = nanos; pausedAt = nanos; pausedNow = nanos
+        if (startedAt != 0L) breakSince = (nanos - awayMs.coerceAtLeast(0L) * 1_000_000L).let { if (it == 0L) 1L else it }
+        publish(); true
+    } catch (e: Exception) { reset(); false }
+
+    /** The closed trip goes on with a new route: the minutes stay as they are, whatever that one takes. */
+    fun carryOn() { carriedUntil = 0L }
 
     fun reset() {
+        carriedUntil = -1L
         dest = null; last = null; lastNanos = 0L; lastMoving = false; lastSpeed = 0.0; metres = 0.0; seconds = 0.0; top = 0.0
         running = false; paused = false; pausedAt = 0L; pausedNow = 0L; stoppedSince = false; quick = 0; startedAt = 0L; ranNanos = 0L; stillSince = 0L; ranAtStill = 0L; gainedAtStill = 0L
         breakSince = 0L; leftOutMs = 0L; endedAt = 0L
@@ -269,7 +300,12 @@ class RouteStats {
         if (planAt != null) sectors.add(metresLeft, ranNanos, newRoute, planAt)
         val arrival = nowMs + (secsLeft * 1000).toLong()
         // (the first seconds of a trip still settle, as traffic and incidents arrive: they don't count as time lost)
-        if (baseArrival == 0L || nowMs - baseAt < SETTLE_MS) {
+        if (carriedUntil == 0L) carriedUntil = nowMs + SETTLE_MS
+        if (carriedUntil > 0L && baseArrival != 0L) {
+            baseArrival = arrival + gainedMs - leftOutMs; rebase = false
+            if (nowMs >= carriedUntil) carriedUntil = -1L
+        } else if (baseArrival == 0L || nowMs - baseAt < SETTLE_MS) {
+            carriedUntil = -1L
             if (baseAt == 0L) baseAt = nowMs
             baseArrival = arrival; leftOutMs = 0L
             rebase = false
@@ -289,6 +325,7 @@ class RouteStats {
     }
 
     private companion object {
+        const val VERSION = "1"
         const val SLOW = 4.2
         const val FLOWS = 7.0
         const val JAM_AFTER = 60_000_000_000L

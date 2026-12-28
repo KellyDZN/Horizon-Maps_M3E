@@ -101,7 +101,7 @@ internal fun wayWarning(engine: NavEngine): WayWarning? {
     }
     val cam = engine.cameraDist
     if (cam != null && cam <= 1000 && engine.avgInfo == null && all.none { it.w.kind == WazeLink.CAMERA })
-        all += WayWarning(WazeLink.Warning(WazeLink.CAMERA, cam / 10 * 10, (1 - cam / 1000f).coerceIn(0f, 1f), "o"), L.t(if (engine.cameraRed) "Red-light camera" else "Speed camera"))
+        all += WayWarning(WazeLink.Warning(WazeLink.CAMERA, cam / 10 * 10, (1 - cam / 1000f).coerceIn(0f, 1f), engine.camAhead?.let { engine.waze.sources(it.first) } ?: "o"), L.t(if (engine.cameraRed) "Red-light camera" else "Speed camera"))
     val first = all.minByOrNull { it.w.dist } ?: return null
     return first.copy(next = all.filter { it !== first && it.w.dist <= 1500 }.minByOrNull { it.w.dist }?.w)
 }

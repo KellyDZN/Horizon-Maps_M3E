@@ -84,6 +84,17 @@ done
 adb shell am force-stop $P; want startlook a2; want keysmenu grid; fresh; tapdesc More; gone "menu"; pic menugrid
 adb shell am force-stop $P; want keysmenu list; want logoplace bottom; fresh; tapdesc More; gone "menu list"; pic menulist
 adb shell am force-stop $P; want logoplace top; fresh; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; adb shell input swipe 800 $(at 800) 200 $(at 800) 300; sleep 2; gone "routes"; pic routes
+# a trip closed on the way: its card on the start page, with the menu open over it, and driving on without a route
+N=$(($(date +%s) * 1000)); S=$((N - 9700000))
+open() { want open_trip "{\"to\":{\"n\":\"ICF Herrenberg\",\"s\":\"\",\"la\":49.59,\"lo\":8.87},\"v\":[],\"at\":$N,\"since\":$S,\"left\":212000,\"frac\":0.43,\"drive\":0,\"stats\":\"1;255000;9560;48.1;0;$S;$N;9660000000000;0;$N;$S;25.0;260000;0;0;0;260;212000;8000;0;0;10000000000;0/10;1/0/1,0.0,0.0,0.0\"}"; }
+adb shell am force-stop $P; want logoplace pill; want keysmenu grid; want startlist places; open; fresh; gone "resume"; pic resume
+tapdesc More; gone "resume menu"; pic resumemenu; adb shell input keyevent 4; sleep 1
+adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; pic resumeup; adb shell input keyevent 4; sleep 2
+for n in $(seq 1 25); do adb emu geo fix 8.6 $(python3 -c "print(48.5+$n*0.0004)") 400 9 86 > /dev/null 2>&1; sleep 0.8; done; gone "resume driving"; pic resumedrive
+adb emu geo fix 8.6 48.51 > /dev/null 2>&1; sleep 1
+tapon "Carry on with the trip"; sleep 3; gone "carry on"; pic resumego
+adb shell "cat ${F%.xml}_often.xml" | cut -c1-900
+tapdesc Dismiss; gone "dismissed"; pic resumeoff
 adb shell am force-stop $P; want settingscat 13; fresh; tapdesc Settings; sleep 2; gone "settings"; pic settings
 tapon "My M3E extras"; sleep 2; gone "extras"; pic extras
 look4() { for n in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "text=\"$1\"" && return; adb shell input swipe 540 $(at 800) 540 $(at 350) 500; sleep 1; done; }

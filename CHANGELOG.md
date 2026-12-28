@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Carry on with a trip: a route closed before its destination, or cut short by a crash, waits on the map for up to 3 hours. One tap brings back the destination, stops, driving time, average and minutes gained, and it stays one drive in the history
 - Map menu, redesigned: a slim pill with the compass, opening into tiles or a list (Settings, HUD), with new bolder icons
 - Mapbox logo: choose where it stands on the upright screen
 - Animation speed: for the whole app or each part by itself, with a live preview
@@ -105,6 +106,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Speed cameras: Waze's sign shows from the first warning on when it knows the camera too, and reports up to 90 m beside the road count
 - Opening the turn card leaves the weather where it is; the music and the map menu slide out to their sides and swing back in as it folds
 - Start page and history are as dark as the cards while navigating, and swiping on the list goes between recent places and routes
 - Pulling the trip card up follows your finger, with everything moving as one: the round displays ride on it, the music and the map menu fade, the turn card folds to one line and your arrow stays above it
@@ -180,6 +182,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- A drive that never reached its destination is named after where it really ended
+- Backup: large backups were refused when restoring; the page now says how many settings are in it
 - The weather circle jumped about as the trip card opened and closed
 - The weather circle no longer disappears while the music player is open
 - Lanes at junctions you cross straight on no longer flicker, and more of them show: at exits along the way, and at motorway splits where they end before the turn itself

@@ -194,4 +194,34 @@ class RouteStatsTest {
         assertEquals(600L, a.values.breaks)
         assertEquals(true, a.values.history.size in 40..91)
     }
+
+    @Test fun aClosedTripGoesOnWithEverythingItHad() {
+        val a = RouteStats()
+        for (i in 0..600) { a.fix(i); a.eta(home, i * 1000L, 3600.0 - i * 1.2, 90_000.0 - i * 20, i == 0) { it / 20.0 } }
+        val was = a.values; assertEquals(true, was.gained > 0)
+        // cut short, the clock of the device starting anew: ten minutes later with another route, ten minutes longer
+        val b = RouteStats()
+        assertEquals(true, b.take(a.keep(), home, 5_000_000_000L, 600_000L))
+        assertEquals(was.seconds, b.values.seconds); assertEquals(was.metres, b.values.metres, 0.1); assertEquals(was.avg!!, b.values.avg!!, 0.01)
+        assertEquals(was.gainedSecs, b.values.gainedSecs); assertEquals(was.sectors, b.values.sectors); assertEquals(was.max!!, b.values.max!!, 0.01)
+        b.carryOn()
+        for (i in 0..100) {
+            b.add(home, true, at(700 + i), 20.0, 5.0, (6L + i) * 1_000_000_000L, 1_200_000L + i * 1000L)
+            b.eta(home, 1_200_000L + i * 1000L, 3400.0 - i, 70_000.0 - i * 20, i == 0) { it / 20.0 }
+        }
+        assertEquals(true, b.values.running); assertEquals(was.gained, b.values.gained)
+        assertEquals(was.seconds + 100, b.values.seconds)
+        assertEquals(false, RouteStats().take("nonsense", home, 1L, 0L))
+    }
+
+    @Test fun drivingOnWithoutARouteKeepsTheMinutes() {
+        val a = RouteStats()
+        for (i in 0..600) { a.fix(i); a.eta(home, i * 1000L, 3600.0 - i * 1.2, 90_000.0 - i * 20, i == 0) }
+        val was = a.values
+        for (i in 601..900) a.fix(i)
+        assertEquals(was.gained, a.values.gained); assertEquals(was.seconds + 300, a.values.seconds)
+        a.carryOn()
+        for (i in 901..960) { a.fix(i); a.eta(home, i * 1000L, 5000.0 - i, 85_000.0, i == 901) }
+        assertEquals(was.gained, a.values.gained)
+    }
 }

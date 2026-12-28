@@ -102,9 +102,81 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         routeStats.reset(); tripValues = TripValues(); statsRoute = null; rideWasRunning = false
     }
 
+    /** The trip closed before its destination, offered to go on with (ui/ResumeCard.kt), and its figures, which count on without a route. */
+    var openTrip by mutableStateOf<OpenTrip?>(null)
+        private set
+    var openValues by mutableStateOf(TripValues())
+        private set
+    private var openSavedAt = 0L
+
+    /** What the trip under way (or the closed one) would need to go on, now. */
+    private fun openNow(to: Place, stops: List<Place>, left: Double, frac: Float, since: Long, from: LL?): OpenTrip =
+        OpenTrip(to, stops, System.currentTimeMillis(), since, left, frac, drives.id.takeIf { it != 0L } ?: openTrip?.drive ?: 0L, from, routeStats.keep())
+
+    private fun saveOpen(t: OpenTrip) { openSavedAt = android.os.SystemClock.elapsedRealtime(); prefs.put(PreferenceKeys.OPEN_TRIP, t.text()) }
+
+    /** The route is being closed: far from its destination the trip is kept, and true comes back. */
+    private fun holdTrip(): Boolean {
+        val d = dest; val r = route; val here = fix?.pos
+        if (isCar || d == null || r == null || previewing || simMode != 0 || "end" in said || arrival != null || here == null || !routeStats.values.started) return false
+        val left = (r.len - curProgress).coerceAtLeast(0.0)
+        if (via.isEmpty() && (Geo.dist(here, d.pos) < OpenTrip.NEAR || left < OpenTrip.NEAR)) return false
+        offerOpen(openNow(d, via, left, routeFrac, if (navStartMs > 0) navStartMs else System.currentTimeMillis(), tripFrom), OpenTrip.KEEP)
+        return true
+    }
+
+    private fun offerOpen(t: OpenTrip, ms: Long) {
+        openTrip = t; openValues = routeStats.values; saveOpen(t)
+        scope.launch { delay(ms); if (openTrip === t && route == null) dropOpen() }
+    }
+
+    /** The closed trip isn't gone on with (the cross on its card, another route, or too long ago). */
+    fun dropOpen() {
+        val t = openTrip ?: return
+        openTrip = null; openValues = TripValues(); prefs.put(PreferenceKeys.OPEN_TRIP, "")
+        saveRide(t.dest.name); routeStats.reset()
+        try { drives.endedShort(t.drive, t.dest.name) } catch (e: Exception) { }
+    }
+
+    /** "Carry on": a new route from here to the same destination, through the same stops, on top of everything counted so far. */
+    fun carryOnTrip() {
+        val t = openTrip ?: return
+        if (busy) return
+        via = t.via
+        startRoute(t.dest, 0, keepVia = true, startNow = true)
+    }
+
+    /** A route starts while a closed trip waits: to the same place it goes on, to another it's dropped. */
+    private fun joinOpen() {
+        val t = openTrip ?: return
+        val d = dest ?: return
+        if (Geo.dist(d.pos, t.dest.pos) > 150.0) { dropOpen(); return }
+        openTrip = null; openValues = TripValues()
+        routeStats.carryOn(); statsStops = via.size; tripValues = routeStats.values
+        navStartMs = t.since; navStartDist = tripDist - routeStats.values.metres
+        tripFrom = t.from ?: tripFrom; tripBase = 0.0
+        try { drives.carryOn(t.drive, d) } catch (e: Exception) { }
+    }
+
+    /** At the start: a trip that was still open when the app closed or crashed. */
+    private fun findOpen() {
+        if (isCar) return
+        val t = OpenTrip.of(prefs.s(PreferenceKeys.OPEN_TRIP, "")) ?: return
+        val away = System.currentTimeMillis() - t.at
+        if (away !in 0..OpenTrip.KEEP || !routeStats.take(t.stats, t.dest.pos, android.os.SystemClock.elapsedRealtimeNanos(), away)) {
+            prefs.put(PreferenceKeys.OPEN_TRIP, "")
+            scope.launch { delay(15_000); drives.endedShort(t.drive, t.dest.name) }
+            return
+        }
+        openTrip = t; openValues = routeStats.values
+        // (a moment ago: it's still the same drive, gone on with or not)
+        if (away < 20 * 60_000L) drives.carryOn(t.drive, null)
+        scope.launch { delay(OpenTrip.KEEP - away); if (openTrip === t && route == null) dropOpen() }
+    }
+
     /** Keeps the drive in the history (from time to time while driving, and when it stops or ends). */
-    private fun saveRide() {
-        val r = routeStats.ride(dest?.name ?: "") ?: return
+    private fun saveRide(to: String = dest?.name ?: "") {
+        val r = routeStats.ride(to) ?: return
         rideSavedAt = System.currentTimeMillis()
         scope.launch(Dispatchers.IO) { try { rides.save(r) } catch (e: Exception) { } }
     }
@@ -1180,6 +1252,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // (the phone's app does the update checks; the car screen's engine doesn't repeat them)
             if (!isCar) onOpened()
         }
+        try { findOpen() } catch (e: Exception) { android.util.Log.w("NavEngine", "open trip", e) }
         try {
             val o = org.json.JSONObject(prefs.s(PreferenceKeys.RESUME, "{}"))
             val age = System.currentTimeMillis() - o.optLong("b", o.optLong("t"))
@@ -1199,7 +1272,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     toast(L.t("Carrying on to {0}", d.name), 3500)
                     startRoute(d, 0, keepVia = true, startNow = true)
                 }
-            } else if (o.has("la") && (age < 15 * 60_000L || (o.optBoolean("pause") && age < 3 * 3600_000L))) {
+            } else if (openTrip == null && o.has("la") && (age < 15 * 60_000L || (o.optBoolean("pause") && age < 3 * 3600_000L))) {
                 // stopped navigating 4 to 15 minutes ago, or a trip paused by a stop on the way (up to 3 hours ago, pc4096): offer to
                 // carry on ("Resume trip" on the phone; on Android Auto a card that carries on by itself after a few seconds).
                 // Not when you're already at the destination
@@ -2140,10 +2213,19 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (simMode != 0) return
         // (only while navigating: a route that's only being looked at doesn't count; standing still adds nothing)
         // (another destination or none: the drive so far is kept first)
-        if (route == null) saveRide()
-        tripValues = routeStats.add(if (route != null) dest?.pos else null, !previewing, cur, speed,
+        // (a closed trip counts on by itself, for when it's gone on with)
+        val open = openTrip
+        if (route == null && open == null) saveRide()
+        val counted = routeStats.add(open?.dest?.pos ?: if (route != null) dest?.pos else null, open != null || !previewing, cur, speed,
             if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, l.elapsedRealtimeNanos, System.currentTimeMillis())
-        if ((rideWasRunning && !tripValues.running) || (tripValues.running && System.currentTimeMillis() - rideSavedAt > 30_000L)) saveRide()
+        if (open == null) tripValues = counted
+        else {
+            // (once a second would redraw its card for nothing)
+            if (counted.seconds / 10 != openValues.seconds / 10 || counted.running != openValues.running) openValues = counted
+            if (open.via.isEmpty() && route == null && Geo.dist(cur, open.dest.pos) < 300.0) dropOpen()
+            else if (counted.running && android.os.SystemClock.elapsedRealtime() - openSavedAt > 20_000L) saveOpen(openNow(open.dest, open.via, open.left, open.frac, open.since, open.from))
+        }
+        if (open == null) if ((rideWasRunning && !tripValues.running) || (tripValues.running && System.currentTimeMillis() - rideSavedAt > 30_000L)) saveRide()
         rideWasRunning = tripValues.running
         try { drives.fix(cur, speed, if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, System.currentTimeMillis()) } catch (e: Exception) { android.util.Log.w("NavEngine", "drives", e) }
         if (prev != null && speed > 0.8) {
@@ -4640,7 +4722,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // a GPX track picked from the search (on the car screen, say): drive it rather than to its start
         if (to.web.startsWith("gpx:")) { driveTrack(to.web.removePrefix("gpx:")); return }
         // Changing stops during a live trip keeps its completed share; a genuinely new destination starts at zero.
-        val progressBase = if (startNow && route != null && !previewing) routeFrac else 0f
+        val progressBase = if (startNow && route != null && !previewing) routeFrac else openTrip?.takeIf { Geo.dist(it.dest.pos, to.pos) < 150.0 }?.frac ?: 0f
         // (a new destination ends driving a GPX track; re-planning the same trip keeps it)
         if (!fromTrack && !keepVia) stopTrackDrive()
         syncRoutePrefs(fix?.pos ?: map.center(), to.pos, newTrip = !keepVia)
@@ -4794,6 +4876,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         dest?.let { d -> try { RouteSync.started(this, d, via) } catch (e: Exception) { } }
         said.clear(); lastIdx = 0; initialRouteSnapPending = true; zoomOffset = 0.0
         navStartMs = System.currentTimeMillis(); navStartDist = tripDist
+        try { joinOpen() } catch (e: Exception) { }
         try { startDriven() } catch (e: Exception) { }
         lastFasterCheck = System.currentTimeMillis(); faster = null; lastTrafficAt = 0L
         dest?.let { d -> prefs.put(PreferenceKeys.RESUME, org.json.JSONObject().put("n", d.name).put("s", d.sub).put("la", d.pos.lat).put("lo", d.pos.lon).put("t", System.currentTimeMillis()).toString()) }
@@ -5093,13 +5176,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun leaveRoute() {
         val to = dest; val stops = via
         endRoute()
-        if (to != null) toastAction(L.t("Route ended"), L.t("Undo"), 8000) { via = stops; startRoute(to, 0, true, startNow = true) }
+        // (far from the destination there's a card for it, which stays)
+        if (to != null && openTrip == null) toastAction(L.t("Route ended"), L.t("Undo"), 8000) { via = stops; startRoute(to, 0, true, startNow = true) }
     }
 
     fun endRoute() {
         voiceHold = false
         dropStopPin()
-        saveRide(); routeStats.reset(); tripValues = TripValues()
+        saveRide()
+        val held = try { holdTrip() } catch (e: Exception) { false }
+        if (held) drives.closed() else if (openTrip == null) { routeStats.reset(); prefs.put(PreferenceKeys.OPEN_TRIP, "") }
+        tripValues = TripValues(); statsRoute = null; rideWasRunning = false
         resetTripMode()
         // (what ended a trip under way, for the problem report: a route that ends by itself, as on carlb051's Home button, #226)
         if (route != null && !previewing) try { RouteEnds.note(ctx, if (isCar) "car" else "phone", dest?.let { d ->
@@ -6737,6 +6824,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var bottomCover = 0.0
     /** The upright start page: as [bottomCover], for the window the map is seen through there; below 0 without it. */
     var startCover = -1.0
+    /** The same up to the top of the card of a closed trip, driving on without a route. */
+    var resumeCover = 0.0
     /** Extra bottom coverage from a temporary alert popup, so the locator rises above it while visible. */
     var popupCover = 0.0
     /** The share of the screen height, from the bottom, up to the top of the opened trip display: your arrow is kept above it (0: folded). */
@@ -7173,6 +7262,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (popupCover <= 0.0) coverBeforePopup = bottomCover
         val combinedCover = ((if (popupCover > 0.0) max(bottomCover, coverBeforePopup) else bottomCover) + popupCover).coerceIn(0.0, 0.85)
         if (combinedCover > 0.0) pad = minOf(pad, 2.0 * (1.0 - combinedCover - 0.09) - 1.0).coerceAtLeast(0.0)
+        if (resumeCover > 0.0 && !navigating && !isCar) pad = minOf(pad, 2.0 * (1.0 - resumeCover.coerceAtMost(0.7) - 0.07) - 1.0).coerceAtLeast(-0.42)
         if (startCover >= 0.0 && !navigating && !previewing && !isCar) pad = (2.0 * (1.0 - startCover - 0.09) - 1.0).coerceIn(-0.42, 0.6)
         // (the opened trip display reaches past the middle: the arrow then goes above the middle too)
         if (hudCover > 0.0 && navigating && !isCar) pad = minOf(pad, 2.0 * (1.0 - hudCover - 0.07) - 1.0).coerceAtLeast(-0.42)
@@ -8815,6 +8905,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             o.put("v", a)
             prefs.put(PreferenceKeys.RESUME, o.toString())
         } catch (e: Exception) { }
+        // (with everything counted so far, so a crash loses none of it)
+        val r = route
+        if (!isCar && openTrip == null && r != null && routeStats.values.started && "end" !in said) try { saveOpen(openNow(d, via, (r.len - curProgress).coerceAtLeast(0.0), routeFrac, navStartMs, tripFrom)) } catch (e: Exception) { }
     }
 
     /** Switches to one of the grey alternatives on the map. */
@@ -10388,7 +10481,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (with the bar switched off too: the trip card's road and list show them as well)
         val ev = ArrayList<BarEvent>()
         if (incFor === r) for ((inc, off, label) in incMatches) ev += BarEvent(off, IncidentMatch.kind(inc.cat), label, inc.delaySec / 60, span = spanOf(inc), src = if (inc.id.startsWith("mb-")) "m" else if (inc.id.startsWith("dgt-")) "" else "t")
-        if (camerasOn() && camsRoute === r) for ((c, off) in routeCams) ev += BarEvent(off, "camera", src = cameraSources(c).ifEmpty { "o" })
+        if (camerasOn() && camsRoute === r) for ((c, off) in routeCams) ev += BarEvent(off, "camera", src = waze.sources(c))
         if (pl != null) {
             for (a in pl.avg) ev += BarEvent(a.start, "avg", limit = a.def.limit)
             if (prefs.b(PreferenceKeys.RAILFORD, true)) for (h in pl.hz) if (h.poi.kind == "rail" || h.poi.kind == "ford") ev += BarEvent(h.off, h.poi.kind)

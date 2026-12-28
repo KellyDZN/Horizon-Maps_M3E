@@ -2053,7 +2053,7 @@ private fun BackupSection(prefs: Prefs, engine: NavEngine) {
     }
     SGroup(L.t("In the backup")) {
         val n = inside
-        BackupRow(L.t("Settings and designs"), "")
+        BackupRow(L.t("Settings and designs"), "${remember(back) { prefs.count() }}")
         BackupRow(L.t("Your themes"), "${com.headunit.launcher.ThemePresets.own(prefs).size + com.headunit.launcher.CustomLook.saved(prefs).size}")
         BackupRow(L.t("Places"), "${engine.places.favourites().size}")
         BackupRow(L.t("Contacts with pictures"), "${engine.places.contacts().size}")

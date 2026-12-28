@@ -262,7 +262,7 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
     // your arrow stands in the lower part of the window, also as it gets smaller
     LaunchedEffect(up, high) {
         if (!up) { engine.startCover = -1.0; engine.cardMoves(0.0); return@LaunchedEffect }
-        launch { snapshotFlow { StartUi.top to StartUi.end }.collect { (a, b) -> if (b > a) {
+        launch { snapshotFlow { StartUi.top to StartUi.end - ResumeSpot.px }.collect { (a, b) -> if (b > a) {
             engine.startCover = 1.0 - (a + 0.7 * (b - a)) / high - 0.09
             engine.cardOpenCover = 1.0 - (a + 0.68 * (StartUi.half - a)) / high - 0.085
         } } }

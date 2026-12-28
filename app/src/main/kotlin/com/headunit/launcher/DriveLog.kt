@@ -207,7 +207,7 @@ class DriveRecorder {
 
     fun clear() {
         pts.clear(); halts.clear(); gap = 10.0; quick = 0; metres = 0.0; moving = 0.0; top = 0.0; last = null; lastAt = 0L; lastV = 0.0; stillAt = 0L; resting = false
-        balance = 0.0; planLeft = -1.0; planSecs = 0.0; planAt = 0L; plan = 0.0; planned = 0.0; hasPlan = false; start = 0L; live = null; paused = false
+        balance = 0.0; planLeft = -1.0; planSecs = 0.0; planAt = 0L; plan = 0.0; planned = 0.0; hasPlan = false; start = 0L; live = null; paused = false; joinedAt = 0L
     }
 
     private fun put(p: LL, now: Long, kmh: Int) {
@@ -231,6 +231,12 @@ class DriveRecorder {
             quick = if (speed > 20 / 3.6) quick + 1 else 0
             if (quick >= 2) { start = now; put(p, now, Math.round(speed * 3.6).toInt()); last = p; lastAt = now; lastV = speed }
             return
+        }
+        if (joinedAt != 0L) {
+            // (cut short while driving, and going on a moment later further along: driven, not a break)
+            val away = (now - joinedAt) / 1000.0; val far = Geo.dist(pts.last(), p)
+            if (away in 1.0..900.0 && far > 300.0 && far / away < 90.0) { metres += far; moving += away; stillAt = 0L; resting = false }
+            joinedAt = 0L; lastAt = now - 1000L
         }
         val from = last ?: p
         val dt = (now - lastAt) / 1000.0
@@ -271,6 +277,38 @@ class DriveRecorder {
             else { val to = min(left, planLeft); balance += (secs(planLeft) - secs(to)).coerceAtLeast(0.0) - real; planLeft = to; planAt = now; planSecs = secs(to); return }
         }
         planLeft = left; planAt = now; planSecs = secs(left)
+    }
+
+    // a drive carried on: when what's known of it ended (0: not waiting for its next position)
+    private var joinedAt = 0L
+
+    /** This is the drive [o] going on: what was recorded since goes behind it, and the time in between is a break. */
+    fun join(o: DriveData) {
+        if (o.pts.isEmpty() || o.start == start) return
+        val end = o.start + o.secs * 1000L
+        if (start != 0L && start < end) return
+        val n = o.pts.size; val more = if (start == 0L) 0 else pts.size
+        val net = if (o.hasPlan) o.b.last { it != DriveData.NONE } else 0
+        val size = maxOf(256, (n + more) * 5 / 4)
+        val nt = o.t.copyOf(size); val nv = o.v.copyOf(size); val nb = o.b.copyOf(size)
+        if (more == 0) {
+            clear()
+            pts.addAll(o.pts); halts.addAll(o.halts)
+            joinedAt = end; stillAt = end; resting = true; lastAt = end
+            metres = o.metres; moving = o.moving; top = o.top
+        } else {
+            val off = ((start - o.start) / 1000).toInt()
+            for (i in 0 until more) { nt[n + i] = t[i] + off; nv[n + i] = v[i]; nb[n + i] = if (b[i] == DriveData.NONE) (if (o.hasPlan) net else DriveData.NONE) else b[i] + net }
+            val was = halts.map { DriveHalt(it.at + n, it.from + off, it.secs, it.rest) }
+            halts.clear(); halts.addAll(o.halts); if (off - o.secs >= 3) halts.add(DriveHalt(n - 1, o.secs, off - o.secs, true)); halts.addAll(was)
+            metres += o.metres + Geo.dist(o.pts.last(), pts[0]); moving += o.moving; top = max(top, o.top)
+            pts.addAll(0, o.pts)
+        }
+        balance += net / 10.0; stillBalance = if (more == 0) balance else stillBalance + net / 10.0
+        if (o.hasPlan) { hasPlan = true; plan = o.plan; planned = o.planned }
+        t = nt; v = nv; b = nb; start = o.start; planLeft = -1.0
+        // (every point keeps its gap from the one before, as on a very long drive)
+        gap = max(gap, if (pts.size > MOST / 2) 20.0 else 10.0)
     }
 
     /** The route is gone or being looked for: until the next one nothing is held against a plan. */

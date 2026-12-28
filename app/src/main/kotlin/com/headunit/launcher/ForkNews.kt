@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 17
+    const val NUMBER = 18
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Fahrt fortsetzen", "Carry on with a trip", listOf(
+            Item("route", "Route aus Versehen geschlossen" to "Auf der Karte erscheint die Fahrt mit Zeit, Schnitt, gewonnenen Minuten und Rest. Ein Tipp, und alles läuft mit denselben Werten und Stopps weiter, bis zu 3 Stunden lang.", "Closed the route by mistake" to "The trip shows on the map with its time, average, minutes gained and what's left. One tap, and it goes on with the same figures and stops, for up to 3 hours."),
+            Item("clock", "Auch nach einem Absturz" to "Zeit, Schnitt und Minuten bleiben erhalten. Im Verlauf ist es weiter eine einzige Fahrt.", "After a crash too" to "Time, average and minutes are kept. In the history it stays one single drive."),
+            Item("place", "Richtiger Ort im Verlauf" to "Eine abgebrochene Fahrt heißt jetzt nach dem Ort, an dem du wirklich angehalten hast.", "The right place in the history" to "A trip not finished is now named after where you really stopped."),
+            Item("camera", "Blitzer" to "Kennt Waze einen Blitzer auch, steht sein Zeichen schon in der ersten Warnung. Meldungen bis 90 m neben der Straße zählen jetzt mit.", "Speed cameras" to "When Waze knows a camera too, its sign is there from the first warning. Reports up to 90 m beside the road now count."),
+            Item("backup", "Backup" to "Zeigt, wie viele Einstellungen drin sind. Große Backups lassen sich jetzt auch zurückholen.", "Backup" to "Shows how many settings are in it. Large backups can now be restored too."),
+        )),
         Release("28.12.2026", "Neuer Kompass und eigenes Tempo", "A new compass, at your own speed", listOf(
             Item("arrow", "Kompass und Menü neu" to "Eingeklappt eine schmale, ruhige Pille. Ausgeklappt wählst du unter Einstellungen, HUD zwischen Kacheln und Liste. Alle Icons sind neu gezeichnet.", "New compass and menu" to "Folded it's a slim, quiet pill. Opened it's tiles or a list, picked under Settings, HUD. All icons are redrawn."),
             Item("palette", "Mapbox-Logo" to "Unter der Pille, unten in der Mitte, unter der Navikarte oder aus. Umschaltbar mit Bildern.", "Mapbox logo" to "Under the pill, bottom centre, under the turn card, or off. Picked from pictures."),

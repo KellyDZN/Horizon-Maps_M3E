@@ -102,4 +102,36 @@ class DriveLogTest {
         for (i in 0..1000) DriveMath.gainAt(i / 10.0, 100.0, p)
         assertEquals(0, DriveMath.strength(3.0, doubleArrayOf(3.0, -1.0)))
     }
+
+    @Test fun aDriveCutShortGoesOnAsOne() {
+        go(300, 90.0); val a = rec.data()!!
+        // the app was gone for a minute, further along the road
+        val b = DriveRecorder(); b.join(a)
+        now += 60_000; lat += 90 / 3.6 * 60 / 111_195.0
+        repeat(120) { now += 1000; lat += 25.0 / 111_195.0; b.add(LL(lat, 8.0), 25.0, 5.0, now) }
+        val d = b.data()!!
+        assertEquals(a.start, d.start); assertEquals(300.0 * 25 + 180 * 25, d.metres, 150.0); assertEquals(0, d.rest); assertEquals(25.0, d.avg, 0.5)
+        assertEquals(a.b.last(), d.b.last()); assertEquals(d.pts.size, d.t.size); assertTrue((1 until d.t.size).all { d.t[it] >= d.t[it - 1] })
+    }
+
+    @Test fun aPartRecordedByItselfJoinsTheDriveBefore() {
+        go(300, 90.0); val a = rec.data()!!
+        now += 1_800_000
+        val b = DriveRecorder(); repeat(200) { now += 1000; lat += 25.0 / 111_195.0; b.add(LL(lat, 8.0), 25.0, 5.0, now) }
+        val alone = b.data()!!; b.join(a)
+        repeat(50) { now += 1000; lat += 25.0 / 111_195.0; b.add(LL(lat, 8.0), 25.0, 5.0, now) }
+        val d = b.data()!!
+        assertEquals(a.start, d.start); assertEquals(a.metres + alone.metres + 1250.0, d.metres, 60.0); assertEquals(1800.0, d.rest.toDouble(), 5.0)
+        assertEquals(a.b.last(), d.b.last()); assertTrue((1 until d.t.size).all { d.t[it] >= d.t[it - 1] })
+        assertTrue(d.halts.all { it.at in d.pts.indices })
+    }
+
+    @Test fun parkedAndCarriedOnIsABreak() {
+        go(300, 90.0); val a = rec.data()!!
+        val b = DriveRecorder(); b.join(a); now += 1_200_000
+        b.add(LL(lat, 8.0), 0.0, 5.0, now)
+        repeat(100) { now += 1000; lat += 25.0 / 111_195.0; b.add(LL(lat, 8.0), 25.0, 5.0, now) }
+        val d = b.data()!!
+        assertEquals(1200.0, d.rest.toDouble(), 5.0); assertEquals(25.0, d.avg, 0.6)
+    }
 }

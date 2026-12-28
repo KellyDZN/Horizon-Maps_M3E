@@ -79,6 +79,7 @@ class DriveStore(files: File) {
     } catch (e: Exception) { null }
 
     @Synchronized fun keep(id: Long, on: Boolean) { try { val f = File(dir, "$id.json"); put(f, JSONObject(f.readText()).put("saved", on).toString()) } catch (e: Exception) { } }
+    @Synchronized fun rename(id: Long, to: String) { try { val f = File(dir, "$id.json"); put(f, JSONObject(f.readText()).put("to", to).toString()) } catch (e: Exception) { } }
     @Synchronized fun delete(id: Long) { File(dir, "$id.json").delete(); File(dir, "$id.pts").delete() }
 
     companion object {
@@ -150,6 +151,39 @@ class Drives(private val ctx: Context, private val scope: CoroutineScope, privat
         val v = engine.tripValues
         if (v.started) { liveNow = v.gainedSecs - v.lostSecs; rec.live = liveBefore + liveNow }
         if (r !== route) { route = r; stops = n }
+    }
+
+    /** The recording under way, or 0. */
+    val id: Long get() = if (rec.running) rec.start else 0L
+
+    /** The route was closed: from here on the drive goes nowhere in particular, and is named after where it ends. */
+    fun closed() { to = "" }
+
+    /** The drive [id] goes on (to [goal]): what's been recorded since belongs to it. */
+    fun carryOn(id: Long, goal: Place?) {
+        if (engine.isCar || id == 0L) return
+        if (goal != null) { this.goal = goal.pos; liveBefore = 0; liveNow = 0 }
+        if (rec.running && rec.start == id) return
+        scope.launch {
+            val (d, h) = withContext(Dispatchers.IO) { store.read(id) to store.all().firstOrNull { it.id == id } }
+            if (d == null || h == null || (rec.running && rec.start == id)) return@launch
+            val part = if (rec.running) rec.start else 0L
+            rec.join(d)
+            if (rec.start != id) return@launch
+            from = h.from; keep = keep || h.saved; fixAt = System.currentTimeMillis(); wroteAt = fixAt; running = true; ended = null
+            // (what was recorded of it by itself so far is part of it now)
+            if (part != 0L && part != id) { withContext(Dispatchers.IO) { store.delete(part) }; write(false) }
+        }
+    }
+
+    /** The drive [id] never got to [wrong]: it's named after where it really ended. */
+    fun endedShort(id: Long, wrong: String) {
+        if (id == 0L || id == this.id) return
+        scope.launch {
+            val p = withContext(Dispatchers.IO) { if (store.all().firstOrNull { it.id == id }?.to == wrong) store.read(id)?.pts?.lastOrNull() else null } ?: return@launch
+            withContext(Dispatchers.IO) { store.rename(id, engine.townOf(p)) }
+            version++
+        }
     }
 
     /** A stop was reached (not taken out): the next new route still counts for what it saves or costs. */
