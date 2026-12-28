@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -102,11 +105,11 @@ import kotlin.math.sin
 private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 private const val RING = 43.5f
 /** The capsule's size, and the disc's. */
-private const val WIDE = 282f; private const val TALL = 130f; private const val DISC = 104f
+private const val WIDE = 282f; private const val TALL = 122f; private const val DISC = 104f
 
 /** [top] to [end]: the room for it, in pixels of the box it's in, which is [across] wide. [size]: 1 is as large as a round display of standard size. */
 @Composable
-internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, across: Float, size: Float, modifier: Modifier, onSide: (Boolean) -> Unit) {
+internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, across: Float, size: Float, modifier: Modifier, hide: () -> Float, onSide: (Boolean) -> Unit) {
     val d = LocalDensity.current
     val high = DISC * size * d.density
     val perch = rememberPerch(prefs.i(PreferenceKeys.MUSIC_Y, 0), Unit, top, end, high)
@@ -118,6 +121,9 @@ internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, acr
     // (too full for the opened player, or the map menu was opened: it folds)
     val full = room < TALL * size * d.density
     LaunchedEffect(full, KeysSpot.menu) { if (full || KeysSpot.menu) open = false }
+    // (the trip card on its way up: it folds and fades)
+    val hidden by rememberUpdatedState(hide)
+    LaunchedEffect(Unit) { snapshotFlow { hidden() > 0f }.collect { if (it) open = false } }
     SideEffect { KeysSpot.player = open }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val margin = 14f * d.density
@@ -135,7 +141,7 @@ internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, acr
             layout(c.maxWidth, c.maxHeight) { p.place(((if (right) c.maxWidth - margin - p.width else margin) + perch.x.value + (if (perch.held) perch.pulled.x else 0f)).roundToInt(), at.roundToInt()) }
         }, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             CompositionLocalProvider(LocalDensity provides Density(d.density * size, 1f)) { TextSides { FixedSides {
-                Box(Modifier.graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 0f) }) {
+                Box(Modifier.fades(hide, right).graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 0f) }) {
                     DialDisc(right, open, { if (!it || !full) open = it }, perch) {
                         if (perch.drop(rightNow, way)) sideNow(!rightNow)
                         prefs.put(PreferenceKeys.MUSIC_Y, (perch.place * 1000).toInt())
@@ -148,7 +154,7 @@ internal fun MusicDial(prefs: Prefs, top: Float, end: Float, right: Boolean, acr
 
 /** The volume as the device has it, followed while the player shows. */
 @Composable
-private fun rememberVolume(): MediaVolume {
+internal fun rememberVolume(): MediaVolume {
     val ctx = LocalContext.current
     val vol = remember { MediaVolume(ctx.applicationContext) }
     DisposableEffect(vol) {
@@ -370,24 +376,40 @@ private fun pop(open: Boolean, after: Int): State<Float> {
     return a.asState()
 }
 
-/** The volume, wide and thick: the filled part starts as a circle round the speaker. */
+/** The capsule's volume slider is this tall. */
+private const val HIGH = 42f
+
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.DialVolume(vol: MediaVolume, sample: Boolean, track: Color, right: Boolean, open: Boolean, corner: Alignment, onTouch: () -> Unit) {
-    val c = LocalVw.current; val on = pop(open, 130)
+    val on = pop(open, 130)
+    VolumeStrip(vol, track, Modifier.align(corner).offset { IntOffset(((if (right) -9f else 9f) * density).roundToInt(), (70f * density).roundToInt()) }.size(264.dp, HIGH.dp)
+        .graphicsLayer { val s = on.value; alpha = (s * 1.5f).coerceIn(0f, 1f); scaleX = 0.5f + 0.5f * s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 0.5f) }, sample, onTouch)
+}
+
+/** The volume as one wide bar: the filled part starts as a circle round the speaker. */
+@Composable
+internal fun VolumeStrip(vol: MediaVolume, track: Color, modifier: Modifier, sample: Boolean = false, onTouch: () -> Unit) {
+    val c = LocalVw.current
     val level = animateFloatAsState(if (sample) 0.6f else vol.level, if (AppLook.anim) spring(0.9f, 900f) else snap(), label = "slider")
-    val set by rememberUpdatedState<(Float) -> Unit>({ f -> onTouch(); vol.set((f * 264f - 25f) / 214f) })
-    Box(Modifier.align(corner).offset { IntOffset(((if (right) -9f else 9f) * density).roundToInt(), (70f * density).roundToInt()) }.size(264.dp, 50.dp)
-        .graphicsLayer { val s = on.value; alpha = (s * 1.5f).coerceIn(0f, 1f); scaleX = 0.5f + 0.5f * s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 0.5f) }
-        .then(if (sample) Modifier else Modifier.slide(false) { set }), contentAlignment = AbsoluteAlignment.CenterLeft) {
-        Canvas(Modifier.size(264.dp, 50.dp)) {
+    val room = remember { intArrayOf(1, 0) }
+    val set by rememberUpdatedState<(Float) -> Unit>({ f -> onTouch(); val (w, h) = room; vol.set((f * w - h / 2f) / (w - h).coerceAtLeast(1)) })
+    Box(modifier.onSizeChanged { room[0] = it.width; room[1] = it.height }.then(if (sample) Modifier else Modifier.slide(false) { set }), contentAlignment = AbsoluteAlignment.CenterLeft) {
+        Canvas(Modifier.fillMaxSize()) {
             val r = CornerRadius(size.height / 2); val fill = size.height + (size.width - size.height) * level.value.coerceIn(0f, 1f)
             drawRoundRect(track, cornerRadius = r); drawRoundRect(c.accent, size = Size(fill, size.height), cornerRadius = r)
-            if (fill > size.height * 1.4f) drawRoundRect(c.onAccent, Offset(fill - 14.dp.toPx(), size.height * 0.26f), Size(5.dp.toPx(), size.height * 0.48f), CornerRadius(2.5.dp.toPx()))
         }
-        Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) { Icon(if (!sample && vol.level <= 0f) MenuGlyphs.mute else MenuGlyphs.sound, L.t("Volume"), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
-        val full = vol.level > 0.8f && !sample
-        Box(Modifier.align(AbsoluteAlignment.CenterRight).padding(end = if (full) 24.dp else 16.dp)) { DialText("${((if (sample) 0.6f else vol.level) * 100).roundToInt()}", 16f, if (full) c.onAccent else c.text) }
+        Box(Modifier.fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) { Icon(if (!sample && vol.level <= 0f) MenuGlyphs.mute else MenuGlyphs.sound, L.t("Volume"), tint = c.onAccent, modifier = Modifier.size(23.dp)) }
+        val full = vol.level > 0.88f && !sample
+        Box(Modifier.align(AbsoluteAlignment.CenterRight).padding(end = 16.dp)) { DialText("${((if (sample) 0.6f else vol.level) * 100).roundToInt()}", 15f, if (full) c.onAccent else if (c.surface.alpha > 0f && track.alpha < 1f) Color.White else c.text) }
     }
+}
+
+/** Out of the way as [far] (0 to 1) goes past half: smaller, a little up and to its side of the screen, and then out of reach of a finger. */
+internal fun Modifier.fades(far: () -> Float, right: Boolean): Modifier = graphicsLayer {
+    val f = far(); if (f <= 0f) return@graphicsLayer
+    val g = smooth(1f - f * 2f)
+    alpha = g; scaleX = 0.82f + 0.18f * g; scaleY = scaleX
+    translationY = -14.dp.toPx() * (1f - g); translationX = if (g <= 0f) 9_999f else (if (right) 10f else -10f) * density * (1f - g)
 }
 
 /** Folded and opened, for the settings. */

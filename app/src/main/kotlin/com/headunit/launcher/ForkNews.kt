@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 14
+    const val NUMBER = 15
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,11 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("28.12.2026", "Untere Karte aus einem Guss", "The bottom card moves as one", listOf(
+            Item("star", "Hochwischen" to "Die Karte folgt deinem Finger, und alles bewegt sich mit ihr: Die runden HUDs fahren auf ihr nach oben, Musik und Kompass blenden aus, die Navikarte faltet sich auf eine Zeile und dein Pfeil bleibt sichtbar.", "Swiping up" to "The card follows your finger and everything moves with it: the round displays ride up on it, music and map pill fade out, the turn card folds to one line and your arrow stays in view."),
+            Item("music", "Lautstärke auf der Musikseite" to "Ein breiter Regler unter den Tasten. Alle Lautstärkeregler sind jetzt ohne Strich.", "Volume on the music page" to "A wide slider under the buttons. All volume sliders are now without the line."),
+            Item("fix", "Behoben" to "Das Wetter springt beim Öffnen und Schließen der Karte nicht mehr herum.", "Fixed" to "The weather no longer jumps about as the card opens and closes."),
+        )),
         Release("28.12.2026", "Neue Musik, Kompass-Pille, Ankunftszeiten", "New music, map pill, arrival times", listOf(
             Item("music", "Musik komplett neu" to "Größeres Cover, der Ring ist die Lautstärke. Antippen: Pause. Nach links oder rechts wischen: nächster oder vorheriger Titel. Am Ring drehen: Lautstärke. Kurz halten: große Tasten, die von selbst wieder zuklappen. Halten und ziehen: verschieben.", "Music, all new" to "A larger cover, and the ring is the volume. Tap: pause. Swipe left or right: next or previous song. Turn along the ring: volume. Hold briefly: large buttons that fold away by themselves. Hold and drag: move it."),
             Item("arrow", "Kompass-Pille" to "Kompass, Menü und Mapbox in einer Pille. Das Menü fährt zur Seite aus. Gedrückt halten und auf die andere Seite ziehen geht jetzt auch hier, die Musik wechselt dann hinüber.", "Map pill" to "Compass, menu and Mapbox in one pill. The menu opens sideways. Hold and drag it to the other side; the music then swaps over."),

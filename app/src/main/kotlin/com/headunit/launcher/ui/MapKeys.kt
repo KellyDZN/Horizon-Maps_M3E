@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -128,7 +129,7 @@ private fun zoomText(v: Double) = (if (v >= 0) "+" else "") + String.format(java
 @Composable
 internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (Boolean) -> Unit, topPx: Float, bottomPx: Float, hudPx: Float,
                      away: Boolean, optionsOpen: Boolean, cleanView: Int, onClean: () -> Unit, onOptions: () -> Unit, onSettings: () -> Unit, onReport: () -> Unit,
-                     modifier: Modifier, home: Boolean = false, endPx: Float = 0f, across: Float = 0f) {
+                     modifier: Modifier, home: Boolean = false, endPx: Float = 0f, across: Float = 0f, hide: () -> Float = { 0f }) {
     val c = LocalVw.current
     val hidden = engine.prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",")
     val dens = LocalDensity.current
@@ -168,10 +169,10 @@ internal fun MapKeys(engine: NavEngine, style: String, open: Boolean, setOpen: (
     val further = MapKey(L.t("Further"), MenuGlyphs.minus) { engine.zoom(-1.0) }
     if (style == "pillar") {
         // (kept in one order, so a button stays where it was)
-        MapPillar(engine, keys + listOfNotNull(closer, further, save), open, setOpen, { touched++ }, topPx + with(dens) { 8.dp.toPx() }, endPx, across, home, "compass" !in hidden, modifier)
+        MapPillar(engine, keys + listOfNotNull(closer, further, save), open, setOpen, { touched++ }, topPx + with(dens) { 8.dp.toPx() }, endPx, across, home, "compass" !in hidden, modifier, hide)
         return
     }
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().graphicsLayer { val f = hide(); if (f > 0f) { alpha = smooth(1f - 2f * f); if (alpha <= 0f) translationX = 9_999f } }) {
         if (open && style == "cookie") Box(Modifier.fillMaxSize().background(Color(0x7305060A)).clickable { setOpen(false) })
         // where the folded buttons were dragged to: -1000 (just under the turn card) to 1000 (just above the trip read-outs),
         // so a taller card or a smaller screen can never leave them on top of either

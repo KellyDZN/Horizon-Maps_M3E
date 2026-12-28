@@ -85,7 +85,7 @@ private const val TILE = (PH - 2 * PAD - 4f) / 2
 /** [top] to [end]: the room for it, in pixels of the box it's in, which is [across] wide. [keys]: the buttons, in reading order. */
 @Composable
 internal fun MapPillar(engine: NavEngine, keys: List<MapKey>, open: Boolean, setOpen: (Boolean) -> Unit, touch: () -> Unit, top: Float, end: Float, across: Float, home: Boolean,
-                       compass: Boolean, modifier: Modifier) {
+                       compass: Boolean, modifier: Modifier, hide: () -> Float) {
     val dens = LocalDensity.current; val prefs = engine.prefs; val u = dens.density
     val right = prefs.s(PreferenceKeys.KEYS_SIDE, "right") != "left"
     val high = PH * u; val margin = 14f * u
@@ -95,6 +95,7 @@ internal fun MapPillar(engine: NavEngine, keys: List<MapKey>, open: Boolean, set
     val goal = perch.goal(); val x0 = if (right) across - margin - PW * u else margin
     SideEffect { val r = Rect(origin.x + x0, origin.y + goal, origin.x + x0 + PW * u, origin.y + goal + high); if (KeysSpot.rect != r) KeysSpot.rect = r; KeysSpot.menu = open }
     DisposableEffect(Unit) { onDispose { KeysSpot.rect = Rect.Zero; KeysSpot.menu = false } }
+    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { hide() > 0f }.collect { if (it) setOpen(false) } }
     LaunchedEffect(KeysSpot.player) { if (KeysSpot.player) setOpen(false) }
     val haptic = LocalHapticFeedback.current
     perch.Side(right, across - 2 * margin - PW * u)
@@ -102,7 +103,7 @@ internal fun MapPillar(engine: NavEngine, keys: List<MapKey>, open: Boolean, set
         Box(Modifier.layout { m, c ->
             val p = m.measure(Constraints())
             layout(c.maxWidth, c.maxHeight) { p.place(((if (right) c.maxWidth - margin - p.width else margin) + perch.x.value + (if (perch.held) perch.pulled.x else 0f)).roundToInt(), perch.now().roundToInt()) }
-        }.graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = TransformOrigin(if (right) 1f else 0f, 0f) }) {
+        }.fades(hide, right).graphicsLayer { scaleX = fit.value; scaleY = fit.value; transformOrigin = TransformOrigin(if (right) 1f else 0f, 0f) }) {
             FixedSides {
                 PillarBody(engine, keys, open, setOpen, touch, right, across - 2 * margin, compass, perch.held, Modifier.holdToDrag(
                     onStart = { setOpen(false); perch.lift(); try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) { } },

@@ -166,6 +166,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.Geo
@@ -413,10 +414,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val heightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
         val hClass = com.headunit.launcher.ScreenFit.heightClass(heightDp)
         // the trip sheet pulled up (also steps the turn card down to one line)
-        var tripOpen by remember { mutableStateOf(false) }
+        val riseScope = androidx.compose.runtime.rememberCoroutineScope()
+        val rise = remember { CardRise(riseScope) }
         BackHandler(enabled = engine.stopShownAt != null) { engine.leaveStop() }
         BackHandler(enabled = engine.route != null && engine.itineraryOpen) { engine.itineraryOpen = false }
-        BackHandler(enabled = engine.route != null && tripOpen) { tripOpen = false }
+        RiseWatch(engine, rise)
         // (Fuel tapped on the notification)
         LaunchedEffect(engine.stopsAsked) {
             if (engine.stopsAsked > 0 && engine.route != null) {
@@ -564,6 +566,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // the portrait layout on a route (the same setting): the trip card is a sheet along the bottom, hazards are lines of the turn
         // card, warnings pop up under it, only sound and other routes stay on the map, and the speed sits bottom left
         val routeSheet = narrow && routing && engine.prefs.b(PreferenceKeys.PORTRAIT_SHEET, true)
+        // (the trip card pulls up as one with everything on it: see CardRise)
+        val cardRises = routeSheet && tripCardStyle(engine.prefs).startsWith("n")
         androidx.compose.runtime.SideEffect { if (engine.alertsUnderTurn != routeSheet) engine.alertsUnderTurn = routeSheet }
         // (out of the way while you search, look at a place, or browse places of a kind nearby)
         val walking = engine.walk != null
@@ -764,7 +768,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                 }
                                 CompositionLocalProvider(LocalDensity provides Density(turnDensity.density * cardSize, turnDensity.fontScale),
                                     // (not while the cards slide off with the back gesture: what hangs under the card would follow it up, off the screen)
-                                    LocalCardBottom provides { y: Float -> if (gone() <= 0f) cardBottomPx = y }) {
+                                    LocalRise provides (if (cardRises) rise else null),
+                                    // (measured while the trip card is folded: what hangs under it stands still while it opens)
+                                    LocalCardBottom provides { y: Float -> if (gone() <= 0f && rise.share == 0f) cardBottomPx = y }) {
                                     // the lines along its bottom (average speed check, services, parking...: they were cards of
                                     // their own under it), as many as keep it clear of the trip card at the bottom of the screen
                                     val freePx = boxTopPx + boxH - tripPx - with(dens) { 26.dp.toPx() } - turnBottomPx
@@ -787,18 +793,18 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     // (one under the other: inside the animated block they were drawn on top of each other, so a warning
                                     // "under" the turn card covered its top, the turn and the distance)
                                     Column {
-                                    Column(Modifier.onGloballyPositioned { if (gone() <= 0f) turnBottomPx = it.positionInRoot().y + it.size.height }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.onGloballyPositioned { if (gone() <= 0f && rise.share == 0f) turnBottomPx = it.positionInRoot().y + it.size.height }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (routeSheet && !altFocus && turnDesign(engine) == "stock") {
                                             val baseDensity = LocalDensity.current
                                             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * 0.92f, baseDensity.fontScale)) {
-                                                ImmTurnCard(engine, t, slim = tripOpen || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT, footer = {
+                                                ImmTurnCard(engine, t, slim = rise.open || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT, footer = {
                                                     RouteHazardLines(engine)
                                                     if (!hudMin) TurnCardExtras(engine, turnExtraMax, advice = false, parking = false)
                                                 })
                                             }
                                         } else if (routeSheet && !altFocus) {
                                             // the new designs, on the portrait route layout: full size
-                                            ImmTurnCard(engine, t, slim = tripOpen || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT, footer = {
+                                            ImmTurnCard(engine, t, slim = (!cardRises && rise.open) || hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT, footer = {
                                                 RouteHazardLines(engine)
                                                 if (!hudMin) TurnCardExtras(engine, turnExtraMax, advice = false, parking = false)
                                             })
@@ -893,13 +899,17 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         fun stacked(l: List<String>): Float { var y = 0f; for (id in l) y += hudHigh(id); return y }
         // (the weather on top of a column makes way for the buttons and the music itself)
         fun fixedPart(l: List<String>) = stacked(if (l.lastOrNull() == "wx") l.dropLast(1) else l)
+        // (how tall the trip card's pages are: with the round displays on top of them still clear of the turn card's one line)
+        val pagesHigh = with(dens) { val room = boxH - tripPx - 80.dp.toPx() - (if (spots != null) maxOf(stacked(spots.left), stacked(spots.right)) else 0f); minOf(334.dp, (room.toDp() - PAGES_FOOT).coerceAtLeast(262.dp)) }
+        androidx.compose.runtime.SideEffect { engine.cardOpenCover = if (cardRises) ((tripPx + with(dens) { (pagesHigh + PAGES_FOOT).toPx() }) / boxH).toDouble() else 0.0 }
         val hudReservePx = if (spots != null) fixedPart(if (mir) spots.left else spots.right) else 0f
         fun hudTargets(id: String): List<HudTarget> {
             val now = spots ?: return emptyList(); val out = ArrayList<HudTarget>()
             for (o in com.headunit.launcher.HudSpots.ALL) if (o != id && !(o == "trip" && tripOpened)) mover.at[o]?.let { if (it.width > 0f) out += HudTarget(it.center, minOf(it.width, it.height) / 2, o, now.isLeft(o)) }
             val toLeft = !now.isLeft(id); val col = if (toLeft) now.left else now.right; val rad = circlePx / 2
             var y = boxH - tripPx - gapPx - stacked(col) - rad
-            col.lastOrNull()?.let { mover.at[it] }?.let { y = minOf(y, it.top - boxTopPx - gapPx - rad) }
+            col.lastOrNull()?.let { mover.at[it] }?.let { y = minOf(y, it.top - boxTopPx - gapPx - rad + rise.up) }
+            y -= rise.up
             val x = with(dens) { 16.dp.toPx() } + rad
             out += HudTarget(androidx.compose.ui.geometry.Offset(if (toLeft) x else boxW - x, boxTopPx + y), rad, null, toLeft)
             return out
@@ -1047,7 +1057,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                         onOptions = { quickReportOpen = false; sheet = !sheet },
                         onReport = { sheet = false; quickReportOpen = !quickReportOpen },
                         onSettings = { sheet = false; onSettings() },
-                        modifier = Modifier, home = homeKeys, endPx = keysEnd, across = boxW)
+                        modifier = Modifier, home = homeKeys, endPx = keysEnd, across = boxW, hide = { rise.share })
                 }
             } else CompositionLocalProvider(LocalDensity provides Density(buttonBaseDensity.density * mainButtonScale, buttonBaseDensity.fontScale)) {
                 val rail: @Composable (List<@Composable () -> Unit>) -> Unit = { part ->
@@ -1207,14 +1217,14 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             when {
                 // Right by default for right-hand drive; left by default for left-hand drive.
                 routeSheet -> Modifier.align(if (speedAtEff == "left") Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = 16.dp, end = 16.dp, bottom = if (tripPx > 0) tripH + 8.dp else 16.dp).then(raised("speed")).zIndex(if (mover.id == "speed" || mover.other == "speed") 12f else 0f)
+                    .padding(start = 16.dp, end = 16.dp, bottom = if (tripPx > 0) tripH + 8.dp else 16.dp).riding(rise).then(raised("speed")).zIndex(if (mover.id == "speed" || mover.other == "speed") 12f else 0f)
                 speedOnCardSide -> Modifier.align(if (speedAt == "left") Alignment.BottomStart else Alignment.BottomEnd)
                     .padding(start = 16.dp, end = 16.dp, bottom = if ((narrow || speedShareTrip) && tripPx > 0) tripH + 8.dp else 16.dp)
                 speedPos == "top" -> Modifier.align(side(Alignment.TopEnd)).sides(end = besideButtons, top = 16.dp)
                 speedPos == "middle" -> Modifier.align(side(Alignment.CenterEnd)).sides(end = besideButtons)
                 else -> Modifier.align(side(Alignment.BottomEnd)).sides(end = if (landReach) besideButtons else 16.dp, bottom = if ((narrow || speedShareTrip) && tripPx > 0) tripH + if (narrow) 4.dp else 8.dp else 16.dp)
             }
-                .onGloballyPositioned { val t = it.boundsInParent().top.toInt(); if (it.size.height > 0 && t != speedTopPx) speedTopPx = t; if (it.size.width != speedWPx) speedWPx = it.size.width; val r = it.boundsInParent().right.toInt(); if (it.size.width > 0 && r != speedRightPx) speedRightPx = r; if (it.size.height != speedHPx) speedHPx = it.size.height }
+                .onGloballyPositioned { val t = it.boundsInParent().top.toInt(); if (it.size.height > 0 && t != speedTopPx && rise.share == 0f) speedTopPx = t; if (it.size.width != speedWPx) speedWPx = it.size.width; val r = it.boundsInParent().right.toInt(); if (it.size.width > 0 && r != speedRightPx) speedRightPx = r; if (it.size.height != speedHPx) speedHPx = it.size.height }
                 .then(withSheet).graphicsLayer { alpha = 1f - gone() }
                 .then(if (spots != null) Modifier.liftable(mover, "speed", true, { hudTargets("speed") }) { t, _ -> hudDrop("speed", t) } else Modifier)
         ) {
@@ -1239,7 +1249,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 y = if (below) speedTopPx + speedHPx + (18 * pct).dp.roundToPx() else (boxH - speedTopPx).toInt() + (36 * pct).dp.roundToPx()
             }
             WazePill(engine, Modifier.align(if (below) androidx.compose.ui.AbsoluteAlignment.TopLeft else androidx.compose.ui.AbsoluteAlignment.BottomLeft)
-                .absoluteOffset { androidx.compose.ui.unit.IntOffset(x.coerceAtLeast(0), if (below) y else -y) }.then(withSheet), left = !onLeft)
+                .absoluteOffset { androidx.compose.ui.unit.IntOffset(x.coerceAtLeast(0), if (below) y else -y) }.then(if (below) Modifier else Modifier.riding(rise)).then(withSheet), left = !onLeft)
         }
         // ---- a stretch that can be driven another way, just before its turn-off: under the turn card
         if (routing && !previewing && !hudOff && !engine.isCar) PieceOffer(engine, Modifier.align(Alignment.TopCenter).zIndex(6f)
@@ -1261,7 +1271,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             if (size >= 0.5f) {
                 hudW = if (tripOpened) (tripHudWidth(true).value * tripOpenSize).toInt() else (104 * size).toInt()
                 TripHud(engine, hudStyle, tripOpened, onLeft, size, tripOpenSize.coerceAtLeast(0.6f), Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp).then(raised("trip")).zIndex(if (mover.id == "trip" || mover.other == "trip") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
+                    .padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp).riding(rise).then(raised("trip")).zIndex(if (mover.id == "trip" || mover.other == "trip") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
                     Modifier.liftable(mover, "trip", !tripOpened, { hudTargets("trip") }) { t, _ -> hudDrop("trip", t) })
             }
         }
@@ -1271,7 +1281,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             // (no taller than what's left under the turn card and the map's credit)
             val size = with(dens) { val free = boxH - tripPx - stacked(spotsNow.under("bend")) - (maxOf(turnBottomPx, cardBottomPx) - boxTopPx).coerceAtLeast(0f) - 24.dp.toPx(); minOf(hudSize, free / 104.dp.toPx()) }
             AnimatedVisibility(bendUp && size >= 0.5f, Modifier.align(if (onLeft) Alignment.BottomStart else Alignment.BottomEnd).padding(start = 16.dp, end = 16.dp, bottom = tripH + 8.dp)
-                .then(raised("bend")).zIndex(if (mover.id == "bend" || mover.other == "bend") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
+                .riding(rise).then(raised("bend")).zIndex(if (mover.id == "bend" || mover.other == "bend") 12f else 0f).graphicsLayer { alpha = 1f - gone() },
                 enter = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(200)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.7f, 420f), 0.6f) else androidx.compose.animation.EnterTransition.None,
                 exit = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(180), 0.7f) else androidx.compose.animation.ExitTransition.None) {
                 BendHud(engine, bendLook, size.coerceAtLeast(0.5f), Modifier, Modifier.liftable(mover, "bend", true, { hudTargets("bend") }) { t, _ -> hudDrop("bend", t) })
@@ -1284,7 +1294,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         // ---- the demo drive's card on a wide screen (upright it takes the trip card's place)
         if (engine.simMode != 0 && !routeSheet && routing && !previewing) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).width(411.dp).zIndex(8f)) { DemoPanel(engine, true) }
-        androidx.compose.runtime.LaunchedEffect(engine.simMode) { if (engine.simMode != 0) tripOpen = false }
+        androidx.compose.runtime.LaunchedEffect(engine.simMode) { if (engine.simMode != 0) rise.to(false) }
 
         // ---- the report menu: slides up from the bottom on an upright phone, in the middle of the screen otherwise, over a dimmed map
         AnimatedVisibility(
@@ -1308,9 +1318,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             val tripCardScale = engine.prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).coerceIn(70, 150) / 100f * landK
             val tripAlign = when (tripAt) { "centre" -> Alignment.BottomCenter; "right" -> Alignment.BottomEnd; "left" -> Alignment.BottomStart; else -> side(Alignment.BottomStart) }
             // (the cards across the top and bottom stay a comfortable width on a wide upright screen, a tablet or an opened-out foldable)
-            if (routeSheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().graphicsLayer { alpha = underStops.value }.onSizeChanged { tripPx = it.height; tripWPx = it.width }
-                .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * gone() }) {
-                if (engine.simMode != 0) DemoPanel(engine) else TripSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, hClass, tripOpen, { tripOpen = it },
+            if (routeSheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().graphicsLayer { alpha = underStops.value
+                // (pulled up it reaches past its own box, which a see-through layer would cut it off at)
+                if (rise.share > 0f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.onSizeChanged { tripPx = it.height; tripWPx = it.width }
+                .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = (size.height + rise.up) * gone() }) {
+                if (engine.simMode != 0) DemoPanel(engine) else TripSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, hClass, rise, pagesHigh,
                     onOptions = { quickReportOpen = false; sheet = true }, onReport = { sheet = false; quickReportOpen = true })
             } else if (searchAtBottom) {
                 // the results sit just above the search bar (not counted as covered map: they come and go as you type)
@@ -1377,7 +1389,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         FollowMedia(mediaOn || musicDesign != "off")
         // ---- the music button under the turn card (upright screen, while navigating, while something plays or did a moment ago)
         if (musicDesign != "off" && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
-            !previewing && !altFocus && !sheet && !tripOpen && engine.arrival == null && engine.nearbyKind == null && com.headunit.launcher.MediaNow.showing()) {
+            !previewing && !altFocus && !sheet && !(!cardRises && rise.open) && engine.arrival == null && engine.nearbyKind == null && com.headunit.launcher.MediaNow.showing()) {
             val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
             if (anchor > 0f) {
                 val top = with(dens) { (anchor - boxTopPx).coerceAtLeast(0f).toDp() } + 8.dp
@@ -1394,7 +1406,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if (musicDesign == "7") {
                     // (above all the round displays of its side, the weather too: it moves none of them)
                     val end = if (spotsNow != null) boxH - tripPx - gapPx - stacked(if (musicRight) spotsNow.right else spotsNow.left) else stopPx
-                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx, end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(3f).graphicsLayer { alpha = 1f - gone() }) { toRight ->
+                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx, end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(3f).graphicsLayer { alpha = 1f - gone() }, { rise.share }) { toRight ->
                         engine.prefs.put(PreferenceKeys.MUSIC_SIDE, if (toRight) "right" else "left")
                         // (never both on one side: the map menu goes to the other one)
                         if (engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar") engine.prefs.put(PreferenceKeys.KEYS_SIDE, if (toRight) "left" else "right")
@@ -1402,13 +1414,13 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 } else {
                 val stop = (with(dens) { stopPx.toDp() } - top).coerceIn(0.dp, room.coerceAtLeast(0.dp))
                 MusicHud(engine.prefs, musicDesign, room.coerceAtLeast(0.dp), stop, musicRight, boxW - with(dens) { 28.dp.toPx() },
-                    Modifier.align(if (musicRight) Alignment.TopEnd else Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = 1f - gone() }.padding(start = 14.dp, end = 14.dp, top = top))
+                    Modifier.align(if (musicRight) Alignment.TopEnd else Alignment.TopStart).zIndex(3f).graphicsLayer { alpha = (1f - gone()) * rise.left; if (rise.left <= 0f) translationX = 9_999f }.padding(start = 14.dp, end = 14.dp, top = top))
                 }
             }
         }
         // ---- the weather on the way: a circle at the side, a card when it's tapped (upright screen, while navigating)
         if (engine.prefs.b(PreferenceKeys.WX_HUD, true) && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
-            !previewing && !altFocus && !sheet && !tripOpen && engine.arrival == null && engine.nearbyKind == null) {
+            !previewing && !altFocus && !sheet && !(!cardRises && rise.open) && engine.arrival == null && engine.nearbyKind == null) {
             val anchor = if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx
             if (anchor > 0f) {
                 val topPx = (anchor - boxTopPx).coerceAtLeast(0f) + gapPx
@@ -1419,7 +1431,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 val room = if (onLeft) 0f else brandH
                 WeatherHud(engine, topPx, topPx + room, boxH - tripPx - gapPx - stacked(now.under("wx")), !onLeft, pct, now.column("wx").last() == "wx", boxW,
                     Modifier.zIndex(if (mover.id == "wx" || mover.other == "wx") 12f else 6f).graphicsLayer { alpha = 1f - gone() },
-                    mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }) { t -> hudDrop("wx", t) }
+                    mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }, rise) { t -> hudDrop("wx", t) }
             }
         }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
@@ -1497,7 +1509,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // Settings › While driving › Where the road name goes is "At the bottom" (it sat on the 3D car for marcpapi-dotcom, #582)
         if (routing && engine.prefs.s(com.headunit.launcher.PreferenceKeys.ROAD_NAME_AT, "arrow") == "bottom" && !altFocus && engine.following &&
             !engine.zoomedAway() && engine.arrival == null && engine.walk == null && !engine.stoppedOverview && !engine.deadReckoning)
-            RouteRoadPill(engine, Modifier.align(Alignment.BottomCenter).padding(bottom = (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
+            RouteRoadPill(engine, Modifier.align(Alignment.BottomCenter).riding(rise).padding(bottom = (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
                 .padding(horizontal = if (engine.speedCornerDp == 0) 16.dp else (engine.speedCornerDp + 24).dp))
 
         // ---- the traffic view while you're stopped (it goes back by itself when you move off, or tap it). It sits at the top,
@@ -2618,16 +2630,17 @@ internal fun ImmTurnCard(
  * and the music.
  */
 @Composable
-private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com.headunit.launcher.ScreenFit.HeightClass, open: Boolean, setOpen: (Boolean) -> Unit,
+private fun TripSheet(engine: NavEngine, media: Boolean, screenH: Dp, level: com.headunit.launcher.ScreenFit.HeightClass, rise: CardRise, pages: Dp,
     onOptions: () -> Unit, onReport: () -> Unit) {
     // (its fields as dark as the turn card's and the stops page's)
     val base = LocalVw.current
-    CompositionLocalProvider(LocalVw provides remember(base) { deepVw(base) }) { TripSheetBody(engine, media, screenH, level, open, setOpen, onOptions, onReport) }
+    CompositionLocalProvider(LocalVw provides remember(base) { deepVw(base) }) { TripSheetBody(engine, media, screenH, level, rise, pages, onOptions, onReport) }
 }
 
 @Composable
-private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level: com.headunit.launcher.ScreenFit.HeightClass, open: Boolean, setOpen: (Boolean) -> Unit,
+private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level: com.headunit.launcher.ScreenFit.HeightClass, rise: CardRise, pages: Dp,
     onOptions: () -> Unit, onReport: () -> Unit) {
+    val open = rise.open; val setOpen: (Boolean) -> Unit = { rise.to(it) }
     val c = LocalVw.current
     val e = engine.eta ?: return
     // Slim by default: the handle, the thin route bar, the figures with Add stop and End. The rest (the next stop, services and
@@ -2656,6 +2669,28 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
     // (folds again by itself after a while, so the map isn't left covered while you drive)
     var touched by remember { mutableStateOf(0) }
     LaunchedEffect(open, touched) { if (open) { delay(if (band) 30_000L else 15_000L); setOpen(false) } }
+    // the pages are under the card's top all the time, below the screen's edge: pulled up, the whole card moves as one
+    val pagesPx = with(LocalDensity.current) { if (band) (pages + PAGES_FOOT).roundToPx() else 0 }
+    androidx.compose.runtime.SideEffect { if (rise.most != pagesPx.toFloat()) rise.most = pagesPx.toFloat() }
+    androidx.compose.runtime.DisposableEffect(band) { onDispose { rise.reset() } }
+    if (band) {
+        Column(Modifier.fillMaxWidth().layout { m, cs ->
+            val p = m.measure(cs.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)); layout(p.width, (p.height - pagesPx).coerceAtLeast(0)) { p.place(0, 0) }
+        }.riding(rise).bottomCard(12.dp, c.surface).pullsUp(rise) { touched++ }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touched++ }.navigationBarsPadding()) {
+            Spacer(Modifier.height(if (engine.faster != null) 14.dp else if (short) 8.dp else 12.dp))
+            FasterStrip(engine, Modifier.fillMaxWidth(), edge = 22.dp, readable = true)
+            if (showNext) NextStopLine(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp))
+            TripTop(engine, barStyle, e, dc, onSwipe = { touched++ })
+            if (showFuel) LiveFuelLine(engine, Modifier.padding(start = 22.dp, end = 18.dp, bottom = 10.dp))
+            if (showChips) SheetChips(engine)
+            if (arriving && !engine.parkLook()) ArrivingRow(engine)
+            Box(Modifier.fillMaxWidth().height(pages + PAGES_FOOT).graphicsLayer { val s = rise.share; alpha = smooth(s / 0.6f); val k = 0.94f + 0.06f * smooth(s); scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) }) {
+                if (rise.warm || open) CompositionLocalProvider(LocalRise provides rise) { TripPages(engine, pages, onTouch = { touched++ }, close = { setOpen(false) }) }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().bottomCard(12.dp, c.surface)
         .pointerInput(Unit) {
             var dragged = 0f
@@ -2685,37 +2720,13 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
         // what the trip has cost so far (#316)
         if (showFuel) LiveFuelLine(engine, Modifier.padding(start = 22.dp, end = 18.dp, bottom = 10.dp))
         if (showChips) SheetChips(engine)
-        // arriving: the side of the road, and car parks near the destination (tap one to go there instead)
-        if (arriving && !engine.parkLook()) {
-            val side = remember(engine.route) { engine.destSide() }
-            val parks = engine.parkingNear
-            if (side.isNotEmpty() || parks.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (side.isNotEmpty()) Row(Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(c.accent.copy(alpha = 0.16f)).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Flag, null, tint = c.accent, modifier = Modifier.size(18.dp))
-                    Text(L.t(if (side == "left") "On the left" else "On the right"), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
-                }
-                parks.take(3).forEach { n ->
-                    Row(Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(c.tile).clickable { engine.parkAt(n) }.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2E6FD8)), contentAlignment = Alignment.Center) {
-                            Text("P", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                        }
-                        Text(n.place.name, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 6.dp).widthIn(max = 160.dp))
-                        Text(" · " + L.t("{0} min walk", maxOf(1, Math.round(n.dist / 80.0).toInt())), color = c.sub, fontSize = 13.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
+        if (arriving && !engine.parkLook()) ArrivingRow(engine)
         AnimatedVisibility(open, enter = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None
                 else fadeIn(tween(200)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(0.65f, 380f)) +
                     androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.6f, 380f)) { it / 5 },
             exit = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.ExitTransition.None
                 else fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200))) {
-            if (band) TripPages(engine, minOf(302.dp, screenH * 0.42f), onTouch = { touched++ }, close = { setOpen(false) })
-            else Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            Column(Modifier.fillMaxWidth().heightIn(max = screenH * 0.45f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (compact) TripActions(engine, onTap = { touched++ }, close = { setOpen(false) })
                 // the trip's actions, as tiles
@@ -2757,6 +2768,36 @@ private fun TripSheetBody(engine: NavEngine, media: Boolean, screenH: Dp, level:
         }
     }
 }
+
+/** Arriving: the side of the road, and car parks near the destination (tap one to go there instead). */
+@Composable
+private fun ArrivingRow(engine: NavEngine) {
+    val c = LocalVw.current
+    val side = remember(engine.route) { engine.destSide() }
+    val parks = engine.parkingNear
+    if (side.isNotEmpty() || parks.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (side.isNotEmpty()) Row(Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(c.accent.copy(alpha = 0.16f)).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Flag, null, tint = c.accent, modifier = Modifier.size(18.dp))
+            Text(L.t(if (side == "left") "On the left" else "On the right"), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+        }
+        parks.take(3).forEach { n ->
+            Row(Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(c.tile).clickable { engine.parkAt(n) }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2E6FD8)), contentAlignment = Alignment.Center) {
+                    Text("P", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                }
+                Text(n.place.name, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp).widthIn(max = 160.dp))
+                Text(" · " + L.t("{0} min walk", maxOf(1, Math.round(n.dist / 80.0).toInt())), color = c.sub, fontSize = 13.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** What the trip card's pages take besides their own height: the dots and the space round them. */
+private val PAGES_FOOT = 42.dp
 
 /** The next services are worth a line on the map only once they are close; further off they are a chip in the trip sheet. */
 private const val SERVICES_NEAR_M = 5000.0

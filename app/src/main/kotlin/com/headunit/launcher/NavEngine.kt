@@ -6544,7 +6544,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // intervals; skipping by elapsed time drifted against the screen's own timing and gave an uneven, slightly jumpy motion
         if (appVisible && frameNs - vsyncLastNs in 1..100_000_000L) vsyncNs = vsyncNs * 0.9 + (frameNs - vsyncLastNs) * 0.1
         vsyncLastNs = frameNs
-        val every = Math.round(1e9 / fps / vsyncNs).toInt().coerceIn(1, 4)
+        val every = Math.round(1e9 / fps / vsyncNs).toInt().coerceIn(1, 4).let { if (cardShare > 0.0 && cardShare < 1.0) 1 else it }
         if (++frameCount % (if (appVisible) every else 1) != 0L) return
         PerfStats.ticks++
         // the flowing light only while you're driving the route (in the overview it kept the map redrawing while tiles loaded)
@@ -6656,11 +6656,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         } else if (inTunnel && !(glideOnRoute && !previewing)) inTunnel = false
 
         // camera
-        val fresh = now - camTargetAt < 4000
+        val fresh = now - camTargetAt < 4000 || (camReady && now - cardMovedAt < 1500)
         if (!following || previewing || !fresh) { camReady = false; return }
         if (!camReady) {
             val c = map.cameraNow()
-            if (c != null) { glCamPos = LL(c[0], c[1]); camB = c[2]; camT = c[3]; camZ = c[4]; camPad = c[5]; camLeft = c[6] }
+            if (c != null) { glCamPos = LL(c[0], c[1]); camB = c[2]; camT = c[3]; camZ = c[4]; camPad = if (cardShare > 0.0) tPad else c[5]; camLeft = c[6] }
             else { glCamPos = gp; camB = lookB; camT = tTilt; camZ = tZoom; camPad = tPad; camLeft = tLeft }
             camCatchUp = true; camReady = true; lastCamSet = null
         }
@@ -6694,13 +6694,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         camB = ((camB + step.coerceIn(-maxStep, maxStep)) % 360.0 + 360.0) % 360.0
         }
         if (!appVisible) { lastCamSet = null; return }
+        // (the trip card on its way up: your arrow goes up with it)
+        val padNow = if (cardShare > 0.0 && cardOpenCover > 0.0) camPad + (minOf(camPad, 2.0 * (1.0 - cardOpenCover - 0.085) - 1.0).coerceAtLeast(-0.42) - camPad) * cardShare else camPad
         // nothing has moved (parked, or waiting at lights): don't ask the map to draw the same picture again,
         // which lets it sit idle instead of redrawing every frame (a big saving in heat and battery)
         val lc = lastCamSet
         if (lc != null && abs(lc[0] - glCamPos.lat) < 2e-8 && abs(lc[1] - glCamPos.lon) < 2e-8 && abs(angDiff(lc[2], camB)) < 0.03 &&
-            abs(lc[3] - camT) < 0.03 && abs(lc[4] - camZ) < 0.002 && abs(lc[5] - camPad) < 0.0005 && abs(lc[6] - camLeft) < 0.0005) return
-        lastCamSet = doubleArrayOf(glCamPos.lat, glCamPos.lon, camB, camT, camZ, camPad, camLeft)
-        map.cameraSet(glCamPos, camB, camT, camZ, camPad, camLeft)
+            abs(lc[3] - camT) < 0.03 && abs(lc[4] - camZ) < 0.002 && abs(lc[5] - padNow) < 0.0005 && abs(lc[6] - camLeft) < 0.0005) return
+        lastCamSet = doubleArrayOf(glCamPos.lat, glCamPos.lon, camB, camT, camZ, padNow, camLeft)
+        map.cameraSet(glCamPos, camB, camT, camZ, padNow, camLeft)
     }
     private var lastCamSet: DoubleArray? = null
 
@@ -6723,6 +6725,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (!(cornerHold && gSpeed < 0.3)) cornerBase = Geo.bearing(back, here)
         return CornerView.hold(cornerBase, DoubleArray(CornerView.AHEAD.size) { way(CornerView.AHEAD[it]) }, if (mSpeed > 2.5) goodHead else null)
     }
+
+    /** How far the trip card is pulled up (0 to 1), and the share of the screen it covers when it's all the way up: your arrow moves along with it. */
+    private var cardShare = 0.0
+    private var cardMovedAt = 0L
+    var cardOpenCover = 0.0
+    fun cardMoves(share: Double) { if (share != cardShare) { cardShare = share; cardMovedAt = android.os.SystemClock.elapsedRealtime() } }
 
     private var movingNow = false
     /** In portrait: the share of the screen height covered by the trip card at the bottom (the locator is kept above it). */

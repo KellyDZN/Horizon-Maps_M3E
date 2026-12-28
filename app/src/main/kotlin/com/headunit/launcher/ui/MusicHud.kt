@@ -136,32 +136,18 @@ internal fun Modifier.slide(vertical: Boolean, onValue: () -> (Float) -> Unit): 
     }
 }
 
-/** The thick Material 3 slider: filled part, a handle line, the rest of the track. */
+/** A thick slider: a filled bar on its track. */
 @Composable
 private fun VolumeSlider(vol: MediaVolume, vertical: Boolean, track: Color, modifier: Modifier, onTouch: () -> Unit) {
     val c = LocalVw.current
     val set by rememberUpdatedState<(Float) -> Unit>({ onTouch(); vol.set(it) })
     Box(modifier.slide(vertical) { set }, contentAlignment = Alignment.BottomCenter) {
         Canvas(Modifier.matchParentSize()) {
-            val gap = 4.dp.toPx()
-            val line = 5.dp.toPx()
-            val thick = if (vertical) size.width else size.height
-            val len = if (vertical) size.height else size.width
-            val bar = thick * 0.78f
-            val inset = (thick - bar) / 2
-            val at = (len * vol.level).coerceIn(line / 2, len - line / 2)
-            val r = CornerRadius(bar / 2)
-            val fill = (at - line / 2 - gap).coerceAtLeast(0f)
-            val rest = (len - at - line / 2 - gap).coerceAtLeast(0f)
-            if (vertical) {
-                if (fill > 0f) drawRoundRect(c.accent, Offset(inset, len - fill), Size(bar, fill), r)
-                if (rest > 0f) drawRoundRect(track, Offset(inset, 0f), Size(bar, rest), r)
-                drawRoundRect(c.text, Offset(0f, len - at - line / 2), Size(thick, line), CornerRadius(line / 2))
-            } else {
-                if (fill > 0f) drawRoundRect(c.accent, Offset(0f, inset), Size(fill, bar), r)
-                if (rest > 0f) drawRoundRect(track, Offset(len - rest, inset), Size(rest, bar), r)
-                drawRoundRect(c.text, Offset(at - line / 2, 0f), Size(line, thick), CornerRadius(line / 2))
-            }
+            // (no handle: the filled part itself shows how loud it is)
+            val thick = if (vertical) size.width else size.height; val len = if (vertical) size.height else size.width
+            val bar = thick * 0.78f; val inset = (thick - bar) / 2; val r = CornerRadius(bar / 2); val fill = bar + (len - bar) * vol.level
+            drawRoundRect(track, if (vertical) Offset(inset, 0f) else Offset(0f, inset), if (vertical) Size(bar, len) else Size(len, bar), r)
+            drawRoundRect(c.accent, if (vertical) Offset(inset, len - fill) else Offset(0f, inset), if (vertical) Size(bar, fill) else Size(fill, bar), r)
         }
         if (vertical) Icon(Icons.Rounded.VolumeUp, L.t("Volume"), tint = if (vol.level > 0.2f) c.onAccent else c.text, modifier = Modifier.padding(bottom = 10.dp).size(22.dp))
     }
@@ -187,8 +173,6 @@ private fun VolumeBar(vol: MediaVolume, width: Dp, onTouch: () -> Unit) {
                 drawRoundRect(deep, cornerRadius = r)
                 val fill = size.height + (size.width - size.height) * vol.level
                 drawRoundRect(c.accent, size = Size(fill, size.height), cornerRadius = r)
-                // the handle, just inside the end of the fill
-                if (fill > size.height * 1.5f) drawRoundRect(c.onAccent, Offset(fill - 14.dp.toPx(), size.height * 0.26f), Size(5.dp.toPx(), size.height * 0.48f), CornerRadius(2.5f.dp.toPx()))
             }
             val icon = if (vol.level <= 0f) Icons.Rounded.VolumeOff else if (vol.level < 0.5f) Icons.Rounded.VolumeDown else Icons.Rounded.VolumeUp
             Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) { Icon(icon, L.t("Volume"), tint = c.onAccent, modifier = Modifier.size(28.dp)) }

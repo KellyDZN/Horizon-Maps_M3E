@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -222,8 +224,10 @@ internal fun DesignTurnCard(engine: NavEngine, t: TurnInfo, design: String, slim
     val docked = rememberDocked(engine)
     fun corners(r: Float) = (r + (11f - r) * docked).dp.let { RoundedCornerShape(r.dp, r.dp, it, it) }
     Column(Modifier.fillMaxWidth().onGloballyPositioned { report?.invoke(it.boundsInRoot().bottom) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val rise = LocalRise.current
         Column {
-        if (slim) {
+        if (rise != null && !slim && LocalSampleDesign.current == null && !arriving(engine, t)) Folding(engine, t, design, c, rise, Modifier.fillMaxWidth().panel(10.dp, corners(30f), surface).then(open))
+        else if (slim) {
             val turn = remember(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) { Turn(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) }
             Row(Modifier.fillMaxWidth().panel(8.dp, corners(22f), surface).then(open).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field(engine, t, turn, c, 48.dp, true)
@@ -235,6 +239,50 @@ internal fun DesignTurnCard(engine: NavEngine, t: TurnInfo, design: String, slim
         WarnCards(engine)
         }
         if (footer != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(footerFill)) { footer() }
+    }
+}
+
+/** Where the ring, the distance and the road stand, on the whole card and on its one line, on the screen. */
+private class Spots { val whole = arrayOfNulls<androidx.compose.ui.geometry.Rect>(3); val line = arrayOfNulls<androidx.compose.ui.geometry.Rect>(3) }
+
+private fun androidx.compose.ui.layout.LayoutCoordinates.box(): androidx.compose.ui.geometry.Rect { val p = positionInRoot(); return androidx.compose.ui.geometry.Rect(p, Size(size.width.toFloat(), size.height.toFloat())) }
+
+/** Part [i] of the whole card: gone while its double on the one line is on the way. */
+private fun Modifier.leaves(s: Spots?, i: Int, rise: CardRise?): Modifier = if (s == null || rise == null) this else
+    onGloballyPositioned { s.whole[i] = it.box() }.graphicsLayer { alpha = if (rise.share > 0f && s.line[i] != null) 0f else 1f }
+
+/** Part [i] of the one line: it starts where, and as large as, the whole card has it. */
+private fun Modifier.arrives(s: Spots, i: Int, rise: CardRise): Modifier = onGloballyPositioned { s.line[i] = it.box() }.graphicsLayer {
+    val p = rise.share; val a = s.whole[i]; val b = s.line[i]
+    if (p >= 1f || a == null || b == null || b.height <= 0f) return@graphicsLayer
+    val q = smooth(p)
+    // (the road steps aside first and goes up then, past the distance)
+    val x = if (i == 2) smooth(q * 1.7f) else q; val y = if (i == 2) smooth((q - 0.4f) / 0.6f) else q
+    val k = if (i == 2) (a.height / b.height).coerceIn(1f, 1.35f) else a.height / b.height
+    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = k + (1f - k) * q; scaleY = scaleX
+    translationX = (a.left - b.left) * (1f - x); translationY = (a.top - b.top) * (1f - y)
+}
+
+/** The card folding to one line as the trip card comes up: the ring, the distance and the road travel to their places on it, the rest fades. */
+@Composable
+private fun Folding(engine: NavEngine, t: TurnInfo, design: String, c: Vw, rise: CardRise, modifier: Modifier) {
+    val spots = remember(design) { Spots() }
+    val some by remember(rise) { androidx.compose.runtime.derivedStateOf { rise.warm || rise.open || rise.share > 0f } }
+    androidx.compose.ui.layout.Layout(modifier = modifier, content = {
+        Box(Modifier.graphicsLayer { alpha = smooth(1f - rise.share * 2.2f) }) { Head(engine, t, design, c, false, spots, rise) }
+        if (some) Box(Modifier.graphicsLayer { alpha = if (rise.share > 0f) 1f else 0f }) {
+            val turn = remember(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) { Turn(t.maneuver, t.exit, t.rbIn, t.rbOut, t.rbExits) }
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.arrives(spots, 0, rise)) { Field(engine, t, turn, c, 48.dp, true) }
+                Far(Geo.fmtDist(t.dist, engine.imperial), 25.sp, c.text, Modifier.padding(start = 11.dp).arrives(spots, 1, rise))
+                Spacer(Modifier.weight(0.1f))
+                RoadLine(engine, remember(t.street, t.ref, t.sign) { RoadSigns.line(t.street, t.ref, t.sign) }, 16.sp, nameInk(c), Modifier.weight(1f, fill = false).padding(start = 8.dp).arrives(spots, 2, rise))
+            }
+        } else androidx.compose.runtime.SideEffect { spots.line.fill(null) }
+    }) { list, cs ->
+        val loose = cs.copy(minHeight = 0); val a = list[0].measure(loose); val b = list.getOrNull(1)?.measure(loose)
+        val q = smooth((smooth(rise.share) - 0.3f) / 0.7f); val h = if (b == null) a.height else Math.round(a.height + (b.height - a.height) * q)
+        layout(cs.maxWidth, h) { a.place(0, 0); b?.place(0, 0) }
     }
 }
 
@@ -252,7 +300,7 @@ private fun Field(engine: NavEngine, t: TurnInfo, turn: Turn, c: Vw, s: Dp, numb
  * ([listed]: without the lanes' box when there's nothing to choose), so the card grows into the list instead of being swapped for it.
  */
 @Composable
-private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: Boolean) {
+private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: Boolean, spots: Spots? = null, rise: CardRise? = null) {
     val deep = darkBox(c)
     val pass = if (engine.prefs.b(PreferenceKeys.LANE_STRIP, true)) t.passLanes else null
     val lanes = if (engine.prefs.b(PreferenceKeys.LANE_STRIP, true) && pass == null) t.lanes?.takeIf { it.lanes.isNotEmpty() } else null
@@ -289,11 +337,11 @@ private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: 
         val words: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Far(distance, fd, c.text); Spacer(Modifier.weight(1f))
+                    Far(distance, fd, c.text, Modifier.leaves(spots, 1, rise)); Spacer(Modifier.weight(1f))
                     if (what != 0 && !large) extra(true) else if (sets < 0) Tight(t.landmark, 12.5.sp, c.sub, FontWeight.Bold)
                     else if (sets > 0 && what != 5) Lights(sets, c, deep, true)
                 }
-                if (line.ref.isNotEmpty() || line.name.isNotEmpty()) (need > (if (large) room - bigW - 14.dp else room)).let { two -> RoadLine(engine, line, if (two) f * 0.88f else f, nameInk(c), lines = if (two) 2 else 1) }
+                if (line.ref.isNotEmpty() || line.name.isNotEmpty()) (need > (if (large) room - bigW - 14.dp else room)).let { two -> RoadLine(engine, line, if (two) f * 0.88f else f, nameInk(c), Modifier.leaves(spots, 2, rise), lines = if (two) 2 else 1) }
                 if (advice != null) Text(advice, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -301,17 +349,17 @@ private fun Head(engine: NavEngine, t: TurnInfo, design: String, c: Vw, listed: 
             when (design) {
                 "4" -> Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).padding(end = 12.dp)) { words() }
-                    Field(engine, t, turn, c, ring, true)
+                    Box(Modifier.leaves(spots, 0, rise)) { Field(engine, t, turn, c, ring, true) }
                 }
                 "5" -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field(engine, t, turn, c, ring, true)
+                    Box(Modifier.leaves(spots, 0, rise)) { Field(engine, t, turn, c, ring, true) }
                     // (one line while it all fits on one)
                     if (what == 0 && advice == null && sets == 0 && need < room - 118.dp * z) {
-                        Far(distance, fd, c.text, Modifier.padding(start = 12.dp)); Spacer(Modifier.weight(1f)); RoadLine(engine, line, f, nameInk(c), Modifier.padding(start = 10.dp))
+                        Far(distance, fd, c.text, Modifier.padding(start = 12.dp).leaves(spots, 1, rise)); Spacer(Modifier.weight(1f)); RoadLine(engine, line, f, nameInk(c), Modifier.padding(start = 10.dp).leaves(spots, 2, rise))
                     } else Box(Modifier.padding(start = 13.dp).weight(1f)) { words() }
                 }
                 else -> Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field(engine, t, turn, c, ring, true)
+                    Box(Modifier.leaves(spots, 0, rise)) { Field(engine, t, turn, c, ring, true) }
                     Box(Modifier.padding(start = 14.dp).weight(1f)) { words() }
                     if (large) Box(Modifier.padding(start = 12.dp)) { extra(false) }
                 }

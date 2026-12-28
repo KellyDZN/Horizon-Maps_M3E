@@ -106,7 +106,7 @@ private class Face(val icon: ImageVector, val value: String, val unit: String, v
  */
 @Composable
 internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float, right: Boolean, pct: Float, onTop: Boolean, wide: Float, modifier: Modifier,
-                       mover: HudMover, targets: () -> List<HudTarget>, drop: (HudTarget?) -> Boolean) {
+                       mover: HudMover, targets: () -> List<HudTarget>, rise: CardRise, drop: (HudTarget?) -> Boolean) {
     val wx = engine.driveWx ?: return
     val left = engine.eta?.dist ?: return
     val prefs = engine.prefs
@@ -147,7 +147,9 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
         LaunchedEffect(glide, goal) { if (glide.value < 0f || !AppLook.anim) glide.snapTo(goal) else glide.animateTo(goal, spring(0.85f, Spring.StiffnessMediumLow)) }
         val slide = remember { androidx.compose.animation.core.Animatable(0f) }
         val up = swipesUp(prefs, PreferenceKeys.SWIPE_WX)
-        AnimatedVisibility(!open && !blocked && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, (if (glide.value < 0f) goal else glide.value).toInt()) },
+        AnimatedVisibility(!open && !blocked && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset {
+            // (as the trip card comes up it goes along, from wherever it was slid to onto the top of its column)
+            val at = if (glide.value < 0f) goal else glide.value; IntOffset(0, Math.round(at + (hi - at) * rise.share - rise.up)) },
             enter = if (AppLook.anim) fadeIn(tween(200)) + scaleIn(spring(0.7f, 500f), 0.8f) else EnterTransition.None, exit = if (AppLook.anim) fadeOut(tween(120)) + scaleOut(tween(120), 0.9f) else ExitTransition.None) {
             // (in the middle over the speedometer, whatever their sizes)
             Column(Modifier.onSizeChanged { if (it.height > 0) tall = it.height }.padding(horizontal = (16f + 52f * (pct - size)).coerceAtLeast(8f).dp)

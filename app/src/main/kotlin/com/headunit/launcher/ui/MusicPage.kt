@@ -104,7 +104,9 @@ import kotlinx.coroutines.withContext
 /** Something on one of the card's pages coming up into place, one after another ([i]), as the page is opened. */
 @Composable
 internal fun Modifier.rise(i: Int): Modifier {
-    val still = !AppLook.anim || LocalSampleDesign.current != null
+    // (with the card on its way up the page comes in as one: only a page swiped to builds itself up)
+    val r = LocalRise.current
+    val still = remember { !AppLook.anim || r != null && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { r.share < 1f } } || LocalSampleDesign.current != null
     val a = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (a.value < 1f) { delay(40L + i.coerceAtMost(7) * 42L); a.animateTo(1f, spring(0.62f, 330f)) } }
     return graphicsLayer { val v = a.value; alpha = v.coerceIn(0f, 1f); translationY = 26.dp.toPx() * (1f - v); val s = 0.9f + 0.1f * v; scaleX = s; scaleY = s }
@@ -182,6 +184,7 @@ private fun Player(onTouch: () -> Unit, open: () -> Unit) {
                 MorphBox(glass, 9.dp, Modifier.weight(1f).height(n), { press("next") }, endCorner = if (again.isEmpty()) 29.dp else 9.dp) { p -> Icon(Icons.Rounded.SkipNext, L.t("Next"), tint = Color.White, modifier = Modifier.size(34.dp).graphicsLayer { translationX = 6.dp.toPx() * p.value }) }
                 if (again.isNotEmpty()) Side(if (again == "one") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, L.t("Repeat"), again != "off", false, Modifier.size(52.dp, n)) { onTouch(); MediaNow.nextRepeat() }
             }
+            if (LocalSampleDesign.current == null) VolumeStrip(rememberVolume(), Color.White.copy(alpha = 0.14f), Modifier.fillMaxWidth().rise(4).height(40.dp), onTouch = onTouch)
         }
     }
 }
