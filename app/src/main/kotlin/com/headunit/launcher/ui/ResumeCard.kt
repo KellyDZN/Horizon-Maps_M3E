@@ -75,24 +75,25 @@ internal fun BoxScope.ResumeCard(engine: NavEngine, show: Boolean, start: Boolea
     val up = remember { MutableTransitionState(false) }
     up.targetState = show && trip != null
     DisposableEffect(Unit) { onDispose { ResumeSpot.px = 0f; engine.resumeCover = 0.0 } }
-    if (!up.targetState && ResumeSpot.px != 0f) androidx.compose.runtime.SideEffect { ResumeSpot.px = 0f }
+    // (measured once: shown again at the same size it isn't told anew)
+    var tall by remember { mutableFloatStateOf(0f) }
+    val takes = if (up.targetState) tall else 0f
+    androidx.compose.runtime.SideEffect { if (ResumeSpot.px != takes) ResumeSpot.px = takes }
     // (your arrow keeps above it while driving; on the start page the window's own share does it)
-    LaunchedEffect(up.targetState, start, below, high) {
-        androidx.compose.runtime.snapshotFlow { ResumeSpot.px }.collect { engine.resumeCover = if (it > 0f && !start && high > 0f) ((it + below) / high).toDouble() else 0.0 }
-    }
+    LaunchedEffect(takes, start, below, high) { engine.resumeCover = if (takes > 0f && !start && high > 0f) ((takes + below) / high).toDouble() else 0.0 }
     if (!up.currentState && !up.targetState) return
     val real = LocalDensity.current
     val u = if (start) minOf(across / 411f, real.density * 1.35f) else real.density
     val dens = remember(u, real.fontScale, start) { Density(u, if (start) 1f else real.fontScale) }
     CompositionLocalProvider(LocalDensity provides dens) {
         AnimatedVisibility(up, Modifier.align(Alignment.BottomCenter).graphicsLayer {
-            if (start) { val o = StartUi.slide(1f); val a = (1f - StartUi.pull * 2f).coerceIn(0f, 1f); alpha = a
-                translationX = if (a > 0f) o.x else 9_999f; translationY = o.y - (high - StartUi.end) } else translationY = -below
+            if (start) { val a = (1f - StartUi.pull * 2f).coerceIn(0f, 1f); alpha = a
+                translationX = if (a > 0f) -StartUi.side * StartUi.wide else 9_999f; translationY = StartUi.edge() - high } else translationY = -below
         }.padding(bottom = if (start) 10.dp else 8.dp),
             enter = if (AppLook.anim) slideInVertically(spring(0.8f, 380f)) { it / 2 } + scaleIn(spring(0.8f, 380f), 0.9f) + fadeIn(tween(200)) else fadeIn(androidx.compose.animation.core.snap()),
             exit = if (AppLook.anim) slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + scaleOut(tween(220), 0.94f) + fadeOut(tween(160)) else fadeOut(androidx.compose.animation.core.snap())) {
             val t = last ?: return@AnimatedVisibility
-            Box(Modifier.onSizeChanged { val h = it.height + (if (start) 14f else 10f) * u; if (up.targetState && ResumeSpot.px != h) ResumeSpot.px = h }.padding(horizontal = if (start) 20.dp else 12.dp).widthIn(max = if (slim) 440.dp else 480.dp)) {
+            Box(Modifier.onSizeChanged { val h = it.height + (if (start) 14f else 10f) * u; if (tall != h) tall = h }.padding(horizontal = if (start) 20.dp else 12.dp).widthIn(max = if (slim) 440.dp else 480.dp)) {
                 ResumeFace(engine, t, slim)
             }
         }

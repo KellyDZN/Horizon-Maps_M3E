@@ -142,7 +142,8 @@ internal object StartUi {
     /** The window's lower edge now. */
     fun edge(): Float { val p = pull; return if (p <= 1f) end + (half - end) * p else half + (top - half) * (p - 1f) }
     /** What stands in the window goes along with it: [at] how far down it stands, 0 to 1. */
-    fun slide(at: Float) = Offset(-side * wide, (edge() - end) * at)
+    // (with a card at the bottom of the window they stand above it, and there's that much less to go)
+    fun slide(at: Float): Offset { val e = end - ResumeSpot.px; return Offset(-side * wide, (minOf(edge(), e) - e) * at) }
     fun hides(): Float = smooth((pull - 1f) * 2.2f)
 }
 
