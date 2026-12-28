@@ -1311,6 +1311,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             }
         }
 
+        Apart {
         // ---- bottom left: hazards and the trip card (not while the "all locations" / add-a-stop panel is open: it's in the same
         // corner and the panel lets the map show through, so the trip card's figures showed through it)
         if (!previewing && !altFocus && !hudOff && engine.arrival == null && engine.chain == null && !engine.chainBusy) {
@@ -1358,7 +1359,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             }
         }
         else androidx.compose.runtime.SideEffect { if (tripPx != 0) tripPx = 0; if (tripWPx != 0) tripWPx = 0; engine.setPanel(1, 0f, 0f, 0f, 0f) }
-
+        }
         // Alerts sit on the opposite side of the screen from the speed-limit sign.
         // speedAt follows the mirrored layout and any manual speedometer-side choice.
         // (the popup reads the alert itself, so an alert coming or going redraws only the popup, not this whole screen)
@@ -1387,6 +1388,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val mediaOn = engine.prefs.b(PreferenceKeys.MEDIA_BAR, false)
         val musicDesign = engine.prefs.s(PreferenceKeys.MUSIC_HUD, "7")
         FollowMedia(mediaOn || musicDesign != "off")
+        Apart {
         // ---- the music button under the turn card (upright screen, while navigating, while something plays or did a moment ago)
         if (musicDesign != "off" && narrow && routing && !hudOff && !hudMin && hasTurn && !engine.itineraryOpen && engine.results.isEmpty() &&
             !previewing && !altFocus && !sheet && !(!cardRises && rise.open) && engine.arrival == null && engine.nearbyKind == null && com.headunit.launcher.MediaNow.showing()) {
@@ -1434,6 +1436,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }, rise) { t -> hudDrop("wx", t) }
             }
         }
+        }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
             engine.chain == null && !engine.chainBusy && !engine.itineraryOpen && !altFocus && !homeSheetUp && !routeSheet && !hudMin
         val tripW = with(dens) { tripWPx.toDp() }
@@ -1471,6 +1474,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val mediaBottomReach = if (mediaShow && mediaHPx > 0) with(dens) { mediaHPx.toDp() } + 16.dp else 0.dp
         androidx.compose.runtime.SideEffect { if (engine.mediaLiftDp != mediaBottomReach.value) engine.mediaLiftDp = mediaBottomReach.value }
 
+        Apart {
         // ---- a wide screen with no route: your saved places along the bottom, in the corner away from the speed sign (Home, Work,
         // your starred places and favourites, saved routes, Add; the row slides sideways). Not while searching, looking at a place or
         // a list, or with a trip card or the music bar down there
@@ -1612,8 +1616,16 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 close = { if (pageUp) { pageFade = false; pageUp = false } }, picked = { pageFade = true; pageUp = false })
         }
         BackHandler(enabled = engine.stopsEditor) { if (engine.chain != null || engine.chainBusy) engine.closeChain(back = true) else engine.stopsEditor = false }
+        }
     }
 }
+
+/**
+ * A part of the screen compiled as a method of its own. [MapScreen] had grown so long that the build tools made code of it Android
+ * refuses to run (a VerifyError as the app started).
+ */
+@Composable
+private fun Apart(content: @Composable () -> Unit) = content()
 
 /**
  * The report button: a solid orange warning triangle with a "!" cut out of it and a small plus, on a button the colour of the

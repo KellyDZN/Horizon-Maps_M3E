@@ -19,6 +19,7 @@ object ForkNews {
         Release("28.12.2026", "Untere Karte aus einem Guss", "The bottom card moves as one", listOf(
             Item("star", "Hochwischen" to "Die Karte folgt deinem Finger, und alles bewegt sich mit ihr: Die runden HUDs fahren auf ihr nach oben, Musik und Kompass blenden aus, die Navikarte faltet sich auf eine Zeile und dein Pfeil bleibt sichtbar.", "Swiping up" to "The card follows your finger and everything moves with it: the round displays ride up on it, music and map pill fade out, the turn card folds to one line and your arrow stays in view."),
             Item("music", "Lautstärke auf der Musikseite" to "Ein breiter Regler unter den Tasten. Alle Lautstärkeregler sind jetzt ohne Strich.", "Volume on the music page" to "A wide slider under the buttons. All volume sliders are now without the line."),
+            Item("fix", "App startet wieder" to "Die vorige Version stürzte beim Öffnen ab. Jeder Build wird ab jetzt vorher auf einem Android-Gerät gestartet.", "The app starts again" to "The previous version crashed when opened. Every build is now started on an Android device first."),
             Item("fix", "Behoben" to "Das Wetter springt beim Öffnen und Schließen der Karte nicht mehr herum.", "Fixed" to "The weather no longer jumps about as the card opens and closes."),
         )),
         Release("28.12.2026", "Neue Musik, Kompass-Pille, Ankunftszeiten", "New music, map pill, arrival times", listOf(

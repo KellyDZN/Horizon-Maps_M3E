@@ -9,6 +9,7 @@ jobs:
   apk:
     if: github.repository != 'benbishop028-arch/Horizon-Maps'
     runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -38,3 +39,20 @@ jobs:
         with:
           name: HorizonM3E-apk
           path: app/build/outputs/apk/release/*.apk
+      # An APK that builds can still be one Android refuses to run: it's started on an emulator before anyone installs it
+      - name: Let the emulator use the machine's own speed
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: HorizonM3E-apk, run-id: 52202164821, github-token: "${{ github.token }}", path: broken }
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            bash .github/scripts/start-check.sh broken/*.apk && echo "SELFTEST broken one passed" || echo "SELFTEST broken one found"
+            bash .github/scripts/start-check.sh app/build/outputs/apk/release/*.apk
