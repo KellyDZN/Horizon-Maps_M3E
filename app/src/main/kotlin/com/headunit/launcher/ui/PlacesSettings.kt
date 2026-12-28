@@ -90,7 +90,7 @@ internal fun RiseSheet(gone: () -> Unit, content: @Composable ColumnScope.(() ->
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = 0.55f)).clickable(remember { MutableInteractionSource() }, null) { close() })
     Box(Modifier.fillMaxSize().imePadding(), Alignment.BottomCenter) {
         Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().graphicsLayer { translationY = (1f - shown.value) * size.height }.background(c.bg.copy(alpha = 1f), RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-            .pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 14.dp).calmScroll()) { content { close() } }
+            .pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 14.dp)) { content { close() } }
     }
 }
 
