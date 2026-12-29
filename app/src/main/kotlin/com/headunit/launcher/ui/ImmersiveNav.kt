@@ -2398,12 +2398,7 @@ private fun SpeedRing(engine: NavEngine, show: Boolean, k: Double) {
     val full = if (lim != null && lim > 0) lim * 1.2 else 31.3          // the ring is full at 20% over the limit (or 70 mph with no limit)
     val target = (sp / full).toFloat().coerceIn(0f, 1f)
     val frac by androidx.compose.animation.core.animateFloatAsState(target, tween(350), label = "ring")
-    val ratio = if (lim != null && lim > 0 && !shownEstimated(engine)) (sp / lim).toFloat() else 0f
-    val col = when {
-        shownOver(engine) || ratio > 1.04f -> Bad
-        ratio >= 0.9f -> androidx.compose.ui.graphics.lerp(Warn, Bad, ((ratio - 0.9f) / 0.14f).coerceIn(0f, 1f))
-        else -> c.accent
-    }
+    val col = when (speedZone(engine)) { 2 -> Bad; 1 -> Warn; else -> c.accent }
     val arcCol by androidx.compose.animation.animateColorAsState(col, tween(400), label = "ringCol")
     Box(contentAlignment = Alignment.Center) {
         if (show) Box(Modifier.size(104.dp).panel(10.dp, dialShape(c), c.surface), contentAlignment = Alignment.Center) {

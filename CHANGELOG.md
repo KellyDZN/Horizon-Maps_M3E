@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Vibrate on touch: a switch for the short buzz on taps and swipes, off to begin with
 - Lava theme for the app and the map: rings, buttons, the trip bar and the route in a run of colours from violet to yellow
 - App icon: three pictures to pick from (Settings, App colours), always in the colours of your theme
 - Footpaths and tracks: a switch for them on the map, off to begin with
@@ -126,6 +127,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Queues on the map: dark pills with a car and an amber or red edge, one for each queue; traffic lights as slim dark capsules
+- Speedometer: your theme's colour up to the limit, amber over it and red from 21 km/h over it, in every design
+- Weather on the start page: opened, the card is as dark as the page itself
+- Tunnels on the route: fine stripes on the line in place of wide dark bars over it
 - Other routes while driving: small pills with the road and the minutes, and a card with Switch and Keep when a quicker way turns up. Ways that take over 15 minutes longer are left out
 - When do you leave: the traffic of the whole day in bars, measured against the day's best time
 - Choosing a route: the one picked is always in your theme's colour, the others in quiet ones
@@ -222,6 +227,10 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Choosing a route: routes from two services are now timed by the same one, so nearly the same road no longer differs by half an hour, and no quicker way is offered that isn't one
+- Changing the route in a demo drive no longer throws the arrow off the new route
+- Lava theme: the edge of the route follows its colours
+- The suggested fuel stop is gone from the route choice
 - Turn arrow: it ended before the bend at wide junctions and pointed straight on; it now goes on until the road has turned
 - The next speed limit's sign stands on the route again, and long drives are no longer cut off on the route cards
 - The "Shared live" card no longer covers the music button and the round displays

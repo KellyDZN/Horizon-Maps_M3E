@@ -463,7 +463,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var planned by mutableStateOf<PlannedTrip?>(null)
     private var plannedJob: Job? = null
     /** A good place to fill up on a long trip (cheapest around the middle of the route, or the quickest detour). */
-    var fuelSuggestion by mutableStateOf<Nearby?>(null)
     private var wrongCount = 0
     private var wrongAt = 0L
 
@@ -1054,14 +1053,38 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         // the main service has answered: the other gets a few more seconds at most, so nobody waits long for a route
         val theirs = try { other.get(6, java.util.concurrent.TimeUnit.SECONDS) } catch (x: Exception) { other.cancel(true); emptyList() }
-        val best = theirs.firstOrNull() ?: return mine
-        val top = mine.firstOrNull() ?: run { lastRouteProvider = otherP; return theirs }
-        if (mine.any { sameRoad(it, best) }) return mine
+        val other1 = theirs.firstOrNull() ?: return mine
+        if (mine.isEmpty()) { lastRouteProvider = otherP; return theirs }
+        if (mine.any { sameRoad(it, other1) }) return mine
+        // the two services time the same road differently, over a long trip by half an hour: all of them timed by the same one, the
+        // quickest first
+        val even = sameClock(mine.take(2) + other1, departAtMs)
+        if (even != null) return even.sortedBy { it.time }.also { lastRouteProvider = it.first().from.ifBlank { mainP } }
+        val best = other1; val top = mine.first()
         // clearly quicker (2 minutes, or 5% on longer trips): it goes first. Otherwise it's offered as another choice
         return if (best.time < top.time - max(120.0, top.time * 0.05)) {
             lastRouteProvider = otherP
             (listOf(best) + mine).take(3)
         } else mine.take(2) + best
+    }
+
+    /**
+     * [rs] from two services, all with Mapbox's times: it is asked how long the others' roads take, going through points along them.
+     * Where it can't say, that route's own time gets the share Mapbox's got. Null when there's nothing to go by.
+     */
+    private fun sameClock(rs: List<Route>, departAtMs: Long): List<Route>? {
+        val box = rs.firstOrNull { it.from == "mapbox" && it.time > 0.0 } ?: return null
+        val asked = rs.map { r -> if (r.from == "mapbox") null else java.util.concurrent.FutureTask<Double?>(java.util.concurrent.Callable {
+            try { MapboxRest.timeAlong(mbToken, r, departAtMs) } catch (e: Exception) { null }
+        }).also { Thread(it, "routes-time").apply { isDaemon = true }.start() } }
+        val until = android.os.SystemClock.elapsedRealtime() + 6_000L
+        return rs.mapIndexed { i, r ->
+            val f = asked[i] ?: return@mapIndexed r
+            val own = r.time / (if (r.realK > 0.0) r.realK else 1.0)
+            val t = try { f.get((until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1L), java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) { f.cancel(true); null }
+                ?: own * (if (box.realK > 0.0) box.realK else 1.0)
+            r.withTimes(t, r.segmentTimes, t / own, maxOf(r.tripLen, r.len))
+        }
     }
 
     /** True when [b] runs along [a] almost all the way (two services' versions of the same route). */
@@ -4825,9 +4848,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 loadRain(to, rs[0].time)
                 loadRouteWeather(rs[0])
                 loadRoutesWeather(rs.take(3))
-                fuelSuggestion = null
                 clearLiveAlts()
-                if (prefs.b(PreferenceKeys.SMARTFUEL, true)) suggestFuel(rs[0])
                 clearNearby()
                 results = emptyList()
                 stopSim()
@@ -4964,6 +4985,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         fun add(rt: Route, from: Double, dim: Boolean) {
             for (dseg in rt.delays) {
                 if (dseg.secs < 60.0 || dseg.off < from) continue
+                // (the same queue on two routes: one label for it, not two on top of each other)
+                if (dim) { val (q, _) = pointAt(rt, dseg.off); if (out.any { Geo.dist(it.pos, q) < 2_500.0 }) continue }
                 // red when most of the queue is heavy traffic, amber when it's slow
                 val i0 = idxAt(rt, dseg.off); val i1 = idxAt(rt, dseg.end)
                 var heavy = 0; var all = 0
@@ -5124,6 +5147,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
             var got: Pair<String, List<Route>>? = null
             repeat(2) { if (got == null) { val a = ch.receive(); if (a.second.isNotEmpty()) got = a } }
+            // (TomTom was first: Mapbox gets a moment more, as the two time a long trip differently and the arrival would jump)
+            if (got?.first == "tomtom" && route?.from == "mapbox") kotlinx.coroutines.withTimeoutOrNull(1_500L) { ch.receive() }?.let { if (it.second.isNotEmpty()) got = it }
             jobs.forEach { it.cancel() }
             val g = got
             if (g != null) { lastRouteProvider = g.first; return@withContext g.second to false }
@@ -5264,7 +5289,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         routes = emptyList(); active = 0; dest = null; turn = null; eta = null; lastIdx = 0; previewing = false; routeFrac = 0f; onRoad = ""
         try { refreshRoad() } catch (e: Exception) { }
         departMin = 0; departAtMs = 0L
-        fuelSuggestion = null; parkingNear = emptyList(); dropParks(); parkingFor = null
+        parkingNear = emptyList(); dropParks(); parkingFor = null
         turnArrowKey = -1; map.setTurnArrow(emptyList())
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
@@ -8927,15 +8952,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (offered from the live alternatives: switched the same way as a tap on one of them, so they're cleared too)
         val i = liveAlts.indexOfFirst { it.route === fr.route }
         if (i >= 0) { faster = null; switchToAlt(i); return }
-        routeFracBase = routeFrac.coerceIn(0f, 1f)
-        routes = listOf(fr.route); active = 0
-        said.clear(); offCount = 0; lastIdx = 0; trustProg = -1.0
-        faster = null
-        // (the grey alternatives were worked out from the old route: an offer from them that a refresh has since replaced lands
-        // here, and they'd stay drawn until the next refresh, so they go now)
-        if (liveAlts.isNotEmpty()) clearLiveAlts()
-        drawRoutes()
-        toast(L.t("Switched to the faster route"), 2500)
+        // (an offer a refresh has since replaced: taken the same way, from where the car is)
+        takeRoute(fr.route, -fr.savedMin, 0)
+        loadPieces(15_000)
     }
 
     fun dismissFaster() { faster = null; lastFasterCheck = System.currentTimeMillis() + 300_000L }
@@ -8986,6 +9005,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Onto another route while driving, from where the car is. The one left stays on the map as an alternative. */
     private fun takeRoute(to: Route, diffMin: Int, traffic: Int) {
         val old = route; val oldProg = curProgress
+        // (an offer still up was for the way just left; and the line is drawn anew from here)
+        faster = null; lastDraw = 0L
         routeFracBase = routeFrac.coerceIn(0f, 1f)
         routes = listOf(to); active = 0
         // Seed matching at the car's actual location and direction instead of route index zero.
@@ -10045,8 +10066,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
     }
 
-    // ---- smart fuel stop ----
-    /** On a long trip, finds a good place to fill up around the middle of the route: the cheapest (with Fuel Finder) or the quickest detour. */
     // ---- electric cars: battery estimate ----
     val isEv: Boolean get() = prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
     /** Usable battery (kWh), from Settings > Fuel (60 if not set). */
@@ -10068,95 +10087,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** The battery level now: the car's own (Android Auto) when it gives one, otherwise the one set on the route options. */
     fun evNowPct(): Int = CarData.soc ?: prefs.i(PreferenceKeys.EV_CHARGE_PCT, 80)
-
-    /** The battery level or the charge to arrive with changed on the route options: look again for a charging stop. */
-    fun refreshEvPlan() { val r = route ?: return; fuelSuggestion = null; suggestFuel(r) }
-
-    private fun suggestFuel(r: Route) {
-        val fuel = prefs.s(PreferenceKeys.FUEL_TYPE, "E10")
-        if (fuel != "EV" && r.len < 150_000) return
-        var a = r.len * 0.35; var b = r.len * 0.75
-        // electric: a charger before the battery gets down to the charge you want to keep (Settings > Fuel), with the shortest
-        // detour, and how much you'll have when you get there. Only when the trip needs one.
-        if (fuel == "EV") {
-            val cons = evKwhPerKm(); val batt = evBatteryKwh()
-            val startPct = evNowPct().coerceIn(1, 100); val minPct = prefs.i(PreferenceKeys.EV_MIN_ARRIVE, 20).coerceIn(0, 60)
-            val rangeM = max(0.0, (startPct - minPct) / 100.0 * batt / cons * 1000.0)
-            if (r.len <= rangeM) { fuelSuggestion = null; return }
-            a = max(5_000.0, rangeM * 0.5); b = max(a + 5_000.0, rangeM * 0.92)
-            scope.launch {
-                val best = withContext(Dispatchers.IO) {
-                    try {
-                        val out = ArrayList<Nearby>()
-                        if (hasKey && online()) {
-                            val line = RouteExtras.line(r, a, b, 800.0, 140)
-                            try {
-                                for ((n, secs) in TomTomRest.poiAlong(apiKey, "charging", line, 600)) {
-                                    val pr = RouteExtras.project(r, n.place.pos, 3000.0) ?: continue
-                                    out += n.copy(dist = pr.first, detourMin = if (secs >= 0) Math.round(secs / 60.0).toInt() else detour(pr.second), ahead = true)
-                                }
-                            } catch (e: Exception) { }
-                        }
-                        if (out.isEmpty() && online()) {
-                            val line = RouteExtras.line(r, a, b, 1500.0, 45)
-                            for (n in Overpass.nearbyAlong("charging", line, 900)) {
-                                val pr = RouteExtras.project(r, n.place.pos, 1200.0) ?: continue
-                                if (pr.first in a..b) out += n.copy(dist = pr.first, detourMin = detour(pr.second), ahead = true)
-                            }
-                        }
-                        out.filter { it.detourMin >= 0 }.minByOrNull { it.detourMin }?.let { n ->
-                            val arr = Math.round(startPct - n.dist / 1000.0 * cons / batt * 100.0).toInt().coerceAtLeast(0)
-                            val mins = Math.round((80 - arr).coerceAtLeast(10) / 100.0 * batt / 50.0 * 60.0).toInt()
-                            // how many are free there now, where the operator shares it
-                            val freeNow = if (n.chargeId.isNotBlank() && hasKey) TomTomRest.chargingFree(apiKey, n.chargeId)?.let { (f, t) -> " · $f of $t free now" } ?: "" else ""
-                            n.copy(extra = "arrive about $arr% · charge to 80%, about $mins min$freeNow")
-                        }
-                    } catch (e: Exception) { null }
-                }
-                if (route === r) fuelSuggestion = best
-            }
-            return
-        }
-        scope.launch {
-            val best = withContext(Dispatchers.IO) {
-                try {
-                    val out = ArrayList<Nearby>()
-                    if (FuelFinder.configured(prefs)) {
-                        try { FuelFinder.refresh(ctx, prefs) } catch (e: Exception) { }
-                        var minLat = 90.0; var maxLat = -90.0; var minLon = 180.0; var maxLon = -180.0
-                        for (i in r.pts.indices) if (r.cum[i] in a..b) { val q = r.pts[i]; minLat = min(minLat, q.lat); maxLat = max(maxLat, q.lat); minLon = min(minLon, q.lon); maxLon = max(maxLon, q.lon) }
-                        for (s0 in FuelFinder.stations(ctx)) {
-                            if (s0.pos.lat < minLat - 0.015 || s0.pos.lat > maxLat + 0.015 || s0.pos.lon < minLon - 0.025 || s0.pos.lon > maxLon + 0.025) continue
-                            val pr = RouteExtras.project(r, s0.pos, 1200.0) ?: continue
-                            if (pr.first !in a..b) continue
-                            val price = FuelFinder.priceOf(ctx, s0.id, fuel) ?: continue
-                            out += Nearby(Place(s0.name, s0.brand, s0.pos), pr.first, if (s0.motorway) "Motorway services" else "", price.pence, detour(pr.second), true)
-                        }
-                    }
-                    // outside the UK: the country's own price service, at a few points along the middle of the trip
-                    val cc = detectedCountry.uppercase()
-                    if (out.isEmpty() && cc != "GB" && EuFuel.supported(cc, prefs) && EuFuel.hasFuel(cc, fuel) && online()) {
-                        for (s0 in EuFuel.along(cc, prefs, RouteExtras.line(r, a, b, 1500.0, 45), fuel, maxAsks = 5)) {
-                            val pr = RouteExtras.project(r, s0.pos, 1200.0) ?: continue
-                            if (pr.first !in a..b) continue
-                            out += Nearby(Place(s0.name, s0.sub, s0.pos), pr.first, "", s0.cents, detour(pr.second), true, unit = EuFuel.unit(cc))
-                        }
-                    }
-                    if (out.isEmpty() && hasKey && online() && fuel != "E85" && fuel != "LPG") {
-                        val line = RouteExtras.line(r, a, b, 800.0, 140)
-                        for ((n, secs) in TomTomRest.poiAlong(apiKey, "fuel", line, 600)) {
-                            val pr = RouteExtras.project(r, n.place.pos, 3000.0) ?: continue
-                            out += n.copy(dist = pr.first, detourMin = if (secs >= 0) Math.round(secs / 60.0).toInt() else detour(pr.second), ahead = true)
-                        }
-                    }
-                    // price matters most, but a long detour costs time (each minute counts as a penny a litre)
-                    if (out.any { it.price != null }) out.filter { it.detourMin in 0..8 }.minByOrNull { (it.price ?: 999.0) + it.detourMin }
-                    else out.filter { it.detourMin >= 0 }.minByOrNull { it.detourMin }
-                } catch (e: Exception) { null }
-            }
-            if (route === r) fuelSuggestion = best
-        }
-    }
 
     // ---- wrong way ----
     private fun checkWrongWay(p: Fix) {
@@ -11068,8 +10998,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         demoNow = fix?.speed ?: 0.0; tripValues = TripValues()
         simJob = scope.launch {
             var last = android.os.SystemClock.elapsedRealtimeNanos(); var stood = false
+            var on = r; var at = pointAt(r, simDist)
             while (true) {
                 val cur = route ?: break
+                // another route was taken on the way: carried on from the same spot. The metres driven belonged to the route before,
+                // and read against the new one they threw the arrow off it, far from its line
+                if (cur !== on) { on = cur; stood = false; simDist = try { RouteMatcher.snap(cur, at.first, 0, at.second).progress } catch (e: Exception) { 0.0 }; demoAt = simDist }
+                else at = pointAt(cur, simDist)
                 val now = android.os.SystemClock.elapsedRealtimeNanos(); val dt = ((now - last) / 1e9).coerceIn(0.05, 1.5); last = now
                 if (demoPaused) {
                     // (told once that it stands, then left alone)
@@ -11084,7 +11019,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (demoFollow) demoSpeed = demoNow
                 demoClock += (dt * 1e9).toLong()
                 simDist = min(cur.len, simDist + demoNow * dt); demoAt = simDist
-                val (pt, hd) = pointAt(cur, simDist)
+                at = pointAt(cur, simDist); val (pt, hd) = at
                 onPosition(Fix(pt, hd, demoNow, 0.0), false)
                 if (route != null) tripValues = demoStats.add(dest?.pos, !previewing, pt, demoNow, 5.0, demoClock, demoWall())
                 // (through the weather that was put there: some more of it ahead)

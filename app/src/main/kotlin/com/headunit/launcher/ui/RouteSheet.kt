@@ -256,7 +256,7 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                         }
                         // (other ways for just a part of the route picked)
                         PieceCards(engine)
-                        // the rest there may be to say about the route picked: its stops, a lorry's limits, zones, the battery, cheap fuel
+                        // the rest there may be to say about the route picked: its stops, a lorry's limits, zones, the battery
                         if (cur != null) {
                             val stops = remember(cur, engine.via, engine.departAtMs) { engine.previewStopEtas(cur, leaveAt) }
                             stops.forEach { s -> Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -266,7 +266,6 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                         }
                         ZonesRow(engine)
                         if (ev) EvRow(engine)
-                        FuelSuggestionRow(engine)
                     } else ModeLine(engine)
                 }
                 Column(Modifier.padding(top = 9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -524,8 +523,18 @@ private fun arrives(x: Choice, leaveAt: Long) = Clock.hm(leaveAt + (x.time * 100
 
 /** Name, and what there is to warn of: a queue or tolls. */
 @Composable
-private fun NameLine(x: Choice, on: Boolean) {
+private fun NameLine(x: Choice, on: Boolean, tight: Boolean = false) {
     val late = Math.round(x.late / 60.0).toInt()
+    // (a narrow card: the name, or in its place the minutes in traffic, as there's no room for both)
+    if (tight && late >= 1) {
+        val ink = if (late >= 10) Bad else Warn
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            hueOf(x)?.let { Box(Modifier.padding(end = 7.dp).size(if (on) 15.dp else 9.dp, 9.dp).background(it, CircleShape)) }
+            Icon(BoldGlyphs.car, null, tint = ink, modifier = Modifier.padding(end = 4.dp).size(15.dp))
+            Words(L.t("+{0} min", late), 12.5.sp, ink)
+        }
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         hueOf(x)?.let { Box(Modifier.padding(end = 6.dp).size(if (on) 15.dp else 9.dp, 9.dp).background(it, CircleShape)) }
         Words(x.name, 12.5.sp, nameInk(x, on), Modifier.weight(1f, fill = false))
@@ -585,7 +594,7 @@ private fun RowScope.SmallColumn(engine: NavEngine, x: Choice, n: Int, all: Int,
         val beside = joy && all < 3
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                NameLine(x, on)
+                NameLine(x, on, true)
                 Words(short(x.time), (if (on) 21 else 18).sp, c.text)
                 Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 14)
                 Words(Geo.fmtDist(x.len, engine.imperial), 12.5.sp, c.sub)
@@ -611,7 +620,7 @@ private fun RowScope.TallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, 
         val beside = joy && all < 3
         Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                NameLine(x, on)
+                NameLine(x, on, true)
                 Words(short(x.time), 21.sp, c.text)
             }
             if (beside) JoyRing(x.r, 46.dp)

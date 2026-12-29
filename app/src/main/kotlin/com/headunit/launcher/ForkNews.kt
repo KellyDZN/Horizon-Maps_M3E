@@ -5,8 +5,8 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top; [NAME] is the version people see.
  */
 object ForkNews {
-    const val NUMBER = 26
-    const val NAME = "0.9.1"
+    const val NUMBER = 27
+    const val NAME = "0.9.2"
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -17,6 +17,12 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("29.12.2026", "Feinschliff", "Fine tuning", listOf(
+            Item("route", "Ehrliche Routenzeiten" to "Alle Routen bekommen ihre Zeit jetzt vom selben Dienst. Fast gleiche Wege unterscheiden sich nicht mehr um eine halbe Stunde.", "Honest route times" to "All routes now get their time from the same service. Nearly the same way no longer differs by half an hour."),
+            Item("speed", "Tachofarben" to "Bis zum Limit in deiner Theme-Farbe, darüber gelb-orange und ab 21 km/h darüber rot.", "Speedometer colours" to "In your theme's colour up to the limit, amber over it and red from 21 km/h over it."),
+            Item("palette", "Neue Schilder auf der Karte" to "Staus als dunkle Kapsel mit Auto und Minuten, Ampeln als schmale Kapsel. Der Rand der Lava-Route folgt dem Verlauf.", "New signs on the map" to "Queues as dark pills with a car and the minutes, traffic lights as slim capsules. The edge of the Lava route follows its colours."),
+            Item("fix", "Behoben" to "Beim Routenwechsel in der Demo bleibt die Linie da. Die Vibration ist aus (Schalter unter Design), der Tankstopp ist weg, und das offene Wetter ist dunkler.", "Fixed" to "The line stays when the route changes in the demo. The buzz is off (a switch under Design), the fuel stop is gone, and the opened weather is darker."),
+        )),
         Release("29.12.2026", "Lava", "Lava", listOf(
             Item("palette", "Lava-Theme" to "Unter Design und bei den Kartenfarben: Ringe, Knöpfe, Leiste und Route leuchten von Violett bis Gelb. Stau hebt sich rot mit weißem Rand ab.", "Lava theme" to "With the app colours and the map colours: rings, buttons, the bar and the route glow from violet to yellow. Queues stand out in red with a white edge."),
             Item("star", "Neues App-Icon" to "Landstraße, Start und Ziel oder Kartenblick, immer im Verlauf deines Themes. Es wechselt, sobald du die App verlässt.", "A new app icon" to "Country road, start and finish or map view, always in your theme's colours. It changes when you leave the app."),

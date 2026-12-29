@@ -390,6 +390,30 @@ object MapboxRest {
         return JSONObject(body).optJSONArray("routes")?.optJSONObject(0)?.optDouble("duration", -1.0)?.takeIf { it > 0 }
     }
 
+    /**
+     * How long [r] (another service's route) takes by Mapbox's reckoning, the share of [RealTimes] with it: asked for through points
+     * along it, each with the way the road runs there, so a motorway's other side isn't taken. Null when that comes out as another road.
+     */
+    fun timeAlong(token: String, r: Route, departAtMs: Long): Double? {
+        if (token.isBlank() || r.pts.size < 2) return null
+        val n = (r.len / 25_000.0).toInt().coerceIn(3, 18)
+        val at = (1..n).map { k -> val want = r.len * k / (n + 1); r.cum.indexOfFirst { it >= want }.coerceIn(1, r.pts.size - 1) }.distinct()
+        val pts = listOf(r.pts.first()) + at.map { r.pts[it] } + r.pts.last()
+        val coords = pts.joinToString(";") { String.format(java.util.Locale.US, "%.6f,%.6f", it.lon, it.lat) }
+        val ways = listOf("") + at.map { "${((Geo.bearing(r.pts[it - 1], r.pts[it]) + 360.0) % 360.0).toInt()},40" } + ""
+        val dep = if (departAtMs > 0) "&depart_at=" + enc(java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(departAtMs))) else ""
+        val o = JSONObject(get("$API/directions/v5/mapbox/driving-traffic/$coords?overview=full&geometries=polyline&steps=false&alternatives=false&annotations=duration,distance" +
+            "&waypoints=0%3B${pts.size - 1}&bearings=${enc(ways.joinToString(";"))}&access_token=${enc(token)}$dep" + Vehicle.mapbox(), 6000, 6000))
+        val x = o.optJSONArray("routes")?.optJSONObject(0) ?: return null
+        val len = x.optDouble("distance", 0.0); val dur = x.optDouble("duration", 0.0)
+        if (dur <= 0.0 || Math.abs(len - r.len) > r.len * 0.015 + 400.0) return null
+        val cum = arrayListOf(0.0); val secs = ArrayList<Double>(); val legs = x.optJSONArray("legs") ?: return null
+        for (l in 0 until legs.length()) { val a = legs.optJSONObject(l)?.optJSONObject("annotation") ?: return null
+            val d = a.optJSONArray("distance") ?: return null; val t = a.optJSONArray("duration") ?: return null
+            for (i in 0 until minOf(d.length(), t.length())) { cum += cum.last() + d.optDouble(i, 0.0); secs += t.optDouble(i, 0.0) } }
+        return RealTimes.timed(dur, cum.toDoubleArray(), secs.toDoubleArray(), maxOf(r.tripLen, r.len), Vehicle.topMs())
+    }
+
     private fun routesWith(token: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>,
                            headingDeg: Double, quick: Boolean, leftHand: Boolean, pointEx: String): List<Route> {
         val pts = listOf(from) + via + listOf(to)

@@ -42,6 +42,10 @@ object RealTimes {
         }
     }
 
+    /** A whole drive of [secs] known by its stretches ([cum], [each]), with the shares. */
+    fun timed(secs: Double, cum: DoubleArray, each: DoubleArray, len: Double, top: Double = 0.0): Double =
+        if (!on) secs else secs + stretches(cum, each, len, top).sum() - each.sum()
+
     /** [r] with these times. [trip]: the length of the whole trip when this is the rest of one, so the share doesn't melt on the way. */
     fun apply(r: Route, trip: Double = 0.0, keep: Double = 0.0): Route {
         if (!on || r.realK > 0.0 || r.time <= 0.0 || r.len <= 0.0) return r

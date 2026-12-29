@@ -58,4 +58,10 @@ class RealTimesTest {
 
     /** Applied once only. */
     @Test fun notTwice() { val r = RealTimes.apply(route(100 to 120.0)); assertTrue(RealTimes.apply(r) === r) }
+
+    /** A road timed on its own comes out as the same route timed as a whole. */
+    @Test fun aRoadOnItsOwnGetsTheSameShare() {
+        val r = route(60 to 80.0, 500 to 125.0)
+        assertEquals(RealTimes.apply(r).time, RealTimes.timed(r.time, r.cum, r.segmentTimes, r.len), 0.01)
+    }
 }

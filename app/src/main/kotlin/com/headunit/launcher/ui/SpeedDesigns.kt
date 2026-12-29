@@ -69,12 +69,8 @@ private fun speedState(engine: NavEngine, k: Double): SpeedState {
     val sp = shownSpeed(engine) ?: 0.0
     val estimated = shownEstimated(engine)
     val ratio = if (lim != null && lim > 0 && !estimated) (sp / lim).toFloat() else 0f
-    val over = shownOver(engine) || ratio > 1.04f
-    val color = when {
-        over -> Bad
-        ratio >= 0.9f -> lerp(Warn, Bad, ((ratio - 0.9f) / 0.14f).coerceIn(0f, 1f))
-        else -> c.accent
-    }
+    val zone = speedZone(engine); val over = zone == 2
+    val color = if (over) Bad else if (zone == 1) Warn else c.accent
     val full = if (lim != null && lim > 0) lim else 33.3
     return SpeedState("${Math.round(sp * k)}", if (engine.imperial) "mph" else "km/h",
         lim?.let { (Math.round(it * k / 5.0) * 5).toInt() }, estimated, over, (sp / full).toFloat().coerceIn(0f, 1f), color, sp, lim ?: 0.0, ratio)
@@ -108,7 +104,7 @@ internal fun SpeedDesign(engine: NavEngine, style: String, k: Double) {
 
 /**
  * The arc: a thick bar with a darker edge, light from above and a fine shine, in a groove; the limit on a plate in its gap. In your
- * colour, amber close to the limit, red over it, the plate too. [duo]: a thinner one inside it for the average, with a white dot.
+ * colour up to the limit, amber over it, red from 21 km/h over it, the plate too. [duo]: a thinner one inside it for the average, with a white dot.
  */
 @Composable
 private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
@@ -118,7 +114,7 @@ private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
     val top = if (s.full > 0) s.full * 1.25 else 150 / 3.6
     val frac by animateFloatAsState((s.speed / top).toFloat().coerceIn(0f, 1f), tween(350), label = "arc")
     val inner by animateFloatAsState(((avg ?: 0.0) / top).toFloat().coerceIn(0f, 1f), tween(700), label = "avg")
-    val ink by animateColorAsState(if (s.over) Bad else if (s.ratio >= 0.95f) Warn else c.accent, tween(300), label = "arcCol")
+    val ink by animateColorAsState(s.color, tween(300), label = "arcCol")
     val face = remember(surface, dark) { Brush.verticalGradient(listOf(lerp(surface, c.text, if (dark) 0.055f else 0.0f), surface, lerp(surface, Color.Black, if (dark) 0.3f else 0.06f))) }
     val rim = remember(surface, dark) { Brush.verticalGradient(listOf(lerp(surface, c.text, 0.24f), lerp(surface, c.text, 0.11f), lerp(surface, c.text, 0.05f))) }
     val groove = lerp(surface, Color.Black, if (dark) 0.5f else 0.16f); val bed = lerp(surface, c.text, if (dark) 0.035f else 0.05f); val lip = lerp(surface, c.text, 0.13f)
@@ -136,7 +132,7 @@ private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
             val body = Brush.verticalGradient(0f to lerp(ink, Color.White, 0.2f), 0.55f to ink, 1f to lerp(ink, Color.Black, 0.22f)); val edge = lerp(Color.Black, ink, 0.42f); val shine = Color.White.copy(alpha = 0.34f)
             onDrawBehind {
                 val a = -135f + 270f * frac
-                if (frac > 0.004f) { dialArc(edge, -135f, a, r, w); dialArc(lavaRing(ink) ?: body, -135f, a, r, w - (if (duo) 2.8f else 3.2f)); dialArc(shine, -135f, a, r + w * 0.17f, 1.3f) }
+                if (frac > 0.004f) { dialArc(edge, -135f, a, r, w); dialArc(lavaCool(ink) ?: body, -135f, a, r, w - (if (duo) 2.8f else 3.2f)); dialArc(shine, -135f, a, r + w * 0.17f, 1.3f) }
                 if (duo && avg != null) {
                     val b = -135f + 270f * inner
                     dialArc(groove, -135f, b, 35.3f, 4.6f); dialArc(light, -135f, b, 35.3f, 2.8f)
@@ -219,13 +215,9 @@ private fun RoundDial(engine: NavEngine, s: SpeedState) {
     }
 }
 
-/** How far over the limit the ring of Design 2 is full and red: 21 km/h (13 mph). */
-private const val FULL_OVER_KMH = 21
-private const val FULL_OVER_MPH = 13
-
 /**
- * Design 2: a ring that fills with your speed, the limit in a small plate along the bottom. Blue below the limit, orange from the
- * limit on (not quite full yet), and full and red at 21 km/h over it.
+ * Design 2: a ring that fills with your speed, the limit in a small plate along the bottom. Blue below the limit, amber over the
+ * limit (not quite full yet), and full and red at 21 km/h over it.
  */
 @Composable
 private fun SignDial(engine: NavEngine, s: SpeedState) {
@@ -243,11 +235,10 @@ private fun SignDial(engine: NavEngine, s: SpeedState) {
     }
     // (by the figures shown, so the colour changes exactly when the number reaches the limit on the plate)
     val shown = s.text.toIntOrNull() ?: 0
-    val full = s.limit + if (engine.imperial) FULL_OVER_MPH else FULL_OVER_KMH
-    val far = shown >= full
+    val full = s.limit + if (engine.imperial) RED_OVER_MPH else RED_OVER_KMH
     val frac by animateFloatAsState((shown.toFloat() / full).coerceIn(0f, 1f), tween(350), label = "sign")
-    val ring by animateColorAsState(if (far) Color(0xFFE3262F) else if (shown >= s.limit) Color(0xFFFF9800) else c.accent, tween(300), label = "signCol")
-    Box(Modifier.size(104.dp).panel(10.dp, CircleShape, if (far) lerp(surface, Bad, 0.28f) else surface), contentAlignment = Alignment.Center) {
+    val ring by animateColorAsState(s.color, tween(300), label = "signCol")
+    Box(Modifier.size(104.dp).panel(10.dp, CircleShape, if (s.over) lerp(surface, Bad, 0.28f) else surface), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = 11.dp.toPx()
             val at = Offset(w / 2, w / 2); val sz = Size(size.width - w, size.height - w)

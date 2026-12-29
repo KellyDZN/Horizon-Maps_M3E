@@ -671,7 +671,8 @@ internal object PreferenceKeys {
     const val SEARCHWITH = "searchwith"
     const val SERVICESCARD = "servicescard"
     const val SKYWEATHER = "skyweather"
-    const val SMARTFUEL = "smartfuel"
+    /** A short buzz with taps, swipes and long presses. */
+    const val HAPTICS = "haptics"
     const val SMARTVOICE = "smartvoice"
     const val SNAPROAD = "snaproad"
     const val SPEEDRING = "speedring"

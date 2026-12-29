@@ -160,12 +160,12 @@ internal fun EvRow(engine: NavEngine) {
         val carPct = com.headunit.launcher.CarData.soc
         if (carPct != null) Text("$carPct% · " + L.t("from car"), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
         else {
-            StepPill("−", { setPct(-1) }, { engine.refreshEvPlan() })
+            StepPill("−", { setPct(-1) }, { })
             Text("$pct%", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
-            StepPill("+", { setPct(1) }, { engine.refreshEvPlan() })
+            StepPill("+", { setPct(1) }, { })
         }
         Text(L.t("Arrive with at least"), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 4.dp))
-        for (m in listOf(10, 20, 30)) Pill("$m%", minArr == m, { engine.prefs.put(PreferenceKeys.EV_MIN_ARRIVE, m); engine.refreshEvPlan() })
+        for (m in listOf(10, 20, 30)) Pill("$m%", minArr == m, { engine.prefs.put(PreferenceKeys.EV_MIN_ARRIVE, m) })
         val eco = engine.prefs.b(PreferenceKeys.ROUTE_ECO, false)
         Pill(if (eco) L.t("Eco route ✓") else L.t("Eco route"), eco, { engine.prefs.put(PreferenceKeys.ROUTE_ECO, !eco); engine.rerouteForSettings() })
     }
@@ -320,10 +320,8 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         if (openPart == "stops") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) { stopsPart() }
     }
-    // electric: the battery now, the least you want to arrive with, and the eco route; a charging stop is then suggested
-    // below if the trip needs one
+    // electric: the battery now, the least you want to arrive with, and the eco route
     if (ev && driving) EvRow(engine)
-    if (driving) FuelSuggestionRow(engine)
     // landscape: everything in one row. Portrait (narrow): destination on top, the route choices across, Start underneath.
     val narrowP = conf.screenWidthDp < 720 || sideways
     val destPart: @Composable (Modifier) -> Unit = { m ->

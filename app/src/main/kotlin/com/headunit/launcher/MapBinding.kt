@@ -2635,27 +2635,19 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         else main0.post { lampsCentre = null; refreshLamps(true) }
     }
 
-    /**
-     * A traffic light the way Google Maps draws them on your route: a small, upright, dark-grey light with a crisp white outline,
-     * a soft shadow and three little lamps (red, amber, green), sitting right on the road. Drawn at 3x and shown small.
-     */
+    /** A traffic light: a slim, nearly black capsule with a fine grey line, and three lamps with a soft glow. Drawn at 4x and shown small. */
     private fun signalBitmap(): Bitmap {
-        val s = 3f
-        val bmp = Bitmap.createBitmap((30 * s).toInt(), (52 * s).toInt(), Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.scale(s, s)
-        val outer = RectF(4f, 3f, 26f, 47f)
-        // shadow just below, then the white outline, then the dark body
-        c.drawRoundRect(RectF(outer.left, outer.top + 2f, outer.right, outer.bottom + 2f), 8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40000000 })
-        c.drawRoundRect(outer, 8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
-        val inner = RectF(outer.left + 2.2f, outer.top + 2.2f, outer.right - 2.2f, outer.bottom - 2.2f)
-        c.drawRoundRect(inner, 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3C4043.toInt() })
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
-        val cx = (outer.left + outer.right) / 2f
-        val r = 4.2f
-        dot.color = 0xFFEA4335.toInt(); c.drawCircle(cx, 13.5f, r, dot)
-        dot.color = 0xFFFBBC04.toInt(); c.drawCircle(cx, 25f, r, dot)
-        dot.color = 0xFF34A853.toInt(); c.drawCircle(cx, 36.5f, r, dot)
+        val s = 4f
+        val bmp = Bitmap.createBitmap((28 * s).toInt(), (56 * s).toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); c.scale(s, s)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun capsule(inset: Float, col: Long) { p.color = col.toInt(); c.drawRoundRect(RectF(inset, inset, 28f - inset, 56f - inset), 14f - inset, 14f - inset, p) }
+        capsule(0f, 0xFF030405); capsule(2.2f, 0xFF8EA3AB); capsule(4f, 0xFF0A0B0B)
+        for ((i, col) in longArrayOf(0xFFFF4D4D, 0xFFFFC02E, 0xFF3DDC78).withIndex()) {
+            val y = 14f + 14f * i
+            p.color = col.toInt(); p.alpha = 52; c.drawCircle(14f, y, 7.2f, p)
+            p.alpha = 255; c.drawCircle(14f, y, 4.7f, p)
+        }
         return bmp
     }
 
@@ -3115,7 +3107,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineTranslateAnchor(com.mapbox.maps.extension.style.layers.properties.generated.LineTranslateAnchor.VIEWPORT), labelBelow)
         // the wide blurred glow under the route is one of the most expensive things to draw; the light map leaves it out
         val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.45f else 1.3f)).lineBlur(4.0)
-            .lineOpacity(if (im) 0.62 else 0.4).visibility(vis(mapDetail == "full"))
+            .lineOpacity(if (lavaOn) 0.0 else if (im) 0.62 else 0.4).visibility(vis(mapDetail == "full"))
         addL(st, glow, labelBelow); glowLayer = glow
         // a thin edge in the route's own colour, darker or lighter
         addL(st, ln("dl-route-casing", "dl-route").lineColor(routeEdge(im, dayLook))
@@ -3124,6 +3116,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // the Lava theme: its run of colours on the stretch ahead, and queues on it in red with a white edge, as red alone is lost there
         addS(st, GeoJsonSource.Builder("dl-lava").featureCollection(lavaFeat()).lineMetrics(true).build())
         val hot = lavaOn
+        // (its edge in the same run, a shade darker or lighter like the edge of any other route)
+        addL(st, ln("dl-lava-case", "dl-lava").lineWidth(routeW(if (im) 1.22f else 1.06f)).lineGradient(lavaGradient(true)), labelBelow)
         addL(st, ln("dl-lava-line", "dl-lava").lineWidth(routeW(if (im) 1.0f else 0.85f)).lineGradient(lavaGradient()), labelBelow)
         val slow = Expression.fromRaw("[\">=\",[\"to-number\",[\"get\",\"sev\"],0],0.9]")
         addL(st, ln("dl-lava-edge", "dl-route").filter(slow).lineColor("#FFFFFF").lineWidth(routeW(if (im) 1.34f else 1.16f)).visibility(vis(hot)), labelBelow)
@@ -3140,7 +3134,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // tunnels on the route: the line turns dashed and see-through there (pale dashes over it)
         addS(st, GeoJsonSource.Builder("dl-tunnels").featureCollection(FeatureCollection.fromFeatures(tunnelLines.filter { it.size >= 2 }.map { line(it) })).build())
         addL(st, ln("dl-tunnel-dash", "dl-tunnels").lineCap(LineCap.BUTT).lineColor(if (dayLook) "#EEF2F7" else "#2B3150")
-            .lineWidth(routeW(if (im) 1.55f else 1.3f)).lineOpacity(0.6).lineDasharray(listOf(0.9, 1.1)), labelBelow)
+            .lineWidth(routeW(if (im) 1.0f else 0.85f)).lineOpacity(0.32).lineDasharray(listOf(0.9, 1.1)), labelBelow)
         // sharp bends: the route goes yellow with black chevrons through them, like the warning sign (from zoom 12)
         addImg(st, "dl-bend-chev", bendChevronBitmap())
         addS(st, GeoJsonSource.Builder("dl-bends").featureCollection(FeatureCollection.fromFeatures(bendLines.filter { it.size >= 2 }.map { line(it) })).build())
@@ -3218,7 +3212,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
             // (a tall, narrow picture: a bit narrower than the round signs, so it isn't taller than them by much)
             .iconSize(sized("dl-signals") { signSize("dl-signal", 16.0 * lightScale * carBoost, routeMin = lightScale >= 1.0) })
-            .iconAnchor(IconAnchor.BOTTOM))
+            // (lying on the road, as the limit signs do)
+            .iconAnchor(IconAnchor.CENTER))
         // speed cameras, roadworks and closures on the route
         for ((kind, nm) in hazardNames.withIndex()) addImg(st, nm, hazardBitmap(kind))
         for (b in 1..10) addImg(st, "dl-hzb-$b", badgeBitmap(b))
@@ -4519,7 +4514,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
     private fun hideRoute(on: Boolean) {
         val st = style ?: return
-        for (id in listOf("dl-route-shadow", "dl-route-glow", "dl-route-casing", "dl-route-line", "dl-route-xray", "dl-turn-soft", "dl-turn-case", "dl-turn-line", "dl-turn-head", "dl-lava-line", "dl-lava-edge", "dl-lava-jam")) try {
+        for (id in listOf("dl-route-shadow", "dl-route-glow", "dl-route-casing", "dl-route-line", "dl-route-xray", "dl-turn-soft", "dl-turn-case", "dl-turn-line", "dl-turn-head", "dl-lava-case", "dl-lava-line", "dl-lava-edge", "dl-lava-jam")) try {
             if (!st.styleLayerExists(id)) continue
             if (on) { if (id !in routeAside) { routeAside[id] = st.getStyleLayerProperty(id, "visibility").value.contents as? String ?: "visible"; st.setStyleLayerProperty(id, "visibility", Value.valueOf("none")) } }
             else routeAside[id]?.let { st.setStyleLayerProperty(id, "visibility", Value.valueOf(it)) }
@@ -6289,20 +6284,26 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var lavaWhole = false
     private fun lavaFeat(): FeatureCollection = if (lavaPts.size < 2 || !lavaOn) empty() else FeatureCollection.fromFeature(line(lavaPts))
     /** The run along the line: to the goal's light yellow for a [lavaWhole] route, else back into the route's own colour at its end. */
-    private fun lavaGradient(): Expression {
+    private fun lavaGradient(edge: Boolean = false): Expression {
+        val light = prefs.s(PreferenceKeys.ROUTE_EDGE, "dark") == "light"
+        fun col(c: Int): Expression { if (!edge) return Expression.color(c)
+            fun ch(v: Int) = if (light) v + ((255 - v) * 0.62f).toInt() else (v * 0.62f).toInt()
+            return Expression.color(android.graphics.Color.rgb(ch(android.graphics.Color.red(c)), ch(android.graphics.Color.green(c)), ch(android.graphics.Color.blue(c)))) }
         val args = ArrayList<Expression>(); args += Expression.linear(); args += Expression.lineProgress()
         val n = LavaTone.stops.size; val end = if (lavaWhole) 1.0 else 0.9
-        LavaTone.stops.forEachIndexed { i, c -> args += lit(end * i / (n - 1)); args += Expression.color(c) }
-        if (!lavaWhole) { args += lit(1.0); args += Expression.color(LavaTone.ACCENT) }
+        LavaTone.stops.forEachIndexed { i, c -> args += lit(end * i / (n - 1)); args += col(c) }
+        if (!lavaWhole) { args += lit(1.0); args += col(LavaTone.ACCENT) }
         return Expression.interpolate(*args.toTypedArray())
     }
+    private fun lavaColours() { val st = style ?: return
+        for (id in listOf("dl-lava-case", "dl-lava-line")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-gradient", lavaGradient(id == "dl-lava-case")) }
     /** The stretch that has the colours; [whole]: a route looked at as a whole. Empty: none. */
     fun setLava(pts: List<LL>, whole: Boolean) {
         if (pts.isEmpty() && lavaPts.isEmpty()) return
         lavaPts = pts
         val turn = whole != lavaWhole; lavaWhole = whole
         main0.post { try {
-            if (turn && style?.styleLayerExists("dl-lava-line") == true) style?.setStyleLayerProperty("dl-lava-line", "line-gradient", lavaGradient())
+            if (turn) lavaColours()
             src("dl-lava")?.featureCollection(lavaFeat())
         } catch (e: Throwable) { } }
     }
@@ -6319,7 +6320,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
                 if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(
                     routeEdge(im, day)))
-                pinsChanged(); lightTurn()
+                pinsChanged(); lightTurn(); lavaColours()
+                if (st.styleLayerExists("dl-route-glow")) st.setStyleLayerProperty("dl-route-glow", "line-opacity", Value.valueOf(if (lavaOn) 0.0 else if (im) 0.62 else 0.4))
                 for (id in listOf("dl-lava-edge", "dl-lava-jam")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "visibility", Value.valueOf(if (lavaOn) "visible" else "none"))
                 src("dl-lava")?.featureCollection(lavaFeat())
             } catch (e: Throwable) { }
@@ -6747,33 +6749,37 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         s.featureCollection(FeatureCollection.fromFeatures(fs))
     }
 
-    /** A rounded pill with a white edge, "+N min" in white, red for heavy traffic and amber for slow (dimmer for another route). */
+    /**
+     * The time a queue adds, at its start: a nearly black pill with a car and an edge in amber (slow) or red (heavy), quieter on a route
+     * not picked, with a point down to the road.
+     */
     private fun jamBitmap(p: JamPin): Bitmap {
-        val dm = mapView.resources.displayMetrics
-        val d = dm.density
+        val dm = mapView.resources.displayMetrics; val d = dm.density
+        val col = if (p.heavy) (if (p.dim) 0xFFA84446 else 0xFFFF4D4D).toInt() else (if (p.dim) 0xFF9A6E22 else 0xFFFFB020).toInt()
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = LimitArt.face(ctx); textSize = 15f * d; color = if (p.dim) 0xFFB9BEC6.toInt() else android.graphics.Color.WHITE }
         val label = L.t("+{0} min", p.mins)
-        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 15f * d; typeface = android.graphics.Typeface.DEFAULT_BOLD; color = android.graphics.Color.WHITE
-        }
-        val w = text.measureText(label) + 22f * d
-        val h = 27f * d
-        val b = Bitmap.createBitmap((w + 6 * d).toInt(), (h + 7 * d).toInt(), Bitmap.Config.ARGB_8888)
+        val h = 32f * d; val ring = 3f * d; val tail = 7f * d; val car = 18f * d
+        val w = 10f * d + car + 6f * d + tp.measureText(label) + 13f * d
+        val b = Bitmap.createBitmap((w + 2 * ring).toInt(), (h + 2 * ring + tail).toInt(), Bitmap.Config.ARGB_8888)
         b.density = dm.densityDpi
-        val cv = android.graphics.Canvas(b)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val box = android.graphics.RectF(3 * d, 2 * d, 3 * d + w, 2 * d + h)
-        val rad = h / 2
-        paint.color = android.graphics.Color.argb(if (p.dim) 60 else 110, 0, 0, 0)
-        cv.drawRoundRect(android.graphics.RectF(box.left, box.top + 2 * d, box.right, box.bottom + 2 * d), rad, rad, paint)
-        paint.color = android.graphics.Color.WHITE
-        cv.drawRoundRect(box, rad, rad, paint)
-        val fill = if (p.heavy) (if (p.dim) "#B0484B" else "#E5484D") else (if (p.dim) "#9A6A1C" else "#E08A00")
-        paint.color = android.graphics.Color.parseColor(fill)
-        val inset = 2f * d
-        cv.drawRoundRect(android.graphics.RectF(box.left + inset, box.top + inset, box.right - inset, box.bottom - inset), rad - inset, rad - inset, paint)
-        if (p.dim) text.alpha = 215
-        val fm = text.fontMetrics
-        cv.drawText(label, box.centerX() - text.measureText(label) / 2, box.centerY() - (fm.ascent + fm.descent) / 2, text)
+        val c = android.graphics.Canvas(b); val q = Paint(Paint.ANTI_ALIAS_FLAG); val r = RectF(ring, ring, ring + w, ring + h)
+        fun point(grow: Float) = Path().apply { moveTo(r.centerX() - 6 * d - grow, r.bottom - 2 * d); lineTo(r.centerX(), r.bottom + tail + grow); lineTo(r.centerX() + 6 * d + grow, r.bottom - 2 * d); close() }
+        q.color = 0xFF030405.toInt(); c.drawRoundRect(RectF(r).apply { inset(-ring, -ring) }, h, h, q); c.drawPath(point(ring * 0.8f), q)
+        q.color = col; c.drawPath(point(0f), q); c.drawRoundRect(r, h / 2, h / 2, q)
+        val i = 2.3f * d; q.color = 0xFF0A0B0B.toInt(); c.drawRoundRect(RectF(r).apply { inset(i, i) }, h / 2 - i, h / 2 - i, q)
+        // the car, from the front (as in ui/BoldGlyphs)
+        c.save(); c.translate(r.left + 10f * d, r.centerY() - car / 2); c.scale(car / 24f, car / 24f)
+        q.color = col
+        val body = Path().apply {
+            fillType = Path.FillType.EVEN_ODD
+            moveTo(3.8f, 12f); lineTo(6f, 5.4f); lineTo(18f, 5.4f); lineTo(20.2f, 12f); lineTo(20.2f, 17f); lineTo(3.8f, 17f); close()
+            moveTo(7f, 11.2f); lineTo(17f, 11.2f); lineTo(15.9f, 7.8f); lineTo(8.1f, 7.8f); close()
+        }
+        c.drawPath(body, q)
+        q.style = Paint.Style.STROKE; q.strokeJoin = Paint.Join.ROUND; q.strokeCap = Paint.Cap.ROUND; q.strokeWidth = 1.6f; c.drawPath(body, q)
+        q.strokeWidth = 3.2f; c.drawLine(6.5f, 17f, 6.5f, 19.3f, q); c.drawLine(17.5f, 17f, 17.5f, 19.3f, q)
+        c.restore()
+        c.drawText(label, r.left + 16f * d + car, r.centerY() - (tp.ascent() + tp.descent()) / 2f, tp)
         return b
     }
 

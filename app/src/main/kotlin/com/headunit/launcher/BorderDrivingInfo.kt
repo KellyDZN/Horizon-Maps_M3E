@@ -81,16 +81,17 @@ internal data class BorderDrivingInfo(
 
 /** A separate, auto-cancelling notification so the ongoing navigation notification is never replaced. */
 internal object BorderCrossingNotifier {
-    private const val CHANNEL = "border_crossings"
+    private const val CHANNEL = "border_crossings_still"
     private const val ID = 389
 
     fun show(ctx: Context, info: BorderDrivingInfo) {
         try {
             val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {
+                manager.deleteNotificationChannel("border_crossings")
                 manager.createNotificationChannel(NotificationChannel(CHANNEL, "Country changes", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Speed-limit and emergency-number information when entering another country"
-                    setShowBadge(false)
+                    setShowBadge(false); enableVibration(false)
                 })
             }
             val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

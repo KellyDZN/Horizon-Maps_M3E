@@ -295,6 +295,7 @@ private fun DialDisc(right: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, 
                                 while (r < 0) {
                                     val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                     if (ch == null) r = 2
+                                    else if (ch.isConsumed) r = 2 // (taken by the system, for a screenshot say: neither a tap nor held)
                                     else { moved += ch.positionChange(); val up = !ch.pressed; ch.consume(); if (up) r = 0 else if (moved.getDistance() > slop) r = 1 }
                                 }
                                 r

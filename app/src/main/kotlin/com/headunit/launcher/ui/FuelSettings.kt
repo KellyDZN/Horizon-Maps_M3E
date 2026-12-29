@@ -130,8 +130,7 @@ internal fun FuelPage(prefs: Prefs, engine: NavEngine) {
             Bar(L.t("Fuel price"), (v ?: 165.0).toFloat().coerceIn(100f, 260f), 100f..260f, { x -> if (v == null && x == 165) "–" else formatMoney(prefs, x / 100.0) + " / l" }) { prefs.put(PreferenceKeys.FUELPPL, it.toString()) } }
         else SFieldItem(L.t("Fuel price") + " (${cur.currencyCode})", price, number = true) { s -> prefs.put(PreferenceKeys.FUELPPL, s.filter { it.isDigit() || it == '.' || it == ',' }.take(7)) }
     }
-    Tiles(prefs.tile(L.t("Fuel stop on the way"), BoldGlyphs.fuel, PreferenceKeys.SMARTFUEL, true, L.t(if (mi) "Over about 95 miles" else "Over about 150 km"), "Fuel stop on the way"),
-        prefs.tile(L.t("Live fuel cost"), DriveGlyphs.toll, PreferenceKeys.LIVE_FUEL, false, L.t("On the trip card and when you arrive"), "Live fuel cost"))
+    Tiles(prefs.tile(L.t("Live fuel cost"), DriveGlyphs.toll, PreferenceKeys.LIVE_FUEL, false, L.t("On the trip card and when you arrive"), "Live fuel cost"))
     PageTitle(L.t("Fuel prices"))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))) {
         KeyRow(BoldGlyphs.fuel, "Tankerkönig", L.t("Live prices in Germany"), prefs.s(PreferenceKeys.TANKERKOENIG_KEY, ""), "https://creativecommons.tankerkoenig.de", "Tankerkönig key (Germany)") { prefs.put(PreferenceKeys.TANKERKOENIG_KEY, it.trim()) }

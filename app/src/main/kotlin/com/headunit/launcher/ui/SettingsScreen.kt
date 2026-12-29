@@ -621,6 +621,7 @@ private fun ForkTheme(prefs: Prefs) {
             L.t("Rounded: its lower corners like its upper ones. No line: only this card goes without its outline")) { prefs.put(PreferenceKeys.BOTTOM_CARD, it) }
         SToggle(prefs, L.t("Map waits at junctions"), PreferenceKeys.CORNER_WAIT, true, L.t("The map and your arrow turn when you do. Off: they turn towards the next road just before the junction"))
         SToggle(prefs, L.t("Animations"), PreferenceKeys.ANIMATIONS, true, L.t("Springy Material 3 Expressive movement"))
+        SToggle(prefs, L.t("Vibrate on touch"), PreferenceKeys.HAPTICS, false)
     }
 }
 

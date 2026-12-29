@@ -194,16 +194,35 @@ fun shownEstimated(engine: com.headunit.launcher.NavEngine): Boolean = LocalSpee
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun shownCar(engine: com.headunit.launcher.NavEngine): Boolean = LocalSpeedDemo.current.let { if (it != null) it.car else engine.isCar }
 
-/** Speed colour that warms from white to amber as you near the limit (red once over it); null when there is no reason to tint. */
+/** From how far over the limit the speedometer is red: 21 km/h (13 mph). */
+const val RED_OVER_KMH = 21
+const val RED_OVER_MPH = 13
+
+/**
+ * How the speed stands to the limit, by the figures shown: 0 up to the limit (or with none, or only a guess), 1 over it, 2 far over it.
+ * Every speedometer takes its colour from this: the theme's, amber, red.
+ */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun speedZone(engine: com.headunit.launcher.NavEngine): Int {
+    val lim = shownLimit(engine) ?: return 0
+    val sp = shownSpeed(engine) ?: return 0
+    if (shownEstimated(engine) || lim <= 0) return 0
+    val k = if (engine.imperial) 2.23694 else 3.6
+    return com.headunit.launcher.NavigationPolicy.speedZone(Math.round(sp * k).toInt(), (Math.round(lim * k / 5.0) * 5).toInt(), if (engine.imperial) RED_OVER_MPH else RED_OVER_KMH)
+}
+
+/** The number's colour: amber over the limit, red far over it; null for the usual one. */
 @Composable
-fun speedTint(engine: com.headunit.launcher.NavEngine): Color? {
-    if (shownOver(engine)) return Bad
-    val lim = shownLimit(engine) ?: return null
-    val sp = shownSpeed(engine) ?: return null
-    if (shownEstimated(engine) || lim <= 0) return null
-    val r = (sp / lim).toFloat()
-    if (r < 0.85f) return null
-    return androidx.compose.ui.graphics.lerp(LocalVw.current.text, Warn, ((r - 0.85f) / 0.12f).coerceIn(0f, 1f))
+fun speedTint(engine: com.headunit.launcher.NavEngine): Color? = when (speedZone(engine)) { 2 -> Bad; 1 -> Warn; else -> null }
+
+/** Everything inside without the short buzz on taps, swipes and long presses, unless it's switched on. */
+@Composable
+fun QuietTouch(prefs: com.headunit.launcher.Prefs, content: @Composable () -> Unit) {
+    val own = androidx.compose.ui.platform.LocalHapticFeedback.current
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides if (prefs.b(com.headunit.launcher.PreferenceKeys.HAPTICS, false)) own else NoBuzz, content = content)
+}
+private object NoBuzz : androidx.compose.ui.hapticfeedback.HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) { }
 }
 
 @Composable

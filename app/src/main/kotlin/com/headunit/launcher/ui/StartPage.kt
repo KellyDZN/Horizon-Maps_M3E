@@ -357,8 +357,11 @@ private fun BoxScope.StartBody(engine: NavEngine, up: Boolean, on: () -> Float, 
             drawRoundRect(androidx.compose.ui.graphics.lerp(lit, dim, s), Offset(x, y), Size(a, d), CornerRadius(d / 2))
             drawRoundRect(androidx.compose.ui.graphics.lerp(dim, lit, s), Offset(x + a + g, y), Size(b, d), CornerRadius(d / 2))
         }
-        if (StartUi.wx) Box(Modifier.matchParentSize().zIndex(8.5f).background(Color.Black.copy(alpha = 0.45f)).clickable(remember { MutableInteractionSource() }, null) { shut++ })
-        CompositionLocalProvider(LocalDensity provides bar, LocalVw provides remember(c) { onCard(c) }) {
+        if (StartUi.wx) Box(Modifier.matchParentSize().zIndex(8.5f).background(Color.Black.copy(alpha = 0.62f)).clickable(remember { MutableInteractionSource() }, null) { shut++ })
+        // (folded a shade off the page like the other cards; open it lies over them, as dark as the page itself)
+        val lying = remember(c) { onCard(c) }
+        val wxBack by androidx.compose.animation.animateColorAsState(if (StartUi.wx) c.surface else lying.surface, label = "wx"); val wxTile by androidx.compose.animation.animateColorAsState(if (StartUi.wx) c.tile else lying.tile, label = "wxTile")
+        CompositionLocalProvider(LocalDensity provides bar, LocalVw provides lying.copy(surface = wxBack, tile = wxTile)) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(if (StartUi.wx) 9f else 1f)
                 .graphicsLayer { translationX = -StartUi.side * size.width; translationY = -(1f - on()) * 90f * u; alpha = on() }.padding(horizontal = 10.7.dp, vertical = 5.4.dp)) {
                 WeatherBar(engine, true, shut, { StartUi.wx = it }, settings)

@@ -29,7 +29,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Consumption", "", "Fuel", 11),
     SettingRef("Your fuel", "Diesel E10 Super", "Fuel", 11),
     SettingRef("Fuel price", "", "Fuel", 11),
-    SettingRef("Fuel stop on the way", "", "Fuel", 11),
+    SettingRef("Vibrate on touch", "", "App colours", 22),
     SettingRef("Live fuel cost", "", "Fuel", 11),
     SettingRef("Tankerkönig key (Germany)", "Fuel prices", "Fuel", 11),
     SettingRef("Text size", "", "Sizes", 13),

@@ -2,6 +2,9 @@ package com.headunit.launcher
 
 /** Pure navigation policies kept separate so their edge cases can be covered by local unit tests. */
 internal object NavigationPolicy {
+    /** 0 up to the limit, 1 over it, 2 from [red] over it (all in the unit shown). */
+    fun speedZone(speed: Int, limit: Int, red: Int): Int = if (limit <= 0 || speed <= limit) 0 else if (speed < limit + red) 1 else 2
+
     private val freeDriveSpeedPoints = doubleArrayOf(0.0, 3.0, 6.0, 11.0, 17.0, 24.0, 31.0, 40.0)
     private val freeDriveZoomPoints = doubleArrayOf(18.4, 18.25, 17.95, 17.45, 16.95, 16.45, 16.0, 15.7)
     private val routeSpeedPoints = doubleArrayOf(0.0, 4.0, 8.0, 11.0, 13.4, 17.0, 22.0, 27.0, 31.0, 36.0)

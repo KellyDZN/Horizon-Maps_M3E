@@ -35,7 +35,7 @@ internal val LavaAccent = Color(LavaTone.ACCENT)
 private const val STRIP = 256
 /** The colour at [t] (0..1) of the run. */
 private fun lavaAt(t: Float): Int { val x = t.coerceIn(0f, 1f) * (LavaTone.stops.size - 1); val i = x.toInt().coerceAtMost(LavaTone.stops.size - 2); return lerp(Color(LavaTone.stops[i]), Color(LavaTone.stops[i + 1]), x - i).toArgb() }
-private fun strip(from: Float): Bitmap = Bitmap.createBitmap(IntArray(STRIP) { lavaAt(from + (1f - from) * it / (STRIP - 1)) }, STRIP, 1, Bitmap.Config.ARGB_8888)
+private fun strip(from: Float, to: Float = 1f): Bitmap = Bitmap.createBitmap(IntArray(STRIP) { lavaAt(from + (to - from) * it / (STRIP - 1)) }, STRIP, 1, Bitmap.Config.ARGB_8888)
 private val whole by lazy { strip(0f) }
 // (from pink on: dark writing can be read on all of it)
 private val bright by lazy { strip(0.4f) }
@@ -61,6 +61,10 @@ private val bar by lazy { StripBrush(whole, Offset(0f, 0f), Offset(1f, 0f)) }
 /** For a ring in a square: violet low on the left, yellow on the right. */
 internal fun lavaRing(c: Color): Brush? = if (c == LavaAccent) ring else null
 private val ring by lazy { StripBrush(whole, Offset(0.06f, 0.73f), Offset(0.92f, 0.31f)) }
+
+/** The same for the speedometer, only from violet to pink: amber and red mean something there. */
+internal fun lavaCool(c: Color): Brush? = if (c == LavaAccent) cool else null
+private val cool by lazy { StripBrush(strip(0f, 0.42f), Offset(0.06f, 0.73f), Offset(0.92f, 0.31f)) }
 
 /** A road along [p] in the run of colours: put together from short pieces, each in its own colour. */
 internal fun DrawScope.lavaLine(p: List<Offset>, wide: Float) {

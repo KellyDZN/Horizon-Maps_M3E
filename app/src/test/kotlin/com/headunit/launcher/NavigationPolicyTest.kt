@@ -199,4 +199,11 @@ class NavigationPolicyTest {
         // a demo drive arrives on its simulated position
         assertTrue(NavigationPolicy.mayDeclareArrival(isCar = false, carConnected = true, simulating = true, navStartMs = 5_000L, liveFixAtMs = 0L))
     }
+
+    @Test
+    fun speedometerZones() {
+        val at = { v: Int -> NavigationPolicy.speedZone(v, 50, 21) }
+        assertEquals(listOf(0, 0, 1, 1, 2, 2), listOf(at(0), at(50), at(51), at(70), at(71), at(120)))
+        assertEquals(0, NavigationPolicy.speedZone(90, 0, 21))
+    }
 }
