@@ -212,7 +212,8 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     val browsing = openPart.isNotEmpty()
     // (also while a walking route is looked for after Walk was tapped, so the drive doesn't start meanwhile)
     // (and with Walk or Cycle chosen: those start only when Start is tapped)
-    val hold = arriveBy || engine.voiceHold || engine.flyingOver || engine.walkFinding || engine.tripMode != "drive" || engine.planned?.dest?.let { p -> engine.dest?.let { d -> Geo.dist(p.pos, d.pos) < 50.0 } } == true
+    // (nor while a stop is looked for, or when the time to leave is still to come)
+    val hold = arriveBy || engine.stopsEditor || engine.departAtMs > System.currentTimeMillis() + 90_000L || engine.voiceHold || engine.flyingOver || engine.walkFinding || engine.tripMode != "drive" || engine.planned?.dest?.let { p -> engine.dest?.let { d -> Geo.dist(p.pos, d.pos) < 50.0 } } == true
     val autoStart = engine.prefs.b(PreferenceKeys.AUTO_START_ROUTE, true)
     val countdownMs = engine.prefs.i(PreferenceKeys.AUTO_START_SECONDS, 10).coerceIn(3, 30) * 1000
     LaunchedEffect(engine.active, engine.routes, hold, autoStart, countdownMs, engine.tripMode, browsing) {
@@ -221,7 +222,6 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         progress.animateTo(1f, tween(countdownMs, easing = LinearEasing))
         if (!engine.stopMode && engine.tripMode == "drive") engine.beginNavigation()
     }
-    if (arriveBy) ArriveByDialog(engine) { arriveBy = false }
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     // a phone held sideways: too short for the panel across the bottom (it covered nearly all the map, GitHub), so it becomes a
     // column down the left with the route fitted beside it. (Head units are wider than 1000, so they keep the usual layout.)
@@ -247,8 +247,10 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     val look = routeLook(engine)
     if (look != "stock" && !engine.isCar && !sideways && conf.screenWidthDp < 720 && conf.screenHeightDp >= 560 && engine.nearbyKind == null) {
         RouteSheet(engine, look, progress, openPart, { openPart = it }) { arriveBy = true }
+        if (arriveBy) DepartSheet(engine) { arriveBy = false }
         return
     }
+    if (arriveBy) ArriveByDialog(engine) { arriveBy = false }
     val fmt = com.headunit.launcher.Clock.format()
     val baseMs = if (engine.departAtMs > 0) engine.departAtMs else System.currentTimeMillis()
     Column(

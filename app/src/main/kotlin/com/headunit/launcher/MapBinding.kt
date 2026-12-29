@@ -3015,7 +3015,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addS(st, GeoJsonSource.Builder("dl-hazards").featureCollection(empty()).build())
         addS(st, GeoJsonSource.Builder("dl-me").featureCollection(empty()).build())
         // the arrow at the next turn, drawn on the route; no simplification, so small shapes keep their corners
-        addS(st, GeoJsonSource.Builder("dl-turn").featureCollection(empty()).tolerance(0.1).build())
+        addS(st, GeoJsonSource.Builder("dl-turn").featureCollection(empty()).lineMetrics(true).tolerance(0.1).build())
         addS(st, GeoJsonSource.Builder("dl-turn-head").featureCollection(empty()).build())
         addS(st, GeoJsonSource.Builder("dl-lanes").featureCollection(empty()).build())
         // every lane arrow added now in one go (they're small), so nothing new is added to the map as you come up to a junction
@@ -3098,7 +3098,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, CircleLayer("dl-track-ends", "dl-track").inSlot(MID).filter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
             .circleRadius(7.0).circleStrokeWidth(2.0).circleStrokeColor("#FFFFFF").circleEmissiveStrength(1.0)
             .circleColor(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"end\"],1],\"#E24B4A\",\"#1D9E75\"]")))
-        addL(st, ln("dl-alts-line", "dl-alts").lineColor(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")).lineWidth(if (im) 8.0 else 7.0).lineOpacity(0.92), labelBelow)
+        addL(st, ln("dl-alts-line", "dl-alts").lineColor(altColour(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6"))).lineWidth(if (im) 6.5 else 6.0).lineOpacity(0.6), labelBelow)
+        // where the routes to choose from start
+        addS(st, GeoJsonSource.Builder("dl-start").featureCollection(startFeat()).build())
+        addL(st, CircleLayer("dl-start-dot", "dl-start").circleRadius(6.0).circleColor("#FFFFFF").circleStrokeWidth(3.5).circleStrokeColor("#0A1011").circlePitchAlignment(com.mapbox.maps.extension.style.layers.properties.generated.CirclePitchAlignment.VIEWPORT).circleEmissiveStrength(1.0))
         // other ways to go while driving: grey, under the route
         addL(st, ln("dl-live-alts-line", "dl-live-alts").lineColor(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")).lineWidth(routeW(0.75f)).lineOpacity(0.92), labelBelow)
         // stretches of the route to swap: dotted, over the other routes and under your own
@@ -3176,16 +3179,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             if (on == 1) lanesOnLayer = l
         }
         // Keep the entire turn arrow above the route x-ray (in Standard's top slot) and lane overlays; classic uses insertion order.
-        if (dayLook) addL(st, ln("dl-turn-soft", "dl-turn", TOP).lineColor("#16467A").lineWidth(routeW(1.62f)).lineBlur(routeW(0.3f)).lineOpacity(0.35).minZoom(13.0))
-        addL(st, ln("dl-turn-case", "dl-turn", TOP).lineColor("#16467A").lineWidth(routeW(1.28f)).minZoom(13.0))
-        addL(st, ln("dl-turn-line", "dl-turn", TOP).lineColor("#FFFFFF").lineWidth(routeW(1.08f)).minZoom(13.0))
-        addImg(st, "dl-turn-head-img", turnHeadBitmap(dayLook))
+        // the arrow at the next turn: the route itself grows lighter towards it, and its head grows out of the line
+        turnImgs.clear()
+        addL(st, ln("dl-turn-line", "dl-turn", TOP).lineWidth(routeW(if (im) 1.0f else 0.85f)).lineGradient(turnGradient()).minZoom(13.0))
         addL(st, SymbolLayer("dl-turn-head", "dl-turn-head").inSlot(TOP)
-            .iconImage("dl-turn-head-img").iconRotate(Expression.get("b"))
+            .iconImage(turnHeadImage(st)).iconRotate(Expression.get("b"))
             .iconRotationAlignment(IconRotationAlignment.MAP).iconPitchAlignment(IconPitchAlignment.MAP)
             .iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
-            // the head's base sits exactly on the end of the shaft, and grows with the zoom the same way the line does
-            .iconAnchor(IconAnchor.BOTTOM)
+            // (its middle sits on the end of the line, and it grows with the zoom the same way the line does)
+            .iconAnchor(IconAnchor.CENTER)
             .iconSize(zoomed(1.7, 10 to headSize(3f), 13 to headSize(6.5f), 15 to headSize(10f), 17 to headSize(16f), 19 to headSize(24f)))
             .minZoom(13.0))
         // street lamps (3D models, see StreetLamps below); and the road data used for lamps and road snapping
@@ -3227,6 +3229,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-lim", "dl-lim")
             .iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(false)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
+            // (the next limit stands beside the road, not on the route and its arrow)
+            .iconOffset(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"k\"],0],[\"literal\",[54,0]],[\"literal\",[0,0]]]"))
             // (the zoom has to be the outermost part: Mapbox refuses a zoom curve inside a case, and then the whole layer was
             // never added, so neither the speed limit sign on the route nor the lorry signs ever showed)
             .iconSize(sized("dl-lim") { limSizeExpr() }))
@@ -4105,7 +4109,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     /** The route's own colour, with no traffic on it. */
-    private fun routeBase(im: Boolean, day: Boolean): String = customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
+    private fun routeBase(im: Boolean, day: Boolean): String = pickCol ?: plainRoute(im, day)
+    private fun plainRoute(im: Boolean, day: Boolean): String = customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
         else if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF"
 
     private fun nearTraffic(hex: String): Boolean {
@@ -4258,20 +4263,24 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return Expression.interpolate(*args.toTypedArray())
     }
 
+    /** The look of the limit signs, see [LimitArt]. */
+    private var limLook = LimitArt.DEFAULT
+    fun setLimitLook(v: String) { main0.post { if (v != limLook) { limLook = v; pushLimits() } } }
+
     private fun pushLimits() {
         val st = style ?: return
         val s = src("dl-lim") ?: return
         try {
             val feats = ArrayList<Feature>()
             for ((p, text, over) in limits.take(60)) {
-                val id = "dl-lim-" + (if (over) "r-" else "w-") + text
+                val id = "dl-lim-$limLook-" + (if (over) "r-" else "w-") + text
                 if (limImgs.add(id)) addImg(st, id, limitBitmap(text, over))
                 feats += Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("img", id); it.addNumberProperty("k", 1) }
             }
             // the next speed limit change on the route: the main sign's own look, larger, with a white halo (it was too small,
             // and covered by the road names)
             speedChange?.let { (p, text) ->
-                val id = "dl-lim-sp-$limitBoard-$text"
+                val id = "dl-lim-sp-$limLook-$limitBoard-$text"
                 if (limImgs.add(id)) addImg(st, id, routeLimitBitmap(text, limitBoard))
                 feats += Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("img", id); it.addNumberProperty("k", 0) }
             }
@@ -4307,53 +4316,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             c.drawText(text, w / 2f, 42f * d, big)
             return bmp
         }
-        val size = (54f * d).toInt()
-        // marked with the map's own screen density, as it's drawn at it: left unmarked it took the phone's, so on the car screen (a
-        // lower density) the sign came out a fraction of its size (as the "what's here" card did, #240)
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        bmp.density = mapView.resources.displayMetrics.densityDpi * 2
-        val c = Canvas(bmp)
-        val cx = size / 2f; val cy = size / 2f - 1f * d
-        val halo = size / 2f - 1.5f * d
-        val r = halo - 3f * d
-        c.drawCircle(cx, cy + 1.5f * d, halo, p(0x55000000))
-        c.drawCircle(cx, cy, halo, p(0xFFFFFFFF.toInt()))
-        c.drawCircle(cx, cy, r, p(0xFF7A0A14.toInt()))
-        c.drawCircle(cx, cy, r * 0.965f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(0f, cy - r, 0f, cy + r, intArrayOf(0xFFFF5A5F.toInt(), 0xFFE0142B.toInt(), 0xFFB30C1F.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
-        })
-        val face = r * 0.74f
-        c.drawCircle(cx, cy, face + r * 0.03f, p(0x33000000))
-        c.drawCircle(cx, cy, face, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.RadialGradient(cx - face * 0.25f, cy - face * 0.35f, face * 1.5f,
-                intArrayOf(0xFFFFFFFF.toInt(), 0xFFF1F1F3.toInt(), 0xFFE1E2E6.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
-        })
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF111111.toInt(); textAlign = Paint.Align.CENTER; typeface = tf; letterSpacing = -0.03f
-            textSize = 2f * r * (if (n0 >= 100) 0.31f else 0.39f)
-        }
-        val b = android.graphics.Rect(); tp.getTextBounds(text, 0, text.length, b)
-        c.drawText(text, cx, cy - (b.top + b.bottom) / 2f, tp)
-        return bmp
+        return LimitArt.bitmap(54f * d, text, limLook, false, LimitArt.face(ctx)).also { it.density = mapView.resources.displayMetrics.densityDpi * 2 }
     }
 
-    /** A round limit sign: white with a red ring and the limit in black, or filled red when the lorry is over the limit. */
-    private fun limitBitmap(text: String, over: Boolean): Bitmap {
-        val n = 104
-        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val cx = n / 2f
-        fun p(col: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col }
-        c.drawCircle(cx, cx + 2f, 46f, p(0x55000000))
-        c.drawCircle(cx, cx, 46f, p(0xFFD93025.toInt()))
-        c.drawCircle(cx, cx, 36f, p(if (over) 0xFFFFE3E0.toInt() else 0xFFFFFFFF.toInt()))
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF202124.toInt(); textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textSize = if (text.length <= 4) 24f else if (text.length <= 5) 20f else 17f
-        }
-        c.drawText(text, cx, cx + tp.textSize * 0.36f, tp)
-        return bmp
-    }
+    /** A lorry's limit, red when the lorry is over it. */
+    private fun limitBitmap(text: String, over: Boolean): Bitmap = LimitArt.bitmap(94f, text, limLook, over, LimitArt.face(ctx))
 
     /** The purple eye badge for a number-plate camera. */
     private fun alprBitmap(): Bitmap {
@@ -4456,7 +4423,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     private fun pushRoute() {
         setLine(main)
-        src("dl-alts")?.featureCollection(FeatureCollection.fromFeatures(ArrayList(alts.filter { it.size >= 2 }.map { line(it) })))
+        src("dl-alts")?.featureCollection(FeatureCollection.fromFeatures(ArrayList(alts.withIndex().filter { it.value.size >= 2 }.map { (i, a) -> line(a).also { f -> altCols.getOrNull(i)?.let { f.addStringProperty("c", it) } } })))
+        try { src("dl-start")?.featureCollection(startFeat()) } catch (e: Exception) { }
     }
 
     private var hazards: List<Pair<LL, Int>> = emptyList()
@@ -5987,7 +5955,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val p = me
         val bmp = spriteBmp
         fun gone(x: android.view.View) { if (x.visibility != android.view.View.GONE) x.visibility = android.view.View.GONE }
-        if (p == null || style == null || driveOpen) { gone(v); gone(roadView); return }
+        if (p == null || style == null || driveOpen || pickLines.size > 1) { gone(v); gone(roadView); return }
         val pt = try { mbMap.pixelForCoordinate(Point.fromLngLat(p.lon, p.lat)).let { android.graphics.PointF(it.x.toFloat(), it.y.toFloat()) } } catch (e: Throwable) { return }
         // the road name: drawn at 2x and shown at half, its top a little below the locator (lower when the view is flatter)
         val rb = (roadView.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
@@ -6052,27 +6020,63 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** Icon size for the arrow head at a zoom where the route line is [w] map pixels wide: about 2.4 times the shaft's width. */
     private fun headSize(w: Float): Float = 2.4f * 1.28f * w * ROUTE_K / 196f
 
+    /** How light the arrow is by how near the turn is: a touch from afar, full close by. */
+    private val turnMix = floatArrayOf(0.42f, 0.56f, 0.7f, 0.85f, 1f)
+    private var turnNear = 0
+    private var turnTrim = 0.0
+    private val turnImgs = HashSet<String>()
+    private fun turnBase(): Int = android.graphics.Color.parseColor(routeBase(theme == "immersive", !nightStyle))
+
+    /** Clear at the start and lighter and lighter towards the head, over whatever colour the route has there. */
+    private fun turnGradient(): Expression {
+        val hi = SignArt.mix(turnBase(), android.graphics.Color.WHITE, 0.9f); val most = turnMix[turnNear]
+        val args = ArrayList<Expression>(); args += Expression.linear(); args += Expression.lineProgress()
+        for (i in 0..12) {
+            val t = i / 12.0; val u = minOf(1.0, t * 1.16)
+            args += lit(t); args += Expression.rgba(android.graphics.Color.red(hi).toDouble(), android.graphics.Color.green(hi).toDouble(), android.graphics.Color.blue(hi).toDouble(), Math.pow(u * u * (3 - 2 * u), 1.15) * most)
+        }
+        return Expression.interpolate(*args.toTypedArray())
+    }
+
+    /** The head for the light and the route colour now, made once for each. */
+    private fun turnHeadImage(st: Style): String {
+        val own = turnBase(); val id = "dl-turn-head-$turnNear-$own"
+        if (turnImgs.add(id)) addImg(st, id, turnHeadBitmap(SignArt.mix(own, SignArt.mix(own, android.graphics.Color.WHITE, 0.9f), turnMix[turnNear])))
+        return id
+    }
+
+    /** The arrow's light, and how much of its line is behind you ([gone], 0 to 1). Only sent to the map when it changes. */
+    fun setTurnNear(near: Int, gone: Double) {
+        val n = near.coerceIn(0, turnMix.size - 1); val g = Math.round(gone.coerceIn(0.0, 0.96) * 40) / 40.0
+        if (n == turnNear && g == turnTrim) return
+        main0.post {
+            val light = n != turnNear; turnNear = n; turnTrim = g
+            if (light) lightTurn()
+            trimTurn()
+        }
+    }
+    private fun trimTurn() { try { style?.setStyleLayerProperty("dl-turn-line", "line-trim-offset", Value.valueOf(listOf(Value.valueOf(0.0), Value.valueOf(turnTrim)))) } catch (e: Throwable) { } }
+    private fun lightTurn() {
+        val st = style ?: return
+        try {
+            if (st.styleLayerExists("dl-turn-line")) st.setStyleLayerProperty("dl-turn-line", "line-gradient", turnGradient())
+            if (st.styleLayerExists("dl-turn-head")) st.setStyleLayerProperty("dl-turn-head", "icon-image", Value.valueOf(turnHeadImage(st)))
+        } catch (e: Throwable) { }
+    }
+
     /**
-     * The head of the turn arrow, pointing up, with its flat base along the bottom edge so it joins the shaft as one piece:
-     * white with the same dark edge as the shaft, slightly rounded. Drawn at 1:1 map pixels (200 wide).
+     * The head of the turn arrow, pointing up, round the middle of the picture: rounded, in [col], with a dark edge that sets it off
+     * from the route going on under it. One unit is a twentieth of the route's width.
      */
-    private fun turnHeadBitmap(day: Boolean): Bitmap {
-        // the triangle is 196 wide inside a 220 wide picture, leaving room round it for the soft halo; its base is the bottom edge
-        val b = Bitmap.createBitmap(220, 162, Bitmap.Config.ARGB_8888)
+    private fun turnHeadBitmap(col: Int): Bitmap {
+        val n = 184; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         b.density = android.util.DisplayMetrics.DENSITY_DEFAULT
-        val c = Canvas(b)
-        val ox = 12f; val top = 12f; val bot = 162f
-        // the dark edge matches the shaft's: the shaft's edge is 0.1 of a route width each side, and the head is 3.07 route widths across
-        val edgeW = 196f / 3.072f * 0.1f * 1.4f
-        val outer = Path().apply { moveTo(ox + 98f, top); lineTo(ox + 196f, bot); lineTo(ox, bot); close() }
-        if (day) c.drawPath(outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x5916467A; style = Paint.Style.STROKE; strokeWidth = 12f; strokeJoin = Paint.Join.ROUND
-            pathEffect = android.graphics.CornerPathEffect(30f); maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL)
-        })
-        c.drawPath(outer, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF16467A.toInt(); pathEffect = android.graphics.CornerPathEffect(30f) })
-        val inset = edgeW
-        val inner = Path().apply { moveTo(ox + 98f, top + inset * 1.8f); lineTo(ox + 196f - inset * 1.7f, bot); lineTo(ox + inset * 1.7f, bot); close() }
-        c.drawPath(inner, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); pathEffect = android.graphics.CornerPathEffect(24f) })
+        val c = Canvas(b); val u = 196f / 3.072f / 20f * 1.16f
+        c.translate(n / 2f, n / 2f); c.scale(u, u)
+        val tip = Path().apply { moveTo(-14.5f, 8.5f); quadTo(0f, 4f, 14.5f, 8.5f); lineTo(1.3f, -14.5f); quadTo(0f, -16.5f, -1.3f, -14.5f); close() }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL_AND_STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+        p.color = SignArt.mix(turnBase(), android.graphics.Color.BLACK, 0.82f); p.strokeWidth = 13.5f; c.drawPath(tip, p)
+        p.color = col; p.strokeWidth = 7f; c.drawPath(tip, p)
         return b
     }
 
@@ -6133,8 +6137,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setTurnArrow(path: List<LL>) {
         main0.post {
             turnPath = path
-            turnCut = if (path.size >= 2 && turnArrowsShown) path else null
-            try { setLine(main) } catch (e: Exception) { }
             try {
                 if (path.size < 2) { src("dl-turn")?.featureCollection(empty()); src("dl-turn-head")?.featureCollection(empty()); return@post }
                 // the shaft runs right to the end, where the head's flat base sits on it
@@ -6231,6 +6233,46 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     /** Recolours your route straight away when its colour is picked in Settings (#623). */
+    // ---- choosing a route: each in a colour of its own, the one picked bright, the others dimmed; a tap on one picks it ----
+    private var pickCol: String? = null
+    private var altCols: List<String> = emptyList()
+    private var pickLines: List<Pair<Int, List<LL>>> = emptyList()
+    var onPickTap: ((Int) -> Unit)? = null
+    private fun altColour(plain: String): Expression = Expression.fromRaw("[\"to-color\",[\"coalesce\",[\"get\",\"c\"],\"$plain\"]]")
+    private fun startFeat(): FeatureCollection = (if (pickLines.isEmpty()) null else main.firstOrNull())?.let { FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat))) } ?: empty()
+    /** The route's colour as the map draws it when none is being chosen. */
+    fun routeColour(): Int = android.graphics.Color.parseColor(plainRoute(theme == "immersive", !nightStyle))
+
+    /** The routes to choose from, by their numbers, and their colours; [active] is the one drawn as the route. Before [setRoute]. */
+    fun setPick(lines: List<List<LL>>, cols: List<Int>, active: Int) {
+        pickLines = lines.mapIndexed { i, l -> i to l }
+        val hex = lines.indices.map { CustomLook.hex(cols[it % cols.size]) }
+        altCols = hex.filterIndexed { i, _ -> i != active }
+        val own = hex.getOrNull(active)
+        if (own != pickCol) { pickCol = own; setRouteColour(); placeLocator() }
+    }
+    fun endPick() {
+        if (pickCol == null && pickLines.isEmpty()) return
+        pickLines = emptyList(); altCols = emptyList(); pickCol = null; alts = emptyList()
+        main0.post { try { pushRoute() } catch (e: Throwable) { } }
+        setRouteColour(); placeLocator()
+    }
+    /** The route to choose from under a finger at [sp], or null. */
+    private fun pickAt(sp: android.graphics.PointF): Int? {
+        var best: Int? = null; var bd = 34.0 * mapView.resources.displayMetrics.density
+        for ((i, l) in pickLines) {
+            if (l.size < 2) continue
+            val step = maxOf(1, l.size / 300); val px = pixels(l.filterIndexed { n, _ -> n % step == 0 } + l.last())
+            for (n in 0 until px.size - 1) {
+                val ax = px[n].x - sp.x; val ay = px[n].y - sp.y; val dx = px[n + 1].x - px[n].x; val dy = px[n + 1].y - px[n].y
+                val l2 = dx * dx + dy * dy; val t = if (l2 > 0) (-(ax * dx + ay * dy) / l2).coerceIn(0.0, 1.0) else 0.0
+                val d = Math.hypot(ax + dx * t, ay + dy * t)
+                if (d < bd - 0.5) { bd = d; best = i }
+            }
+        }
+        return best
+    }
+
     fun setRouteColour() {
         main0.post {
             try {
@@ -6239,7 +6281,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
                 if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(
                     routeEdge(im, day)))
-                pinsChanged()
+                pinsChanged(); lightTurn()
             } catch (e: Throwable) { }
         }
     }
@@ -6250,7 +6292,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         main0.post {
             val st = style ?: return@post
             for (id in listOf("dl-alts-line", "dl-live-alts-line")) try {
-                if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", Value.valueOf(c))
+                if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", if (id == "dl-alts-line") altColour(c) else Value.valueOf(c))
             } catch (e: Throwable) { }
         }
     }
@@ -7013,6 +7055,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     fun tapAt(sp: android.graphics.PointF): Boolean {
         chainAt(sp)?.let { i -> onChainTap?.invoke(i); return true }
+        if (pickLines.size > 1) { flyDone?.let { d -> flyDone = null; flyToken++; try { mapView.camera.cancelAllAnimators() } catch (e: Throwable) { }; d(); return true }; pickAt(sp)?.let { i -> onPickTap?.invoke(i) }; return true }
         parkAt(sp)?.let { i -> onParkTap?.invoke(i); return true }
         // a tap during the route fly-through skips straight to the overview
         flyDone?.let { d -> flyDone = null; flyToken++; try { mapView.camera.cancelAllAnimators() } catch (e: Throwable) { }; d(); return true }

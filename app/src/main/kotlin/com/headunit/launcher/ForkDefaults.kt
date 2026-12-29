@@ -29,6 +29,8 @@ internal object ForkDefaults {
         PreferenceKeys.ROUTE_EDGE to "dark",
         PreferenceKeys.LOCATOR to "m3e",
         PreferenceKeys.ARROW_SHAPE to "a",
+        PreferenceKeys.LIMIT_LOOK to LimitArt.DEFAULT,
+        PreferenceKeys.ROUTECHEVRONS to "false",
         PreferenceKeys.ARROW_EDGE to "15",
         PreferenceKeys.CAM_LOOK to "1",
         PreferenceKeys.SHOW_SOURCE to "true",

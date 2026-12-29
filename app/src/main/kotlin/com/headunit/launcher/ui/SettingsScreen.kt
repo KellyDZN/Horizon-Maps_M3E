@@ -509,8 +509,8 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
     }
     SGroup(L.t("Route line")) {
         CompositionLocalProvider(LocalFork provides true) { SChoice(L.t("Route edge"), listOf("dark" to L.t("Darker"), "light" to L.t("Lighter")), prefs.s(PreferenceKeys.ROUTE_EDGE, "dark")) { prefs.put(PreferenceKeys.ROUTE_EDGE, it) } }
-        SToggle(prefs, L.t("Turn arrow on the route"), "turnarrows", true, L.t("A white arrow through the next junction or roundabout"))
-        SToggle(prefs, L.t("Chevrons along the route"), "routechevrons", true, L.t("Small arrows along the line when zoomed in"))
+        SToggle(prefs, L.t("Turn arrow on the route"), "turnarrows", true, L.t("The route itself grows lighter into an arrow at the next turn"))
+        SToggle(prefs, L.t("Chevrons along the route"), "routechevrons", false, L.t("Small arrows along the line when zoomed in"))
     }
 }
 
@@ -657,6 +657,9 @@ private fun ForkHud(prefs: Prefs, engine: NavEngine) {
             SDesigns(L.t("Speedometer"), null,
                 listOf("arc" to L.t("Arc"), "duo" to L.t("With average"), "sign" to "Design 2"),
                 speedStyle(engine), SampleSize(158, 134, 190, 161), { prefs.put(PreferenceKeys.SPEED_STYLE, it) }) { MapGround(); SpeedSample(engine, it) }
+            SDesigns(L.t("Speed limit signs"), null,
+                listOf("u2a" to L.t("Dark line"), "u2b" to L.t("Dark line") + " · " + L.t("Capsule"), "u3a" to L.t("White edge"), "u3b" to L.t("White edge") + " · " + L.t("Capsule")),
+                prefs.s(PreferenceKeys.LIMIT_LOOK, com.headunit.launcher.LimitArt.DEFAULT), SampleSize(176, 176, 220, 220), { prefs.put(PreferenceKeys.LIMIT_LOOK, it) }) { LimitSample(it) }
             SDesigns(L.t("Curves on country roads"), L.t("The speed is a comfortable one worked out from the road's shape. Signs and the road itself come first"),
                 listOf("next" to L.t("Next curve"), "road" to L.t("Course of the road"), "off" to L.t("Off")),
                 bendStyle(prefs), SampleSize(140, 126, 150, 135), { prefs.put(PreferenceKeys.BEND_HUD, it) }) { if (it == "off") OffSample() else { MapGround(); BendSample(it) } }

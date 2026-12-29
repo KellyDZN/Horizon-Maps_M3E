@@ -127,9 +127,7 @@ fun AlertSign(a: AlertInfo, size: Dp) {
         when (a.kind) {
             "limit" -> {
                 val n = Regex("\\d+").find(a.text)?.value ?: ""
-                Box(Modifier.fillMaxSize().clip(CircleShape).background(Color.White).border(size * 0.09f, Bad, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(n, color = Color.Black, fontSize = (size.value * (if (n.length >= 3) 0.30f else 0.40f)).sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
+                LimitFace(n, if (com.headunit.launcher.LimitArt.capsule(limitLook())) size / 1.36f else size)
             }
             "stop" -> {
                 // a red octagon with a white rim and STOP across it
@@ -324,50 +322,37 @@ fun LimitSignFace(n: Int, board: String, size: Dp, modifier: Modifier = Modifier
     else Roundel(n, size, false, false, modifier, null)
 }
 
+/** A look to draw whatever is picked: set only round an example in the settings. */
+internal val LocalLimitLook = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
 @Composable
-private fun Roundel(n: Int, size: Dp, over: Boolean, estimated: Boolean, modifier: Modifier, onClick: (() -> Unit)?) {
-    Box(
-        modifier.graphicsLayer { alpha = if (estimated) 0.62f else 1f }.size(size).shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        // a real-looking roundel: a slightly domed white face, a thick red ring that's lighter at the top and deeper at the bottom,
-        // a thin dark rim round the outside and a fine shine across the top
-        Canvas(Modifier.fillMaxSize()) {
-            val r = this.size.minDimension / 2
-            val ctr = center
-            drawCircle(Color(0xFF7A0A14), r, ctr)
-            drawCircle(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFF5A5F), Color(0xFFE0142B), Color(0xFFB30C1F)), startY = ctr.y - r, endY = ctr.y + r), r * 0.965f, ctr)
-            val face = r * 0.74f
-            drawCircle(Color(0x33000000), face + r * 0.03f, ctr)
-            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(if (over) Color(0xFFFFE3E3) else Color.White, if (over) Color(0xFFFFC2C2) else Color(0xFFF1F1F3), if (over) Color(0xFFF3AFAF) else Color(0xFFE1E2E6)),
-                center = Offset(ctr.x - face * 0.25f, ctr.y - face * 0.35f), radius = face * 1.5f,
-            ), face, ctr)
-            drawArc(Color.White.copy(alpha = 0.35f), 200f, 140f, false, topLeft = Offset(ctr.x - r * 0.88f, ctr.y - r * 0.88f),
-                size = androidx.compose.ui.geometry.Size(r * 1.76f, r * 1.76f), style = Stroke(width = r * 0.05f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        }
-        // the number, drawn centred on the digits themselves: as text it sat a little high, as the line's space includes room
-        // below the digits for letters like g and y (karthikeyansr, #188). Sized from the sign, not the text-size setting.
-        val ink = if (estimated) 0xFF4A4A4A.toInt() else 0xFF111111.toInt()
-        Canvas(Modifier.fillMaxSize()) {
-            drawContext.canvas.nativeCanvas.apply {
-                val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = ink
-                    textAlign = android.graphics.Paint.Align.CENTER
-                    textSize = this@Canvas.size.minDimension * (if (n >= 100) 0.31f else 0.39f)
-                    typeface = if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 900, false)
-                        else android.graphics.Typeface.DEFAULT_BOLD
-                    letterSpacing = -0.03f
-                    setShadowLayer(2f, 0f, 1.5f, 0x33000000)
-                }
-                val t = n.toString()
-                val b = android.graphics.Rect()
-                tp.getTextBounds(t, 0, t.length, b)
-                drawText(t, center.x, center.y - (b.top + b.bottom) / 2f, tp)
-            }
+internal fun limitLook(): String = LocalLimitLook.current ?: com.headunit.launcher.LimitArt.look
+
+/** The limit sign itself, in the look picked in the settings (see LimitArt), [size] across as a disc. */
+@Composable
+internal fun LimitFace(text: String, size: Dp, modifier: Modifier = Modifier, hot: Boolean = false) {
+    val look = limitLook(); val art = com.headunit.launcher.LimitArt
+    val ctx = androidx.compose.ui.platform.LocalContext.current; val face = remember { art.face(ctx) }
+    Canvas(modifier.size(art.width(look, size.value).dp, art.height(look, size.value).dp)) {
+        art.draw(drawContext.canvas.nativeCanvas, 0f, 0f, size.toPx(), text, look, hot, face)
+    }
+}
+
+/** For the settings: the sign on the map's ground, large, small and too fast. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.LimitSample(look: String) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLimitLook provides look) {
+        MapGround()
+        androidx.compose.foundation.layout.Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+            LimitFace("50", 92.dp)
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { LimitFace("30", 40.dp); LimitFace("130", 40.dp); LimitFace("70", 40.dp, hot = true) }
         }
     }
+}
+
+@Composable
+private fun Roundel(n: Int, size: Dp, over: Boolean, estimated: Boolean, modifier: Modifier, onClick: (() -> Unit)?) {
+    Box(modifier.graphicsLayer { alpha = if (estimated) 0.62f else 1f }.shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)) { LimitFace("$n", size, hot = over) }
 }
 
 /**

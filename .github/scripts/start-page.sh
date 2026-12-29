@@ -76,19 +76,17 @@ for look in a1; do
     adb shell input swipe 300 $(at 500) 300 $(at 815) 400; sleep 2; adb shell input swipe 300 $(at 300) 600 $(at 200) 400; sleep 2; pic moved; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; pic movedup; adb shell input swipe 900 $(at 700) 200 $(at 700) 300; sleep 2; gone "swiped aside"; pic aside
   fi
 done
-want fuelppl 159; want customsaved '[{"name":"Test","base":"horizon","day":"","night":"{\"colours\":{\"land\":\"#101418\",\"water\":\"#1b3a5c\"},\"route\":\"#ff9a3d\"}","width":100}]'
-open_at() { adb shell am force-stop $P; want settingscat $1; fresh; tapdesc Settings; sleep 2; }
-open_at 0; gone "settings"; pic settings
-tapon "Colours, Font, Places, Zoom"; sleep 3; for n in 1 2 3; do adb shell input swipe 200 1700 200 900 300; sleep 1; done; tapon "Custom colours"; sleep 2; gone "own colours"; adb shell input swipe 200 1700 200 1000 400; sleep 2; pic colours; adb shell input keyevent 4; sleep 2
 burst() { for n in 1 2 3 4 5 6; do adb exec-out screencap -p > b$n.png; done; for n in 1 2 3 4 5 6; do cp b$n.png s.png; python3 -c "
 from PIL import Image; import base64
 im=Image.open('s.png').convert('RGB'); im=im.resize((300,int(im.height*300/im.width))); im.save('s.jpg',quality=50)
 b=base64.b64encode(open('s.jpg','rb').read()).decode()
 for i in range(0,len(b),3000): print('PIC $1$n %03d '%(i//3000)+b[i:i+3000])"; done; }
-tapon "Places, Routes, Drives"; sleep 1; adb shell input keyevent 4; sleep 3
-(sleep 1; adb shell input tap $at) & burst opn; wait; sleep 2; (sleep 1; adb shell input swipe 800 1500 420 1500 700) & burst swp; wait; sleep 2; gone "short swipe"; pic swiped; tapon "Places"; sleep 2
-(sleep 1; adb shell input keyevent 4) & burst cls; wait; sleep 2; tapon "Places, Routes, Drives"; sleep 2; gone "places page"; pic places; tapon "Add a place"; sleep 2; gone "place sheet"; pic sheet; adb shell input keyevent 4; sleep 2; tapon "Routes"; sleep 2; gone "routes page"; tapon "Drives"; sleep 2; gone "drives page"; pic drives; adb shell input keyevent 4; sleep 2
-tapon "Fuel"; sleep 2; gone "fuel page"; tapon "Audi A6 C6"; sleep 1; pic fuel; adb shell input swipe 200 1700 200 700 400; sleep 2; pic fuel2; adb shell input keyevent 4; sleep 2
-tapon "App colours, Sizes"; sleep 2; gone "design page"; tapon "Sizes"; sleep 2; gone "sizes page"; pic sizes; adb shell input keyevent 4; sleep 2
-adb shell input swipe 200 1500 200 900 300; sleep 1; tapon "Keys &amp; accounts, Offline maps, Backup, Language, Performance, Version"; sleep 2; gone "keys page"; pic keys; for n in 1 2 3; do adb shell input swipe 950 1500 150 1500 250; sleep 2; gone "system page $n"; done; pic language; adb shell input swipe 950 1500 150 1500 250; sleep 2; adb shell input swipe 950 1500 150 1500 250; sleep 2; gone "version page"; pic version
+adb shell am force-stop $P; want peek depart; fresh; gone "time to leave"; pic depart
+adb shell input swipe 350 1500 350 1380 300; sleep 3; gone "hour wheel"; adb shell input swipe 750 1550 750 1200 150; sleep 3; gone "minute wheel"; pic spun
+tapon "Arrive at"; tapon "Tomorrow"; tapon "Today"; sleep 1; gone "arriving and days"; pic days; tapon "Apply"; sleep 2; gone "applied"; pic applied
+adb shell am force-stop $P; want peek stops; fresh; gone "stops sheet"; pic stops; adb shell input keyevent 4; adb shell am force-stop $P; want peek ""
+want settingscat 0; fresh; tapdesc Settings; sleep 2; tapon "Navigation"; sleep 2; tapon "HUD"; sleep 3; gone "hud page"
+for n in 1 2 3 4 5 6 7 8 9; do adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "Speed limit signs" && break; adb shell input swipe 60 1800 60 1000 500; sleep 1; done
+adb shell input swipe 60 1500 60 1100 500; sleep 3; gone "limit signs"; pic signs; tapon "White edge"; sleep 2; gone "white edge"; pic signs2; adb shell input swipe 60 1000 60 1700 500; sleep 2; pic dials
+adb shell am force-stop $P; want forknews 0; adb shell am start -W -n $P/com.headunit.launcher.MainActivity > /dev/null; sleep 18; gone "news"; pic news
 echo "PAGE FINE"

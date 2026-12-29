@@ -3,14 +3,7 @@ package com.headunit.launcher.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -158,17 +151,21 @@ internal fun BoxScope.LiveButtonSample(look: String) {
     }
 }
 
-/** The card under the turn card while it has just begun, and the sheet. [topPx]: under the turn card. */
+/** Whether the card that says it has begun is up: for a few seconds, then only the green dot on the compass stays. */
 @Composable
-internal fun BoxScope.LiveLayer(engine: NavEngine, topPx: Float) {
-    val live = engine.live; val anim = AppLook.anim
-    val until = live.cardUntil
-    var card by remember { mutableStateOf(false) }
-    LaunchedEffect(until) { val left = until - System.currentTimeMillis(); card = left > 0; if (left > 0) { delay(left); card = false } }
-    AnimatedVisibility(card && live.on && topPx > 0f, Modifier.align(Alignment.TopCenter).zIndex(8f).offset { IntOffset(0, topPx.toInt()) }.padding(horizontal = 14.dp, vertical = 6.dp).widthIn(max = 560.dp),
-        enter = if (anim) fadeIn(tween(200)) + slideInVertically(spring(0.75f, 420f)) { -it / 2 } else EnterTransition.None, exit = if (anim) fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 2 } else ExitTransition.None) {
-        Status(live, RoundedCornerShape(24.dp), Modifier.fillMaxWidth().panel(10.dp, RoundedCornerShape(24.dp), LocalVw.current.surface.copy(alpha = 1f)).height(64.dp), null)
-    }
+internal fun liveCardUp(engine: NavEngine): Boolean {
+    val live = engine.live; val until = live.cardUntil
+    var up by remember { mutableStateOf(until > System.currentTimeMillis()) }
+    LaunchedEffect(until) { val left = until - System.currentTimeMillis(); up = left > 0; if (left > 0) { delay(left); up = false } }
+    return up && live.on
+}
+/** That card: the last one under the turn card, docked to it like the warnings. */
+@Composable
+internal fun LiveCard(engine: NavEngine, shape: Shape) = Status(engine.live, shape, Modifier.fillMaxWidth().panel(8.dp, shape, LocalVw.current.surface.copy(alpha = 1f)).height(64.dp), null)
+
+/** The sheet it's started from. */
+@Composable
+internal fun BoxScope.LiveLayer(engine: NavEngine) {
     if (LiveUi.sheet) Box(Modifier.matchParentSize().zIndex(60f)) { LiveSheet(engine) { LiveUi.sheet = false } }
 }
 
@@ -218,7 +215,7 @@ private fun LiveSheet(engine: NavEngine, gone: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 11.dp), Arrangement.spacedBy(4.dp)) {
                     MorphBox(if (ready || live.busy) c.accent else c.accent.copy(alpha = 0.35f).compositeOver(c.bg), 30.dp, Modifier.weight(1f).height(60.dp), {
                         if (live.on) { sendLink(ctx, engine); close() }
-                        else if (ready) { wrong = ""; live.start { w -> if (w == null) { live.cardUntil = System.currentTimeMillis() + 10_000L; sendLink(ctx, engine); close() } else { wrong = w; if (w == L.t("GitHub doesn't accept this key")) retry = true } } }
+                        else if (ready) { wrong = ""; live.start { w -> if (w == null) { live.cardUntil = System.currentTimeMillis() + 6_000L; sendLink(ctx, engine); close() } else { wrong = w; if (w == L.t("GitHub doesn't accept this key")) retry = true } } }
                     }, endCorner = if (live.on) 10.dp else 30.dp) {
                         if (live.busy) CircularProgressIndicator(Modifier.size(26.dp), color = accentInk(c), strokeWidth = 3.dp)
                         else Row(verticalAlignment = Alignment.CenterVertically) { Icon(BoldGlyphs.share, null, tint = accentInk(c), modifier = Modifier.size(24.dp)); Words(L.t("Share link"), 18.sp, accentInk(c), Modifier.padding(start = 10.dp)) }

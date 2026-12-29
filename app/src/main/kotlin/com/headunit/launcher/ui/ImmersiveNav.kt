@@ -1458,7 +1458,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         }
         }
         // ---- sharing live: its card under the turn card, and the sheet it's started from
-        Apart { if (!engine.isCar) LiveLayer(engine, if (cardBottomPx > 0f) cardBottomPx - boxTopPx else 0f) }
+        Apart { if (!engine.isCar) LiveLayer(engine) }
+        // (only for the check of each build, which has no map key and so no route: opens a sheet by itself)
+        Apart { val peek = engine.prefs.s("peek", ""); if (peek == "depart") DepartSheet(engine) { engine.prefs.put("peek", "") } else if (peek == "stops") LaunchedEffect(Unit) { engine.stopsEditor = true } }
         val mediaShow = mediaOn && com.headunit.launcher.MediaNow.showing() && !previewing && engine.arrival == null && engine.here == null &&
             engine.chain == null && !engine.chainBusy && !engine.itineraryOpen && !altFocus && !homeSheetUp && !routeSheet && !hudMin
         val tripW = with(dens) { tripWPx.toDp() }
@@ -1619,8 +1621,11 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         // (a phone held upright: a sheet along the bottom, over the trip card and as wide, lifted above the keyboard while you type)
         val stopsUp = engine.stopsEditor && engine.chain == null && !engine.chainBusy
         if (narrow) AnimatedVisibility(stopsUp, modifier = Modifier.align(Alignment.BottomCenter).zIndex(6f).imePadding(),
-            enter = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideInVertically(tween(300)) { it } + fadeIn(tween(160)) else androidx.compose.animation.EnterTransition.None,
-            exit = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.slideOutVertically(tween(220)) { it } + fadeOut(tween(200)) else androidx.compose.animation.ExitTransition.None) {
+            enter = if (!com.headunit.launcher.AppLook.anim) androidx.compose.animation.EnterTransition.None
+                // (choosing a route: it grows out of its button)
+                else if (previewing) androidx.compose.animation.scaleIn(springMenu(0.78f, 380f), 0.3f, androidx.compose.ui.graphics.TransformOrigin(0.75f, 0.84f)) + fadeIn(tween(130))
+                else androidx.compose.animation.slideInVertically(tween(300)) { it } + fadeIn(tween(160)),
+            exit = if (com.headunit.launcher.AppLook.anim) (if (previewing) androidx.compose.animation.scaleOut(tween(210), 0.4f, androidx.compose.ui.graphics.TransformOrigin(0.75f, 0.84f)) else androidx.compose.animation.slideOutVertically(tween(220)) { it }) + fadeOut(tween(200)) else androidx.compose.animation.ExitTransition.None) {
             StopsSheet(engine, Modifier.widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().heightIn(max = screenH * 0.76f).onSizeChanged { stopsPx = it.height }) { engine.stopsEditor = false }
         }
         else if (stopsUp)

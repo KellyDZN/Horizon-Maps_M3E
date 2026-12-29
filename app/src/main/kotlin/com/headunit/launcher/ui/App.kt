@@ -167,8 +167,10 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     remember { if (!prefs.b(PreferenceKeys.ARROW_MOVED, false)) { prefs.put(PreferenceKeys.ARROW_MOVED, true); if (prefs.s(PreferenceKeys.LOCATOR, "m3e") in listOf("model", "arrow", "flat") && prefs.s(PreferenceKeys.MODEL_SHAPE, "arrow") == "arrow") prefs.put(PreferenceKeys.LOCATOR, "m3e") } }
     val (locStyle, locColor) = prefs.locatorSpec()
     LaunchedEffect(locStyle, locColor) { map.setLocator(locStyle, locColor) }
-    val routeArrows = prefs.b(PreferenceKeys.ROUTECHEVRONS, true)
+    val routeArrows = prefs.b(PreferenceKeys.ROUTECHEVRONS, false)
     LaunchedEffect(routeArrows) { map.setRouteArrows(routeArrows) }
+    val limitLook = prefs.s(PreferenceKeys.LIMIT_LOOK, com.headunit.launcher.LimitArt.DEFAULT).takeIf { it in com.headunit.launcher.LimitArt.looks } ?: com.headunit.launcher.LimitArt.DEFAULT
+    LaunchedEffect(limitLook) { com.headunit.launcher.LimitArt.look = limitLook; map.setLimitLook(limitLook) }
     val mapFps = prefs.s(PreferenceKeys.MAP_FPS, "30").toIntOrNull() ?: 30
     LaunchedEffect(mapFps) { map.setMaxFps(mapFps) }
     // Settings > Map: how much detail, which colours, and where Mapbox's logo goes
@@ -296,7 +298,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     val customsRaw = prefs.s(PreferenceKeys.PLACES_CUSTOM, "")
     val homeRaw = prefs.s(PreferenceKeys.PLACE_HOME, ""); val workRaw = prefs.s("place_work", "")
     val savedScale = prefs.i(PreferenceKeys.SAVED_ICON_SIZE, 100).coerceIn(50, 250) / 100f
-    val favsSmall = engine.route != null && !engine.previewing
+    // (while a route is being chosen only the routes and the destination are on the map, nothing written over them)
+    val favsSmall = engine.route != null; val choosing = engine.previewing
     val savedOnMap = remember(favsOn, favsRaw, customsRaw, homeRaw, workRaw) {
         if (!favsOn) emptyList() else {
             val out = ArrayList<Triple<com.headunit.launcher.Place, String, String>>()
@@ -316,8 +319,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
         if (here == null) emptySet() else savedList.value.indices.filter { com.headunit.launcher.Geo.dist(savedList.value[it].first.pos, here) < 100.0 }.toSet()
     } }
     val savedShown = remember(savedOnMap, atPlaces) { savedOnMap.filterIndexed { i, _ -> i !in atPlaces } }
-    LaunchedEffect(savedShown, favsSmall, savedScale) {
-        map.setFavourites(savedShown.map { it.first.pos to it.second }, favsSmall, savedShown.map { it.third }, savedScale)
+    LaunchedEffect(savedShown, favsSmall, savedScale, choosing) {
+        if (choosing) map.setFavourites(emptyList(), true, emptyList(), savedScale) else map.setFavourites(savedShown.map { it.first.pos to it.second }, favsSmall, savedShown.map { it.third }, savedScale)
     }
     val savedNow = androidx.compose.runtime.rememberUpdatedState(savedShown)
     androidx.compose.runtime.DisposableEffect(map) {

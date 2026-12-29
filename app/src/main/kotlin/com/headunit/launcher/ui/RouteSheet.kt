@@ -6,7 +6,6 @@ import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -99,6 +97,11 @@ private class Choice(val i: Int, val r: Route, val name: String, val good: Boole
                      /** While driving: whether it's the one picked, and picking it (null: the engine's own choice of a route before setting off). */
                      val on: Boolean? = null, val pick: (() -> Unit)? = null)
 
+/** The colours of the routes to choose from, by their numbers, as on the map; null: the ones while driving. */
+private val LocalHues = androidx.compose.runtime.staticCompositionLocalOf<List<Color>?> { null }
+@Composable
+private fun hueOf(x: Choice): Color? = LocalHues.current?.let { it[x.i % it.size] }
+
 /** The colour of a kind of weather, dark enough to read on a light card. */
 @Composable
 private fun kindInk(kind: String) = hintLook(kind).tint.read()
@@ -106,7 +109,8 @@ private fun kindInk(kind: String) = hintLook(kind).tint.read()
 @Composable
 internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Animatable<Float, AnimationVector1D>, part: String, setPart: (String) -> Unit, arriveBy: () -> Unit) {
     val deep = deepVw(LocalVw.current)
-    CompositionLocalProvider(LocalVw provides deep) {
+    val hues = remember(engine.routes, engine.active, deep) { engine.routeHues().map { Color(it) } }
+    CompositionLocalProvider(LocalVw provides deep, LocalHues provides if (engine.routes.size > 1) hues else null) {
         val c = LocalVw.current
         val fill = c.surface.copy(alpha = 1f)
         val rs = engine.routes.take(3)
@@ -123,7 +127,7 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
         val swiping by remember { derivedStateOf { pager.isScrollInProgress } }
         LaunchedEffect(swiping) { if (swiping && part.isEmpty()) setPart("weather") }
         // back: closes what's open here first (the screen itself is closed by the map's own back, in ImmersiveNav)
-        androidx.activity.compose.BackHandler(enabled = part == "more" || part == "leave" || part == "stops" || part == "fun") { setPart("") }
+        androidx.activity.compose.BackHandler(enabled = part == "more" || part == "fun") { setPart("") }
         val better = if (kind == null) -1 else RouteWeather.better(wx, fastest, kind)
         val ev = engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
         val mpg = engine.prefs.s(if (ev) "evmpk" else "fuelmpg", "").toDoubleOrNull()?.takeIf { it > 0 }
@@ -159,8 +163,8 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
             if (box.height < 1f || hole.height < 1f) return@LaunchedEffect
             delay(60)
             val side = with(dens) { 34.dp.toPx() }
-            val top = with(dens) { (if (look == "3") 104.dp else 46.dp).toPx() }
-            val low = with(dens) { 36.dp.toPx() }
+            val top = with(dens) { (if (look == "3") 92.dp else 30.dp).toPx() }
+            val low = with(dens) { 48.dp.toPx() }
             engine.map.previewHole = doubleArrayOf((hole.left - box.left + side) / box.width.toDouble(), (hole.top - box.top + top) / box.height.toDouble(),
                 (box.right - hole.right + side) / box.width.toDouble(), (box.bottom - hole.bottom + low) / box.height.toDouble())
             engine.refitPreview()
@@ -188,7 +192,7 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                 if (engine.previewing) engine.endRoute()
             }
         }
-        pulled = rememberBackProgress(part != "more" && part != "leave" && part != "stops" && part != "fun" && !engine.flyingOver && engine.nearbyKind == null && engine.here == null && !engine.stopsEditor && engine.chain == null && !engine.chainBusy) { close() }
+        pulled = rememberBackProgress(part != "more" && part != "fun" && !engine.flyingOver && engine.nearbyKind == null && engine.here == null && !engine.stopsEditor && engine.chain == null && !engine.chainBusy) { close() }
         fun off() = maxOf(away.value, (pulled?.value ?: 0f) * 0.3f)
         // (taps and drags on the panel stay there; in the frame they go to the map, which nothing in it may catch)
         val solid = Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.background(fill)
@@ -228,6 +232,8 @@ internal fun BoxScope.RouteSheet(engine: NavEngine, look: String, progress: Anim
                     Box(Modifier.weight(1f)) { Box(Modifier.panel(6.dp, CircleShape, fill).height(48.dp).padding(horizontal = 19.dp), contentAlignment = Alignment.Center) { Words(title, 18.sp, c.text) } }
                     buttons(fill)
                 }
+                // (the routes are told apart by their colours alone; a tap on one takes it)
+                if (driving && list.size > 1) Box(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = 1f - off() }.padding(start = if (edge) 24.dp else 26.dp, bottom = if (edge) 14.dp else 12.dp).background(fill.copy(alpha = 0.92f), CircleShape).padding(horizontal = 13.dp, vertical = 6.dp)) { Words(L.t("Tap a route to switch"), 12.5.sp, c.sub, weight = FontWeight.Bold) }
                 MapboxPill(engine, Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = 1f - off() }.padding(end = if (edge) 24.dp else 26.dp, bottom = if (edge) 14.dp else 12.dp))
             }
             Column(Modifier.graphicsLayer { translationY = size.height * off() }.then(solid).heightIn(max = screen * (if (look == "5") 0.58f else 0.68f)).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 14.dp)) {
@@ -374,7 +380,8 @@ private fun RouteTags(engine: NavEngine, look: String, rs: List<Route>, list: Li
     val f = isImperial(engine.prefs)
     val pieces = if (own == null) pieceTags(engine) else emptyList()
     LaunchedEffect(look, spots, list, points, kind, engine.active, driving, engine.nearbyKind, fill, pieces) {
-        if (!driving) { engine.showRouteTags(emptyList()); return@LaunchedEffect }
+        // (choosing before setting off: nothing over the routes, their colours are on the cards; design 5 is the weather on the map)
+        if (!driving || (own == null && look != "5")) { engine.showRouteTags(emptyList()); return@LaunchedEffect }
         val card = fill.toArgb(); val ink = c.text.toArgb(); val dark = 0xFF14162A.toInt()
         val sp = spots?.takeIf { it.first === rs || it.first == rs }?.second
         val tags = ArrayList<NavEngine.RouteTag>()
@@ -503,6 +510,7 @@ private fun Figure(icon: ImageVector, text: String, color: Color, size: Int = 14
 @Composable
 private fun nameInk(x: Choice, on: Boolean): Color {
     val c = LocalVw.current
+    hueOf(x)?.let { return if (on) it.read() else c.sub }
     return if (x.good) (if (c.surface.luminance() > 0.5f) Color(0xFF1E8E3E) else Good) else if (on) c.accent else c.sub
 }
 
@@ -515,7 +523,8 @@ private fun arrives(x: Choice, leaveAt: Long) = Clock.hm(leaveAt + (x.time * 100
 @Composable
 private fun NameLine(x: Choice, on: Boolean) {
     val late = Math.round(x.late / 60.0).toInt()
-    Row {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        hueOf(x)?.let { Box(Modifier.padding(end = 6.dp).size(if (on) 15.dp else 9.dp, 9.dp).background(it, CircleShape)) }
         Words(x.name, 12.5.sp, nameInk(x, on), Modifier.weight(1f, fill = false))
         val more = listOf(if (late >= 1) L.t("+{0} min traffic", late) else "", if (x.r.toll) L.t("Tolls") else "").filter { it.isNotEmpty() }.joinToString(" · ")
         if (more.isNotEmpty()) Words(" · $more", 12.5.sp, if (late >= 10) Bad else Warn)
@@ -594,7 +603,7 @@ private fun RowScope.TallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, 
     val shape = if (on) RoundedCornerShape(30.dp) else ends(n, all, 30.dp, 11.dp)
     val tile = if (on) c.surface.copy(alpha = 0.45f) else c.surface.copy(alpha = 1f)
     val joy = engine.prefs.b(PreferenceKeys.FUN_POINTS, true) && x.r.joy >= 0.0
-    Column(Modifier.weight(1f).glides().fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border3(c.accent, 30.dp) else Modifier).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 9.dp, end = 9.dp, top = 12.dp, bottom = 9.dp),
+    Column(Modifier.weight(1f).glides().fillMaxHeight().clip(shape).background(back).then(if (on) Modifier.border3(hueOf(x) ?: c.accent, 30.dp) else Modifier).clickable { x.pick?.invoke() ?: engine.selectRoute(x.i) }.padding(start = 9.dp, end = 9.dp, top = 12.dp, bottom = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         val beside = joy && all < 3
         Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -648,33 +657,22 @@ private fun ModeLine(engine: NavEngine) {
     }
 }
 
-/** When to leave, and stops: two buttons that open their choices in a row above them. */
+/** When to leave, and stops: two buttons, each opening a sheet of its own. */
 @Composable
-private fun Extras(engine: NavEngine, part: String, setPart: (String) -> Unit, arriveBy: () -> Unit) {
+private fun Extras(engine: NavEngine, part: String, setPart: (String) -> Unit, leave: () -> Unit) {
     val c = LocalVw.current
-    if (part == "leave") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((label, m) in listOf(L.t("Now") to 0, L.t("+15 min") to 15, L.t("+30 min") to 30, "+1 h" to 60, "+2 h" to 120)) Pill(label, engine.departMin == m, { if (engine.departMin != m) engine.setDeparture(m); setPart("") })
-        Pill(L.t("Arrive by…"), false, { arriveBy(); setPart("") })
-    }
-    if (part == "stops") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        fun find(k: String) { setPart(""); engine.stopMode = true; engine.loadNearby(k, false) }
-        Pill(L.t("+ Fuel"), false, { find("fuel") })
-        Pill(L.t("+ Charger"), false, { find("charging") })
-        if (engine.prefs.s(PreferenceKeys.VEHICLE, "car") == "lorry") Pill(L.t("+ Lorry park"), false, { find("lorrypark") })
-        Pill(if (engine.via.isEmpty()) L.t("+ Stop") else L.t("Edit stops"), false, { engine.stopsEditor = true })
-    }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        @Composable fun RowScope.button(id: String, icon: ImageVector, text: String, first: Boolean) {
-            val on = part == id
-            MorphBox(if (on) picked() else c.tile, if (first) 23.dp else 9.dp, Modifier.weight(1f).height(46.dp), { setPart(if (on) "" else id) }, endCorner = if (first) 9.dp else 23.dp) { p ->
+        @Composable fun RowScope.button(icon: ImageVector, text: String, first: Boolean) {
+            val on = if (first) engine.departAtMs > 0 else engine.via.isNotEmpty()
+            MorphBox(if (on) picked() else c.tile, if (first) 23.dp else 9.dp, Modifier.weight(1f).height(46.dp), { if (part.isNotEmpty()) setPart(""); if (first) leave() else engine.stopsEditor = true }, endCorner = if (first) 9.dp else 23.dp) { p ->
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, tint = c.accent, modifier = Modifier.size(20.dp).turning(p))
                     Words(text, 14.sp, c.text, Modifier.padding(start = 8.dp))
                 }
             }
         }
-        button("leave", BoldGlyphs.clock, L.t("Leave") + " · " + if (engine.departAtMs > 0) Clock.hm(engine.departAtMs) else L.t("Now"), true)
-        button("stops", BoldGlyphs.plus, if (engine.via.isEmpty()) L.t("+ Stop").removePrefix("+").trim() else engine.via.joinToString(" › ") { it.name }, false)
+        button(BoldGlyphs.clock, L.t("Leave") + " · " + if (engine.departAtMs > 0) Clock.hm(engine.departAtMs) else L.t("Now"), true)
+        button(BoldGlyphs.plus, if (engine.via.isEmpty()) L.t("+ Stop").removePrefix("+").trim() else engine.via.joinToString(" › ") { it.name }, false)
     }
 }
 

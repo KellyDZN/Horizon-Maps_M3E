@@ -178,6 +178,10 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
     val changed = stops != engine.via || goal != engine.dest
     val along = engine.route != null && engine.dest != null
     val field = remember { FocusRequester() }
+    // opened while choosing a route with no stops yet: the search is what's wanted, so the keyboard comes with it
+    val fresh = remember { engine.previewing && engine.via.isEmpty() }
+    var near by remember { mutableStateOf<List<Place>>(emptyList()) }
+    LaunchedEffect(Unit) { if (fresh) { delay(if (AppLook.anim) 330 else 60); try { field.requestFocus() } catch (_: Exception) { } }; if (engine.previewing) near = engine.placesOnWay() }
 
     fun take(p: Place) {
         val at = swap
@@ -212,7 +216,11 @@ internal fun StopsSheet(engine: NavEngine, modifier: Modifier, onClose: () -> Un
                     }
                 } else {
                     Box(Modifier.padding(top = 10.dp)) { Quick(engine, home = false, folded = false, kinds = along, edit = { draft = it }) { take(it) } }
-                    if (all.isNotEmpty()) {
+                    if (stops.isEmpty() && !changed && near.isNotEmpty()) Column(Modifier.weight(1f, fill = false).padding(top = 12.dp).calmScroll(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Words(L.t("On the way"), 13.5.sp, c.sub, Modifier.padding(start = 8.dp, bottom = 4.dp))
+                        near.forEachIndexed { i, p -> Found(corners(i == 0, i == near.size - 1), Icons.Rounded.Add, p.name, p.sub) { take(p) } }
+                    }
+                    else if (all.isNotEmpty() && !(fresh && stops.isEmpty() && !changed)) {
                         Column(Modifier.weight(1f, fill = false).padding(top = 10.dp).clip(RoundedCornerShape(24.dp)).calmScroll()) { StopRows(engine, all, goal != null, fits, !changed, swap,
                             change = { l -> if (goal != null && l.isNotEmpty()) { stops = l.dropLast(1); goal = l.last() } else stops = l; gone = null; swap = -1 },
                             remove = { i -> stops.getOrNull(i)?.let { p -> stops = stops.filterIndexed { n, _ -> n != i }; gone = Gone(p, i); swap = -1 } },
@@ -494,10 +502,18 @@ private fun Kinds(engine: NavEngine, home: Boolean) {
     val list = if (home) (if (engine.prefs.s(PreferenceKeys.SHORTCUTS, "").isBlank()) usual else chosenShortcuts(engine))
             .map { s -> Kind(L.t(s.name), (if (s.kind == "lorrypark") null else signFor(s.id)) ?: s.icon) { engine.loadNearby(s.kind, false) } }
         else listOf(if (engine.hideFuel) Triple("EV charging station", L.t("Charger"), BoldGlyphs.charger) else Triple("petrol station", L.t("Fuel"), BoldGlyphs.fuel),
-            Triple("parking", L.t("Parking"), BoldGlyphs.parking), Triple("public toilet", L.t("Toilets"), BoldGlyphs.toilets))
+            Triple("cafe", L.t("Coffee"), BoldGlyphs.cafe), Triple("restaurant", L.t("Food"), BoldGlyphs.food),
+            if (engine.hideFuel) Triple("petrol station", L.t("Fuel"), BoldGlyphs.fuel) else Triple("EV charging station", L.t("Charger"), BoldGlyphs.charger), Triple("parking", L.t("Parking"), BoldGlyphs.parking), Triple("public toilet", L.t("Toilets"), BoldGlyphs.toilets))
             .map { (term, name, icon) -> Kind(name, icon) { engine.openStopSearch(term, title = name, category = true) } }
     if (list.isEmpty()) return
     val fill = quiet()
+    // (along a route: two rows of three, each sign in a colour of its own)
+    if (!home) { Column(Modifier.fillMaxWidth().padding(top = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { list.chunked(3).forEachIndexed { r, row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEachIndexed { i, k ->
+        val tint = when (k.icon) { BoldGlyphs.fuel -> Color(0xFFFFB547); BoldGlyphs.cafe -> Color(0xFFFF9A6B); BoldGlyphs.food -> Color(0xFFFF7EB6); BoldGlyphs.charger -> Color(0xFF4FD18B); BoldGlyphs.parking -> Color(0xFF6AA5FF); else -> Color(0xFFB98CFF) }
+        MorphBox(tint.copy(alpha = 0.17f).compositeOver(c.surface.copy(alpha = 1f)), if (i == 0) 24.dp else 9.dp, Modifier.weight(1f).height(64.dp), k.act, endCorner = if (i == row.size - 1) 24.dp else 9.dp) { p ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) { Icon(k.icon, null, tint = tint.read(), modifier = Modifier.size(25.dp).turning(p)); Words(k.name, 13.sp, c.text, Modifier.padding(horizontal = 6.dp)) }
+        }
+    } } } }; return }
     Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // (four or five: the signs alone, as the names no longer fit beside them)
         list.forEachIndexed { i, k -> MorphBox(fill, if (i == 0) 26.dp else 9.dp, Modifier.weight(1f).height(52.dp), k.act, endCorner = if (i == list.size - 1) 26.dp else 9.dp) { p ->

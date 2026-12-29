@@ -73,7 +73,7 @@ import kotlinx.coroutines.delay
  */
 
 /** Something ahead as the card shows it, and what comes after it. */
-internal data class WayWarning(val w: WazeLink.Warning, val name: String, val next: WazeLink.Warning? = null)
+internal data class WayWarning(val w: WazeLink.Warning, val name: String, val next: WazeLink.Warning? = null, val lateMin: Int = 0)
 
 /** For the settings' pictures: a warning (none: rain ahead), "dock" or "ring", and "glow" or "fine". */
 internal class WarnSampleLook(val warning: WayWarning?, val look: String, val edge: String)
@@ -83,9 +83,11 @@ internal val LocalWarnSample = staticCompositionLocalOf<WarnSampleLook?> { null 
 internal fun warnInCard(engine: NavEngine) = !engine.isCar && engine.prefs.s(PreferenceKeys.WAZE_ALERTS, "off") != "off"
 
 /** How far off the app's own roadworks and incidents move from their line into the card (m). */
-private const val INCIDENT_M = 2000.0
+internal const val INCIDENT_M = 5000.0
 
 private fun warnName(kind: Int) = L.t(when (kind) { WazeLink.CAMERA -> "Speed camera"; WazeLink.WORKS -> "Roadworks"; WazeLink.HAZARD -> "Hazard"; else -> "Traffic jam" })
+
+private fun incidentKind(label: String): Int { val l = label.lowercase(); return if ("work" in l) WazeLink.WORKS else if ("jam" in l || "traffic" in l || "queue" in l || "congest" in l) WazeLink.JAM else WazeLink.HAZARD }
 
 /** The nearest thing ahead out of everything the app knows: Waze and the cameras, and the traffic service's roadworks and incidents. */
 internal fun wayWarning(engine: NavEngine): WayWarning? {
@@ -93,17 +95,18 @@ internal fun wayWarning(engine: NavEngine): WayWarning? {
     engine.waze.warning?.let { all += WayWarning(it, warnName(it.kind)) }
     engine.waze.following?.let { all += WayWarning(it, warnName(it.kind)) }
     engine.incidentAhead?.takeIf { it.dist <= INCIDENT_M }?.let { i ->
-        val l = i.label.lowercase()
-        val kind = if ("work" in l) WazeLink.WORKS else if ("jam" in l || "traffic" in l || "queue" in l || "congest" in l) WazeLink.JAM else WazeLink.HAZARD
+        val kind = incidentKind(i.label)
         // (Waze may know the same one)
         if (all.none { it.w.kind == kind && Math.abs(it.w.dist - i.dist) < 250 })
-            all += WayWarning(WazeLink.Warning(kind, (Math.round(i.dist / 10) * 10).toInt(), (1 - i.dist / INCIDENT_M).toFloat().coerceIn(0f, 1f), ""), L.t(i.label))
+            all += WayWarning(WazeLink.Warning(kind, (Math.round(i.dist / 10) * 10).toInt(), (1 - i.dist / INCIDENT_M).toFloat().coerceIn(0f, 1f), if (i.mapbox) "m" else "t"), L.t(i.label), lateMin = i.delaySec / 60)
     }
     val cam = engine.cameraDist
     if (cam != null && cam <= 1000 && engine.avgInfo == null && all.none { it.w.kind == WazeLink.CAMERA })
         all += WayWarning(WazeLink.Warning(WazeLink.CAMERA, cam / 10 * 10, (1 - cam / 1000f).coerceIn(0f, 1f), engine.camAhead?.let { engine.waze.sources(it.first) } ?: "o"), L.t(if (engine.cameraRed) "Red-light camera" else "Speed camera"))
     val first = all.minByOrNull { it.w.dist } ?: return null
-    return first.copy(next = all.filter { it !== first && it.w.dist <= 1500 }.minByOrNull { it.w.dist }?.w)
+    // (two roadworks or incidents in a row: the second one too)
+    val then = engine.incidentNext?.takeIf { it.dist <= INCIDENT_M + 2000 && it.dist > first.w.dist + 250 }?.let { WazeLink.Warning(incidentKind(it.label), (Math.round(it.dist / 10) * 10).toInt(), 0f, "") }
+    return first.copy(next = (all.filter { it !== first && it.w.dist <= (if (first.w.kind == WazeLink.CAMERA) 1500 else 3000) }.map { it.w } + listOfNotNull(then)).minByOrNull { it.dist })
 }
 
 /** The app's notice on screen, unless the warning on the card says the same. */
@@ -142,8 +145,9 @@ internal fun rememberDocked(engine: NavEngine): Float {
     val sample = LocalWarnSample.current
     if (sample != null) return if (sample.look == "dock") 1f else 0f
     if (LocalSampleDesign.current != null || engine.isCar) return 0f
-    val on by remember(engine) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || engine.avgInfo != null || wayWarning(engine) != null)
-        if (warn) warnForm(engine.prefs, false) == "dock" else if (parksUp(engine)) true else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
+    val live = liveCardUp(engine)
+    val on by remember(engine, live) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || engine.avgInfo != null || wayWarning(engine) != null)
+        if (live && warnForm(engine.prefs, false) == "dock") true else if (warn) warnForm(engine.prefs, false) == "dock" else if (parksUp(engine)) true else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
     val g by animateFloatAsState(if (on) 1f else 0f, if (AppLook.anim) spring(0.9f, 420f) else snap(), label = "dock")
     return g.coerceIn(0f, 1f)
 }
@@ -165,13 +169,16 @@ internal fun WarnCards(engine: NavEngine, canDock: Boolean = true) {
     val parks by remember(engine) { derivedStateOf { parksUp(engine) } }
     val wx = if (parks) null else WayWx.now
     val avg = if (cards) engine.avgInfo else null
-    Unfold(avg, if (dock) 4.dp else 8.dp) { AvgFace(engine, it, dock, edge, way == null && note == null && !(wx != null && wxDock)) }
-    Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, note == null && !(wx != null && wxDock)) }
-    Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge, !(wx != null && wxDock)) }
+    // (sharing live has begun: the last card, for a few seconds)
+    val live = liveCardUp(engine); val end = !(live && dock)
+    Unfold(avg, if (dock) 4.dp else 8.dp) { AvgFace(engine, it, dock, edge, end && way == null && note == null && !(wx != null && wxDock)) }
+    Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, end && note == null && !(wx != null && wxDock)) }
+    Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge, end && !(wx != null && wxDock)) }
     if (canDock) Unfold(if (parks && way == null && note == null && avg == null) "parks" else null, 4.dp) { ParkList(engine) }
     // (with a warning up the weather is only a slim line under it)
     val slim = way != null || note != null || avg != null
     Unfold(wx, if (wxDock) 4.dp else 8.dp) { if (slim) WxLine(engine, it, wxDock) else WxFace(engine, it, wxDock, wxEdge) }
+    Unfold(if (live) "live" else null, if (dock) 4.dp else 8.dp) { LiveCard(engine, corners(dock, true)) }
 }
 
 /** What the weather's card says about what's coming up: how much of it, with the unit, and its name with how long or from where. */
@@ -286,8 +293,11 @@ private fun WarnFace(engine: NavEngine, way: WayWarning, dock: Boolean, edge: St
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Words(way.name, 16.5.sp, lerp(c.sub, c.text, 0.75f), Modifier.weight(1f, fill = false), FontWeight.Bold)
                 Sources(engine, w.src, 14.dp)
+                // (the time it costs: here when the right side is taken)
+                if (way.lateMin > 0 && (way.next != null || w.limit > 0)) Tight("+${way.lateMin} min", 15.sp, colour.read())
             }
         }
+        if (way.lateMin > 0 && way.next == null && w.limit <= 0) Tight("+${way.lateMin} min", 22.sp, colour.read())
         way.next?.let { n ->
             // (what comes after it: with the limit beside it there's only room for its sign)
             Row(Modifier.padding(end = if (w.limit > 0) 10.dp else 0.dp).background(c.tile, CircleShape).padding(start = 6.dp, end = if (w.limit > 0) 6.dp else 13.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -357,10 +367,7 @@ private fun Sources(engine: NavEngine, src: String, s: Dp) {
 
 @Composable
 private fun LimitDisc(n: Int, hot: Boolean) {
-    val face = if (hot) Color(0xFFFF4B4B) else Color(0xFFF4F4F6); val rim = if (hot) Color(0xFFFF9C9C) else Color(0xFFE02D2D)
-    Box(Modifier.size(50.dp).drawBehind { drawCircle(face); val w = size.width * 0.115f; drawCircle(rim, (size.width - w) / 2, style = Stroke(w)) }, contentAlignment = Alignment.Center) {
-        Tight("$n", if (n >= 100) 17.sp else 21.sp, if (hot) Color.White else Color(0xFF111111))
-    }
+    LimitFace("$n", if (com.headunit.launcher.LimitArt.capsule(limitLook())) 46.dp else 50.dp, hot = hot)
 }
 
 /** One of the app's own notices: a new limit, a bend, another driver's report with its two buttons. */

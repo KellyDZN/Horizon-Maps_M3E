@@ -20,8 +20,8 @@ android {
         // each GitHub build gets a higher version number, so Android always treats a new APK as an update
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
         versionCode = 100 + run
-        // (the number of the newest entry in What's new, then the build)
-        val news = Regex("NUMBER = (\\d+)").find(file("src/main/kotlin/com/headunit/launcher/ForkNews.kt").readText())?.groupValues?.get(1) ?: "1"
+        // (the version named in What's new, then the build)
+        val news = Regex("NAME = \"([\\d.]+)\"").find(file("src/main/kotlin/com/headunit/launcher/ForkNews.kt").readText())?.groupValues?.get(1) ?: "1"
         versionName = "$news.$run"
         resValue("string", "app_name", "Horizon Nav")
         // only the chips head units and phones use (the Mapbox map comes with a copy for each, so this keeps the APK much smaller)

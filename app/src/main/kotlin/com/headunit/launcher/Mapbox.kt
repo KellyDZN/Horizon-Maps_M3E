@@ -380,6 +380,16 @@ object MapboxRest {
         }
     }
 
+    /** Only how long the drive takes, leaving at [atMs]: a small answer, for comparing times of the day. */
+    fun secondsAt(token: String, pts: List<LL>, atMs: Long): Double? {
+        if (token.isBlank()) return null
+        val coords = pts.joinToString(";") { String.format(java.util.Locale.US, "%.6f,%.6f", it.lon, it.lat) }
+        val ex = excludes(TomTomRest.avoid)
+        val at = enc(java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US).format(java.util.Date(atMs)))
+        val body = get("$API/directions/v5/mapbox/driving-traffic/$coords?overview=false&steps=false&alternatives=false&access_token=${enc(token)}&depart_at=$at" + (if (ex.isNotEmpty()) "&exclude=$ex" else ""), 8000, 12000)
+        return JSONObject(body).optJSONArray("routes")?.optJSONObject(0)?.optDouble("duration", -1.0)?.takeIf { it > 0 }
+    }
+
     private fun routesWith(token: String, from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>,
                            headingDeg: Double, quick: Boolean, leftHand: Boolean, pointEx: String): List<Route> {
         val pts = listOf(from) + via + listOf(to)

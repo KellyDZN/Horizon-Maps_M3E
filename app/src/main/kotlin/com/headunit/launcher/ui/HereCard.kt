@@ -433,12 +433,10 @@ private fun Fact(icon: ImageVector, text: String, tint: Color) {
     }
 }
 
-/** A small round speed limit sign (red ring, black number). */
+/** A small speed limit sign. */
 @Composable
 private fun MiniLimitSign(v: Int) {
-    Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White).border(5.dp, Color(0xFFE0202A), CircleShape), contentAlignment = Alignment.Center) {
-        Text("$v", color = Color.Black, fontSize = if (v >= 100) 15.sp else 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-    }
+    LimitFace("$v", 46.dp)
 }
 
 private fun landIcon(cls: String, dropped: Boolean): ImageVector = when (cls) {

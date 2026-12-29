@@ -2,10 +2,11 @@ package com.headunit.launcher
 
 /**
  * What's new in this version of the app, newest first, for the page that opens once after an update and from Settings. It is this
- * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
+ * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top; [NAME] is the version people see.
  */
 object ForkNews {
-    const val NUMBER = 24
+    const val NUMBER = 25
+    const val NAME = "0.9"
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +17,14 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("29.12.2026", "Der letzte Schliff", "The finishing touches", listOf(
+            Item("speed", "Neue Tempolimit-Schilder" to "Zweifarbig mit klarer Linie, überall in der App und auf der Karte neben der Straße. Unter Navigation, HUD wählst du Dunkle Fuge oder Weißer Außenstrich, rund oder als Kapsel.", "New speed limit signs" to "In two tones with a clear line, all over the app and beside the road on the map. Under Navigation, HUD you pick a dark line or a white edge, round or as a capsule."),
+            Item("arrow", "Abbiegepfeil aus einem Guss" to "Die Route wird vor dem Abbiegen heller und läuft in eine Spitze aus, je näher, desto kräftiger. Auch durch Kreisel und Ausfahrten.", "Turn arrow in one piece" to "Before a turn the route grows lighter and ends in a tip, stronger the closer you get. Through roundabouts and exits too."),
+            Item("route", "Route wählen" to "Jede Route hat ihre eigene Farbe, die auch auf ihrer Karte steht. Nichts liegt mehr darüber, und ein Tipp auf eine Route wählt sie.", "Choosing a route" to "Each route has a colour of its own, on its card too. Nothing covers them any more, and a tap on a route picks it."),
+            Item("clock", "Wann los?" to "Uhrzeit an zwei Rädern drehen, losfahren oder ankommen, bis zu 6 Tage voraus. Die Leiste zeigt, wann die Straßen frei sind.", "When do you leave?" to "Spin the time on two wheels, to leave or to arrive, up to 6 days ahead. The bar shows when the roads are clear."),
+            Item("search", "Zwischenstopp" to "Ein Tipp auf Stopp öffnet sofort die Suche, mit Tanken, Café, Essen, Laden, Parken, WC und deinen Orten auf dem Weg.", "Adding a stop" to "A tap on Stop opens the search at once, with fuel, coffee, food, charging, parking, toilets and your places on the way."),
+            Item("camera", "Karten unter der Navikarte" to "Baustellen und Staus sehen aus wie die Blitzer-Karte, mit Zeitverlust und dem, was danach kommt. „Wird live geteilt“ reiht sich ein, statt Musik und HUDs zu verdecken.", "Cards under the turn card" to "Roadworks and jams look like the camera card, with the time they cost and what comes after. \"Shared live\" joins them instead of covering the music and the displays."),
+        )),
         Release("29.12.2026", "Live-Seite wie die App", "The live page looks like the app", listOf(
             Item("palette", "Deine Farben im Browser" to "Die geteilte Seite trägt jetzt dein App-Theme und deine Kartenfarben. Wechselst du sie, zieht die Seite mit der nächsten Meldung nach.", "Your colours in the browser" to "The shared page now wears your app's theme and your map's colours. Change them and the page follows with the next report."),
             Item("arrow", "Karte fährt mit" to "Die Karte steht im runden Fenster, folgt dir von nah und dreht sich in Fahrtrichtung. Ein Knopf zeigt die ganze Route.", "The map rides along" to "The map stands in a rounded window, follows you closely and turns the way you drive. A button shows the whole route."),

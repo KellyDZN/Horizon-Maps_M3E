@@ -687,6 +687,14 @@ object TomTomRest {
         }
     }
 
+    /** Only how long the drive takes, leaving at [atMs], for comparing times of the day. */
+    fun secondsAt(key: String, pts: List<LL>, atMs: Long): Double? {
+        val loc = pts.joinToString(":") { "${it.lat},${it.lon}" }
+        val iso = URLEncoder.encode(java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US).format(java.util.Date(atMs)), "UTF-8")
+        val body = get("$CLASSIC/$loc/json?key=${URLEncoder.encode(key, "UTF-8")}&departAt=$iso&traffic=true&routeRepresentation=none" + avoid.joinToString("") { "&avoid=$it" }, 8000, 12000)
+        return JSONObject(body).optJSONArray("routes")?.optJSONObject(0)?.optJSONObject("summary")?.optDouble("travelTimeInSeconds", -1.0)?.takeIf { it > 0 }
+    }
+
     /** When to leave to arrive at [arriveAtMs] (TomTom's predicted traffic for that time), or null if it can't say. */
     fun departureFor(key: String, from: LL, to: LL, via: List<LL>, arriveAtMs: Long): Long? {
         val k = URLEncoder.encode(key, "UTF-8")

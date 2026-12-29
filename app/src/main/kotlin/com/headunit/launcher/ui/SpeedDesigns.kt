@@ -124,7 +124,8 @@ private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
     val groove = lerp(surface, Color.Black, if (dark) 0.5f else 0.16f); val bed = lerp(surface, c.text, if (dark) 0.035f else 0.05f); val lip = lerp(surface, c.text, 0.13f)
     val r = if (duo) 44.5f else 43f; val w = if (duo) 8f else 10f
     val light = if (dark) Color(0xFFD9D9E2) else Color(0xFF6A6F7C)
-    Box(Modifier.size(104.dp).shadow(10.dp, CircleShape).background(face, CircleShape)) {
+    // (not cut to its round shape: the limit sign hangs a little over its lower edge)
+    Box(Modifier.size(104.dp).shadow(10.dp, CircleShape, clip = false).background(face, CircleShape)) {
         Canvas(Modifier.fillMaxSize()) { val st = 1.7.dp.toPx(); drawCircle(rim, size.width / 2 - st / 2, style = Stroke(st)) }
         Canvas(Modifier.fillMaxSize()) {
             dialArc(lip, -135f, 135f, r, w + 1.6f); dialArc(groove, -135f, 135f, r, w); dialArc(bed, -135f, 135f, r - 0.6f, w - 3f)
@@ -149,14 +150,18 @@ private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
         DialText(s.text, if (s.text.length >= 3) big * 0.84f else big, c.text, Modifier.centreAt(if (duo) 43f else 45f))
         if (duo && avg != null) DialText("Ø ${Math.round(avg * k)}", 12.5f, lerp(c.sub, c.text, 0.7f), Modifier.centreAt(64f))
         else DialText(s.unit, 10.5f, c.sub, Modifier.centreAt(if (duo) 64f else 67f))
-        s.limit?.let { n -> LimitPlate(engine, (if (s.estimated) "~" else "") + n, s.over, groove, Modifier.centreAt(89.5f)) }
+        s.limit?.let { n -> LimitPlate(engine, (if (s.estimated) "~" else "") + n, s.over, groove, Modifier.centreAt(if (engine.limitSignStyle == "round") 90.5f else 89.5f)) }
     }
 }
 
-/** The limit as a plate: white with a red edge like the sign (a dark one where signs are square), red all over when you're too fast. */
+/** The limit in the dial's gap: the sign itself, or a plate where signs are square. */
 @Composable
 private fun LimitPlate(engine: NavEngine, text: String, hot: Boolean, round: Color, modifier: Modifier) {
-    val edge = if (hot) Color(0xFFFFC2C2) else if (engine.limitSignStyle == "round") Color(0xFFD3222A) else Color(0xFF1B1B1F)
+    if (engine.limitSignStyle == "round") {
+        Box(modifier.background(round, CircleShape).padding(2.6.dp)) { LimitFace(text, if (com.headunit.launcher.LimitArt.capsule(limitLook())) 30.dp else 29.dp, hot = hot) }
+        return
+    }
+    val edge = if (hot) Color(0xFFFFC2C2) else Color(0xFF1B1B1F)
     val face = remember(hot) { Brush.verticalGradient(if (hot) listOf(Color(0xFFFF6D6D), Color(0xFFE83A3A)) else listOf(Color.White, Color(0xFFDCDCE2))) }
     Box(modifier.background(round, CircleShape).padding(2.6.dp).background(edge, CircleShape).padding(3.dp).background(face, CircleShape)
         .size(if (text.length >= 3) 36.dp else 28.dp, 17.dp), contentAlignment = Alignment.Center) { DialText(text, if (text.length >= 4) 12.5f else 14.5f, if (hot) Color.White else Color(0xFF141416)) }

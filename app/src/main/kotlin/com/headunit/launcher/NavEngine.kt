@@ -313,6 +313,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** The camera ahead checks traffic lights rather than speed (GitHub #529). */
     var cameraRed by mutableStateOf(false)
     var incidentAhead by mutableStateOf<IncidentAhead?>(null)
+    var incidentNext by mutableStateOf<IncidentAhead?>(null)
     private var incAt = 0L
     private var incMatches: List<Triple<Incident, Double, String>> = emptyList()
     private var routeCams: List<Pair<LL, Double>> = emptyList()
@@ -1365,6 +1366,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // Map cards switch immediately; the side routes list keeps its two-tap confirmation.
         map.onAltTap = { i -> switchToAlt(i) }
         map.onChainTap = { i -> chainTapped(i) }
+        map.onPickTap = { i -> if (previewing && tripMode == "drive" && i != active) selectRoute(i) }
         // the parked-car spot is no longer used (the app lives in the car): drop any old one
         if (prefs.s(PreferenceKeys.PLACE_PARKED, "").isNotBlank()) places.clearParked()
         map.onError = { msg -> onMapError(msg) }
@@ -4343,7 +4345,40 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     fun setDeparture(minutes: Int) {
         val d = dest ?: return
+        departWanted = 0L
         startRoute(d, minutes, true)
+    }
+    /** Leaving at exactly [atMs], rather than in a number of minutes. */
+    fun setDepartureAt(atMs: Long) {
+        val d = dest ?: return
+        val mins = Math.ceil((atMs - System.currentTimeMillis()) / 60_000.0).toInt()
+        if (mins < 1) { setDeparture(0); return }
+        departWanted = atMs
+        startRoute(d, mins, true)
+    }
+    private var departWanted = 0L
+
+    // ---- how long the drive takes at other times of the day (the sheet for the time to leave) ----
+    /** Travel time in seconds for leaving at a time (its 20 minutes); -1: nothing came back. */
+    val departSecs = androidx.compose.runtime.mutableStateMapOf<Long, Double>()
+    private var departFor = ""
+    /** Asks for the [slots] not known yet, three at a time, the first ones first. */
+    suspend fun loadDepartSecs(slots: List<Long>) {
+        val d = dest ?: return
+        val from = fix?.pos ?: map.center() ?: return
+        val stops = routeVia()
+        val key = "${d.pos}|$stops|${(from.lat * 50).toInt()}|${(from.lon * 50).toInt()}|${TomTomRest.avoid}"
+        if (key != departFor) { departFor = key; departSecs.clear() }
+        val box = provider == "mapbox" || !hasKey
+        for (few in slots.filter { (departSecs[it] ?: -1.0) < 0 }.chunked(3)) {
+            val got = few.map { at -> scope.async(Dispatchers.IO) {
+                try { if (box) MapboxRest.secondsAt(mbToken, listOf(from) + stops + d.pos, at) else TomTomRest.secondsAt(apiKey, listOf(from) + stops + d.pos, at) } catch (e: Exception) { null }
+            } }.map { it.await() }
+            if (departFor != key) return
+            few.forEachIndexed { i, at -> departSecs[at] = got[i] ?: -1.0 }
+            // (no signal, or the key refused: no use asking for the rest)
+            if (got.all { it == null }) return
+        }
     }
 
     /** Pushes the route preferences from Settings into the routing client. */
@@ -4749,7 +4784,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         busy = true
         scope.launch {
             try {
-                val departMs = if (departInMin > 0) System.currentTimeMillis() + departInMin * 60_000L else 0L
+                val departMs = if (departInMin <= 0) 0L else (System.currentTimeMillis() + departInMin * 60_000L).let { t -> if (Math.abs(departWanted - t) < 90_000L) departWanted else t }
                 var usedOffline = false
                 // a house address: the route ends on the street the house is on, not whichever road is nearest the middle of its plot
                 // (3 s at most: the lookup could take 10 s or more when the map server was slow, and the route waited for it. If
@@ -4810,9 +4845,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 said.clear(); offCount = 0; lastIdx = 0; trustProg = -1.0
                 turn = null; eta = null; routeFracBase = progressBase.coerceIn(0f, 1f); routeFrac = routeFracBase
                 map.setDest(to.pos, to.name)
-                drawRoutes()
                 following = false
                 previewing = true
+                drawRoutes()
                 val allPts = rs.take(3).flatMap { r -> r.pts.filterIndexed { i, _ -> i % 8 == 0 } + r.pts.last() }
                 delay(350)
                 // a short fly-through along the new route first (not when stops change mid-drive)
@@ -4884,6 +4919,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         voiceHold = false
         map.stopFly()
         previewing = false
+        map.endPick()
         // where this trip started, for "Route back" when you arrive
         tripFrom = fix?.pos
         tripBase = route?.baseTime ?: 0.0
@@ -4945,11 +4981,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.showJams(out)
     }
 
+    /** The colours of the routes to choose from, on the map and on their cards, by their numbers. */
+    fun routeHues(): List<Int> = try { RouteHues.of(map.routeColour()) } catch (e: Throwable) { RouteHues.of(0xFF4CC9FF.toInt()) }
+
     private fun drawRoutes() {
         val r = route ?: return
         // (walking or cycling chosen on the route choice: its own line shows, not the driving ones)
         if (tripMode != "drive") { hideDriveLines(); return }
         try { pushJams() } catch (e: Exception) { }
+        if (previewing && routes.size > 1 && !isCar) map.setPick(routes.map { it.pts }, routeHues(), active) else map.endPick()
         map.setRoute(r.pts, routes.filterIndexed { i, _ -> i != active }.map { it.pts }, r.sev)
         map.setStopFlags(via.map { it.pos }); map.setStopPins(via.map { it.pos to it.name })
         map.setTunnels(r.tunnels.map { (a, b) -> slice(r, a, b) })
@@ -5216,7 +5256,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.stopFly()
         clearPieces()
         faster = null; resume = null; prefs.put(PreferenceKeys.RESUME, "{}")
-        incMatches = emptyList(); incidentAhead = null; incAt = 0L; incFor = null; incAlerted.clear()
+        incMatches = emptyList(); incidentAhead = null; incidentNext = null; incAt = 0L; incFor = null; incAlerted.clear()
         routeCams = emptyList(); camsRoute = null; camsAt = 0L; camsCount = -1; hazardSig = 0; policeSig = 0; map.setHazards(emptyList())
         clearRouteLimitIfNeeded(); routeFracBase = 0f
         via = emptyList(); stopMode = false; destRain = null; routeWx = emptyList(); routesWxJob?.cancel(); routesWx = emptyMap(); stopEtas = emptyList(); choose = null
@@ -5232,7 +5272,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         jamSig = 0; map.showJams(emptyList())
         sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList()); dropCurves()
-        map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); map.setRouteShift(emptyList());
+        map.endPick(); map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); map.setRouteShift(emptyList());
         map.highlightDestination(null)
         stopSim()
         tts?.stop(); try { clearVia() } catch (e: Exception) { }
@@ -8503,10 +8543,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // "Police warnings" off: the traffic service's "Police directing traffic" gives no line, pop-up or voice (desko1973, #569)
         val policeOn = prefs.b(PreferenceKeys.POLICE_WARN, true)
         val next = incMatches.filter { it.second > progress - 30 && (worksOn || !it.first.cat.contains("work", true)) && (policeOn || !isPolice(it.first)) }.minByOrNull { it.second }
-        if (next == null) { incidentAhead = null; return }
+        if (next == null) { incidentAhead = null; incidentNext = null; return }
         val d = max(0.0, next.second - progress)
-        if (d > 15_000) { incidentAhead = null; return }
-        incidentAhead = IncidentAhead(next.third, d, next.first.delaySec)
+        if (d > 15_000) { incidentAhead = null; incidentNext = null; return }
+        // (the one after it, for the card's right side)
+        incidentNext = incMatches.filter { it.second > next.second + 250 && (worksOn || !it.first.cat.contains("work", true)) && (policeOn || !isPolice(it.first)) }.minByOrNull { it.second }
+            ?.let { IncidentAhead(it.third, it.second - progress, it.first.delaySec, it.first.id.startsWith("mb-")) }?.takeIf { it.dist < 15_000 }
+        incidentAhead = IncidentAhead(next.third, d, next.first.delaySec, next.first.id.startsWith("mb-"))
         if (d < 8000 && incAlerted.add(next.first.id)) {
             val mins = next.first.delaySec / 60
             val sx = if (mins >= 2) L.t(", about {0} minutes delay", mins) else ""
@@ -9627,21 +9670,27 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         return start
     }
 
+    private var arrowFrom = 0.0
+    private var arrowTo = 0.0
     private fun updateTurnArrow(r: Route, k: Int, cur: Step, d: Double, arriving: Boolean) {
         val m = cur.maneuver.uppercase()
         val wanted = prefs.b(PreferenceKeys.TURNARROWS, true) && !previewing && !arriving && d < 700.0 &&
             !(m == "STRAIGHT" || m == "FOLLOW" || m.startsWith("DEPART") || m == "ROUNDABOUT_STRAIGHT" || m == "ROUNDABOUT_CROSS")
         // (redrawn when the lane offset changes, so the arrow always carries on from the route line in your lane)
         val key = if (wanted) (System.identityHashCode(r) * 31 + k) * 31 else -1
-        if (key == turnArrowKey) return
+        // (lighter as the turn comes nearer; the stretch behind you goes out)
+        fun light() { if (wanted && arrowTo > arrowFrom) map.setTurnNear(if (d < 130) 4 else if (d < 220) 3 else if (d < 330) 2 else if (d < 450) 1 else 0, (cur.off - d - arrowFrom) / (arrowTo - arrowFrom)) }
+        if (key == turnArrowKey) { light(); return }
         turnArrowKey = key
         if (!wanted) { map.setTurnArrow(emptyList()); return }
-        // a roundabout needs a longer arrow (round to the exit); a plain turn a short one
-        val back = 38.0
-        val fwd = if (m.startsWith("ROUNDABOUT")) 70.0 else 30.0
+        // it begins well before the turn, but after the one before; a roundabout needs a longer arrow (round to the exit), a plain turn a short one
+        val since = cur.off - (r.steps.lastOrNull { it.off < cur.off - 5.0 && it.maneuver.uppercase() !in setOf("STRAIGHT", "FOLLOW") }?.off ?: 0.0)
+        val back = min(95.0, max(25.0, since - 20.0))
+        val fwd = if (m.startsWith("ROUNDABOUT")) 70.0 else 32.0
         val pts = ArrayList<LL>()
         var o = max(0.0, cur.off - back)
         val end = min(r.len, cur.off + fwd)
+        arrowFrom = o; arrowTo = end; light()
         fun at(off: Double): LL = pointAt(r, off).first
         while (o < end) { pts += at(o); o += 4.0 }
         pts += at(end)
@@ -9893,14 +9942,31 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     // ---- arrive by ----
+    /** Your own and recent places close to the route being looked at, nearest to it first: stops that cost next to no time. */
+    suspend fun placesOnWay(): List<Place> {
+        val r = route ?: return emptyList(); val goal = dest?.pos ?: return emptyList(); val here = fix?.pos ?: r.pts.first()
+        val known = (listOfNotNull(places.slot("home"), places.slot("work")) + places.favourites() + places.customs().map { it.place } + places.recents())
+        val have = via.map { it.pos } + goal + here
+        return withContext(Dispatchers.Default) {
+            val step = maxOf(1, r.pts.size / 600); val line = r.pts.filterIndexed { i, _ -> i % step == 0 }
+            val out = ArrayList<Pair<Place, Double>>()
+            for (p in known) {
+                if (have.any { Geo.dist(it, p.pos) < 400 } || out.any { Geo.dist(it.first.pos, p.pos) < 60 }) continue
+                val off = line.minOf { Geo.dist(it, p.pos) }
+                if (off < 1500) out += p to off
+            }
+            out.sortedBy { it.second }.take(4).map { it.first }
+        }
+    }
+
     /** Works out when to leave the chosen destination's route to arrive at [arriveMs], and reminds you when it is time. */
-    fun planArriveBy(arriveMs: Long) {
+    fun planArriveBy(arriveMs: Long, leaveAt: Long? = null) {
         val d = dest ?: return
         val from = fix?.pos ?: map.center() ?: return
         val r = route
         val viaPts = routeVia()
         scope.launch {
-            val leave = withContext(Dispatchers.IO) {
+            val leave = leaveAt ?: withContext(Dispatchers.IO) {
                 try { if (hasKey && online()) TomTomRest.departureFor(apiKey, from, d.pos, viaPts, arriveMs) else null } catch (e: Exception) { null }
             } ?: (arriveMs - ((r?.time ?: 1800.0) * 1000).toLong() - 5 * 60_000L)
             val p = PlannedTrip(d, arriveMs, leave)
