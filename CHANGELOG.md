@@ -5,6 +5,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Route service: pick Mapbox, TomTom or both for the routes, and correct the times of each on its own, in percent (Settings, Suggested routes)
 - Vibrate on touch: a switch for the short buzz on taps and swipes, off to begin with
 - Lava theme for the app and the map: rings, buttons, the trip bar and the route in a run of colours from violet to yellow
 - App icon: three pictures to pick from (Settings, App colours), always in the colours of your theme

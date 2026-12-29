@@ -619,6 +619,11 @@ internal object PreferenceKeys {
     const val REAL_TIMES = "realtimes"
     const val REAL_SHORT = "realshort"
     const val REAL_LONG = "reallong"
+    /** The same for TomTom's times (the two above are Mapbox's; until set, these are as those). */
+    const val REAL_SHORT_TT = "realshorttt"
+    const val REAL_LONG_TT = "reallongtt"
+    /** Who plans the routes, apart from the search: "auto", "mapbox" or "tomtom". */
+    const val ROUTE_BY = "routeby"
     const val LORRY_HEIGHT = "lorryh"
     const val LORRY_WIDTH = "lorryw"
     const val LORRY_LENGTH = "lorryl"

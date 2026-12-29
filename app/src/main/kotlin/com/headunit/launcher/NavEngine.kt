@@ -643,8 +643,16 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      * runs it again with the other one, which is then used for a while: an hour after a refused key or a reached limit, ten
      * minutes after an outage. Anyone with both a TomTom key and a Mapbox token is never left without routes or search.
      */
-    private fun <T> withBackup(call: (String) -> T): T {
-        val p = provider
+    /** Who plans the routes: the one picked for it (Settings, Suggested routes) while it works, else as [provider]. */
+    private val routeProvider: String get() = when (prefs.s(PreferenceKeys.ROUTE_BY, "auto")) {
+        "mapbox" -> if (hasMapbox && System.currentTimeMillis() >= mbDownUntil) "mapbox" else provider
+        "tomtom" -> if (hasKey && System.currentTimeMillis() >= ttDownUntil) "tomtom" else provider
+        else -> provider
+    }
+    /** Both may be asked for routes: neither was picked alone. */
+    private val routesByBoth: Boolean get() = prefs.s(PreferenceKeys.ROUTE_BY, "auto") == "auto" && prefs.s(PreferenceKeys.DATAPROV, "auto") == "auto"
+
+    private fun <T> withBackup(p: String = provider, call: (String) -> T): T {
         try { return call(p) }
         catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -760,7 +768,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     // ---- scenic country roads ----
 
     /** Scenic country roads can be looked for: Mapbox says what kind of road each stretch is (not for lorries, nor on Plus's shared keys). */
-    val funOffered: Boolean get() = hasMapbox && !Vehicle.lorry && !frugal && !prefs.b(PreferenceKeys.CLASSIC_ROUTES, false)
+    val funOffered: Boolean get() = hasMapbox && prefs.s(PreferenceKeys.ROUTE_BY, "auto") != "tomtom" && !Vehicle.lorry && !frugal && !prefs.b(PreferenceKeys.CLASSIC_ROUTES, false)
     val funOn: Boolean get() = funOffered && prefs.b(PreferenceKeys.FUN_ROUTES, false)
     /** How much longer the nicer route may take (seconds). */
     private val funExtra: Double get() = prefs.i(PreferenceKeys.FUN_EXTRA, 15).coerceIn(2, 40) * 30.0
@@ -1027,10 +1035,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun netRoutesRaw(from: LL, to: LL, alternatives: Boolean, departAtMs: Long, via: List<LL>, headingDeg: Double, quick: Boolean,
                              askBoth: Boolean): List<Route> {
         val now = System.currentTimeMillis()
-        val both = askBoth && !quick && !frugal && hasKey && hasMapbox && refusedKey != apiKey && prefs.s(PreferenceKeys.DATAPROV, "auto") == "auto" &&
+        val both = askBoth && !quick && !frugal && hasKey && hasMapbox && refusedKey != apiKey && routesByBoth &&
             !prefs.b(PreferenceKeys.ROUTE_ECO, false) && !prefs.b(PreferenceKeys.AVOID_TRAIN, false) && now >= ttDownUntil && now >= mbDownUntil
-        if (!both) return withBackup { p -> lastRouteProvider = p; routesFrom(p, from, to, alternatives, departAtMs, via, headingDeg, quick) }
-        val mainP = provider
+        if (!both) return withBackup(routeProvider) { p -> lastRouteProvider = p; routesFrom(p, from, to, alternatives, departAtMs, via, headingDeg, quick) }
+        val mainP = routeProvider
         val otherP = if (mainP == "mapbox") "tomtom" else "mapbox"
         // the other service on a thread of its own, so the two are asked at the same time
         val other = java.util.concurrent.FutureTask<List<Route>>(java.util.concurrent.Callable {
@@ -1043,7 +1051,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         })
         Thread(other, "routes-$otherP").apply { isDaemon = true }.start()
         val mine = try {
-            withBackup { p -> lastRouteProvider = p; routesFrom(p, from, to, alternatives, departAtMs, via, headingDeg, quick) }
+            withBackup(routeProvider) { p -> lastRouteProvider = p; routesFrom(p, from, to, alternatives, departAtMs, via, headingDeg, quick) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) { other.cancel(true); throw e }
             val theirs = try { other.get(20, java.util.concurrent.TimeUnit.SECONDS) } catch (x: Exception) { emptyList() }
@@ -4392,7 +4400,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val stops = routeVia()
         val key = "${d.pos}|$stops|${(from.lat * 50).toInt()}|${(from.lon * 50).toInt()}|${TomTomRest.avoid}"
         if (key != departFor) { departFor = key; departSecs.clear() }
-        val box = provider == "mapbox" || !hasKey
+        val box = routeProvider == "mapbox" || !hasKey
         for (few in slots.filter { (departSecs[it] ?: -1.0) < 0 }.chunked(3)) {
             val got = few.map { at -> scope.async(Dispatchers.IO) {
                 try { if (box) MapboxRest.secondsAt(mbToken, listOf(from) + stops + d.pos, at) else TomTomRest.secondsAt(apiKey, listOf(from) + stops + d.pos, at) } catch (e: Exception) { null }
@@ -4839,7 +4847,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 shortRoute = usedOffline && OfflineRouter.endsShort
                 if (shortRoute) toast(L.t("Your downloaded map ends before {0}: the route goes to the edge of it for now, and the rest is planned as soon as there's signal", to.name), 8000)
                 else if (usedOffline && !Plus.free) toast(L.t("Offline route: no traffic or live data"), 4000)
-                if (rs[0].steps.isEmpty()) toast(L.t(if (provider == "mapbox") "Mapbox returned no turn instructions for this route" else "This key returned no turn instructions. Check it has TomTom Routing API access"), 6000)
+                if (rs[0].steps.isEmpty()) toast(L.t(if (routeProvider == "mapbox") "Mapbox returned no turn instructions for this route" else "This key returned no turn instructions. Check it has TomTom Routing API access"), 6000)
                 if (departInMin > 0 && !usedOffline && !departApplied) toast(L.t("Departure time not supported here: showing live traffic"), 4000)
                 departMin = departInMin
                 departAtMs = if (!usedOffline && departApplied) departMs else 0L
@@ -5135,7 +5143,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
             if (b != null) { lastRouteProvider = "mapbox"; return@withContext listOf(b) to false }
         }
-        val race = hasKey && hasMapbox && refusedKey != apiKey && prefs.s(PreferenceKeys.DATAPROV, "auto") == "auto" && !Vehicle.lorry &&
+        val race = hasKey && hasMapbox && refusedKey != apiKey && routesByBoth && !Vehicle.lorry &&
             !prefs.b(PreferenceKeys.ROUTE_ECO, false) && !prefs.b(PreferenceKeys.AVOID_TRAIN, false) && now >= ttDownUntil && now >= mbDownUntil
         if (race) {
             val ch = kotlinx.coroutines.channels.Channel<Pair<String, List<Route>>>(2)
@@ -8856,6 +8864,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      * about shows on the line and in the arrival time; one service alone sometimes said 5 minutes when 15 was nearer the truth).
      */
     private suspend fun tomtomOverlay(cur: Route, at: Double) {
+        // (Mapbox picked alone for the routes: its times stay as they are, with your own correction)
+        if (prefs.s(PreferenceKeys.ROUTE_BY, "auto") == "mapbox") { ttTiming = null; return }
         if (cur.from != "mapbox" || !hasKey || refusedKey == apiKey || System.currentTimeMillis() < ttDownUntil) return
         if (cur.len - at < 800.0) return
         val i0 = max(0, idxAt(cur, at))

@@ -13,7 +13,7 @@ class RealTimesTest {
         return Route(cum.map { LL(48.0 + it / 111_195.0, 8.0) }, cum.toDoubleArray(), emptyList(), cum.last(), t.sum(), 0.0).also { it.segmentTimes = t.toDoubleArray() }
     }
     private fun mins(r: Route) = r.time / 60.0
-    @After fun back() { RealTimes.short = 0; RealTimes.long = 0; RealTimes.on = true; Vehicle.topSpeedMs = 0.0 }
+    @After fun back() { RealTimes.short = 0; RealTimes.long = 0; RealTimes.shortTt = 0; RealTimes.longTt = 0; RealTimes.on = true; Vehicle.topSpeedMs = 0.0 }
 
     /** 580 km in about 5 hours, mostly motorway: the trip it was measured with (Google Maps: 6 h 17). */
     @Test fun acrossGermany() {
@@ -63,5 +63,13 @@ class RealTimesTest {
     @Test fun aRoadOnItsOwnGetsTheSameShare() {
         val r = route(60 to 80.0, 500 to 125.0)
         assertEquals(RealTimes.apply(r).time, RealTimes.timed(r.time, r.cum, r.segmentTimes, r.len), 0.01)
+    }
+
+    /** Each service has a correction of its own. */
+    @Test fun ownCorrectionForEachService() {
+        fun by(p: String) = route(100 to 80.0, 400 to 120.0).also { it.from = p }
+        val a = RealTimes.apply(by("mapbox")).time; val b = RealTimes.apply(by("tomtom")).time
+        RealTimes.longTt = 10
+        assertEquals(a, RealTimes.apply(by("mapbox")).time, 0.01); assertEquals(b * 1.10, RealTimes.apply(by("tomtom")).time, 1.0)
     }
 }

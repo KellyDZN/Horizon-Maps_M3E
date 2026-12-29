@@ -224,12 +224,21 @@ internal fun SuggestPage(prefs: Prefs, engine: NavEngine) {
     )
     Tiles(*all.toTypedArray())
     val mph = engine.imperial
+    if (engine.hasKey && engine.hasMapbox) SGroup(null) {
+        CompositionLocalProvider(LocalFork provides true) {
+            Pick(L.t("Route service"), listOf("auto" to L.t("Auto"), "mapbox" to "Mapbox", "tomtom" to "TomTom"), prefs.s(PreferenceKeys.ROUTE_BY, "auto"), L.t("Auto asks both and gives every route Mapbox's time")) { prefs.put(PreferenceKeys.ROUTE_BY, it) }
+        }
+    }
     SGroup(L.t("Arrival time")) {
         SToggle(prefs, L.t("Realistic arrival times"), PreferenceKeys.REAL_TIMES, true, L.t("Adds time for roadworks and busy stretches, most on long motorway trips. Off shows the map service's own times"))
         if (prefs.b(PreferenceKeys.REAL_TIMES, true)) {
             fun pct(v: Int) = (if (v > 0) "+" else if (v < 0) "−" else "±") + kotlin.math.abs(v) + " %"
-            Bar(L.t("Correction for short trips"), prefs.i(PreferenceKeys.REAL_SHORT, 0).coerceIn(-20, 30).toFloat(), -20f..30f, ::pct, L.t("Up to about {0}", if (mph) "25 mi" else "40 km")) { prefs.put(PreferenceKeys.REAL_SHORT, it) }
-            Bar(L.t("Correction for long trips"), prefs.i(PreferenceKeys.REAL_LONG, 0).coerceIn(-20, 30).toFloat(), -20f..30f, ::pct, L.t("From about {0}", if (mph) "250 mi" else "400 km")) { prefs.put(PreferenceKeys.REAL_LONG, it) }
+            // (each service's times on their own, for the one or two there's a key for)
+            val near = L.t("Correction for short trips") + " · " + L.t("Up to about {0}", if (mph) "25 mi" else "40 km"); val far = L.t("Correction for long trips") + " · " + L.t("From about {0}", if (mph) "250 mi" else "400 km")
+            @Composable fun own(name: String, key: String, like: String?, sub: String) =
+                Bar(name, prefs.i(key, if (like == null) 0 else prefs.i(like, 0)).coerceIn(-20, 30).toFloat(), -20f..30f, ::pct, sub) { prefs.put(key, it); com.headunit.launcher.RealTimes.load(prefs) }
+            if (engine.hasMapbox || !engine.hasKey) { own("Mapbox", PreferenceKeys.REAL_SHORT, null, near); own("Mapbox", PreferenceKeys.REAL_LONG, null, far) }
+            if (engine.hasKey) { own("TomTom", PreferenceKeys.REAL_SHORT_TT, PreferenceKeys.REAL_SHORT, near); own("TomTom", PreferenceKeys.REAL_LONG_TT, PreferenceKeys.REAL_LONG, far) }
         }
         // the fastest you drive yourself: a step of the slider for each speed, no limit at the far end
         val steps = (if (mph) Vehicle.TOP_MPH else Vehicle.TOP_KMH).filter { it > 0 }

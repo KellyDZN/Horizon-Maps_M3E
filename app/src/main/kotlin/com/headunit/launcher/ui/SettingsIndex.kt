@@ -92,6 +92,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Turn arrow on the route", "The route itself grows lighter into an arrow at the next turn", "Route line", 4),
     SettingRef("Chevrons along the route", "Small arrows along the line when zoomed in", "Route line", 4),
     SettingRef("Realistic arrival times", "Correction for long trips", "Vehicle", 24),
+    SettingRef("Route service", "Mapbox TomTom", "Routes", 24),
     SettingRef("Avoid toll roads", "", "Avoid", 5),
     SettingRef("Offer a route without tolls", "When the fastest route uses toll roads, also show one without them, with how much longer it takes", "Avoid", 5),
     SettingRef("Avoid motorways", "Never, always, or only on short trips", "Avoid", 5),
