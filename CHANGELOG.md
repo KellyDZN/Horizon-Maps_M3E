@@ -121,6 +121,7 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Horizon app theme: a new look you can pick in Settings > Screen > App theme, modelled on Mapbox's navigation demo, by day and by night. Flat near-black panels by night and white ones by day; a turn card with a big distance and a smaller unit, in your Turn card colour (matching road signs unless you've picked another, and Blue is now one of the choices); map buttons, the close buttons and the search box as rounded squares, each map button (zoom too) on its own, with a compass needle and a solid orange Report button; the speed limit sign on top of a block with your speed; End as a red square on the trip card; your places as solid coloured squares. The map itself looks the same as in Classic. It covers the map screen, pop-ups, settings, setup and Android Auto. Classic stays the default
 
 ### Improved
+- Share live: the web page looks like the app, in your app's theme and your map's colours. The map follows closely and turns the way you drive, and all figures are in three tabs to swipe through
 - Settings: a category grows out of its row again, its blocks rise one after another, and buttons, signs and values move on springs
 - Swiping between the tabs of a settings category: a short swipe is enough, and the mark at the top follows your finger
 - Keys at a glance: which are entered, and where to get one

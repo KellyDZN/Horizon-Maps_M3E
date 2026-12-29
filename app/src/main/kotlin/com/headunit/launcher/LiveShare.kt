@@ -190,6 +190,18 @@ class LiveShare(private val ctx: Context, private val scope: CoroutineScope, pri
         return { JSONObject().put("l", if (show) LiveSeal.line(LiveSeal.thin(pts, 8.0, 5000)) else "").put("n", Math.round(len)).toString() }
     }
 
+    /** The app's and the map's colours as they are now, for the page to look the same. The map's night light is worked in, as the page has none. */
+    private fun colours(): JSONObject {
+        val p = ThemePresets.current(prefs); val night = engine.map.lightNow.let { it == "night" || it == "dusk" }
+        val own = if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "custom") CustomLook.parse(prefs.s(if (night) PreferenceKeys.CUSTOM_NIGHT else PreferenceKeys.CUSTOM_DAY, "")) else CustomLook.Spec()
+        val base = ThemePresets.side(p, night).map; val k = if (night) 0.009 * prefs.i(PreferenceKeys.NIGHT_BRIGHT, 80).coerceIn(30, 200) else 1.0
+        fun lit(hex: String): String { val c = hex.drop(1).toInt(16); return "#" + listOf(16, 8, 0).joinToString("") { String.format(java.util.Locale.US, "%02X", ((c shr it and 255) * k).toInt().coerceIn(0, 255)) } }
+        val map = JSONObject(); for ((part, hex) in base.colours + own.colours) map.put(part, lit(hex)); (own.route ?: base.route)?.let { map.put("route", it) }
+        val g = GainColours.now(prefs)
+        return JSONObject().put("a", CustomLook.hex(p.accent)).put("i", CustomLook.hex(p.ink)).put("s", CustomLook.hex(p.surface)).put("u", CustomLook.hex(p.sub))
+            .put("g", CustomLook.hex(if (g.gain == GainColours.ACCENT) p.accent else g.gain)).put("l", CustomLook.hex(g.loss)).put("m", map)
+    }
+
     /** The drive as it is now; the texts and the town are worked out where the result is asked for. */
     private fun snapshot(state: String, road: String): () -> String {
         val now = System.currentTimeMillis(); val f = engine.fix; val e = engine.eta; val r = engine.route
@@ -214,6 +226,7 @@ class LiveShare(private val ctx: Context, private val scope: CoroutineScope, pri
             if (bands.sum() > 0) o.put("bd", JSONArray(bands.toList()))
         }
         if (v.history.size > 2) o.put("hi", JSONArray(v.history.map { Math.round(it) }))
+        o.put("th", colours())
         o.put("st0", now - (v.seconds + v.breaks) * 1000L)
         if (show) { o.put("r", road).put("rv", version); o.put("via", JSONArray(engine.stopEtas.map { JSONObject().put("n", it.place.name).put("d", Math.round(it.dist)) })) }
         val pos = f?.pos

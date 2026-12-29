@@ -5,7 +5,7 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top.
  */
 object ForkNews {
-    const val NUMBER = 23
+    const val NUMBER = 24
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -16,6 +16,11 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("29.12.2026", "Live-Seite wie die App", "The live page looks like the app", listOf(
+            Item("palette", "Deine Farben im Browser" to "Die geteilte Seite trägt jetzt dein App-Theme und deine Kartenfarben. Wechselst du sie, zieht die Seite mit der nächsten Meldung nach.", "Your colours in the browser" to "The shared page now wears your app's theme and your map's colours. Change them and the page follows with the next report."),
+            Item("arrow", "Karte fährt mit" to "Die Karte steht im runden Fenster, folgt dir von nah und dreht sich in Fahrtrichtung. Ein Knopf zeigt die ganze Route.", "The map rides along" to "The map stands in a rounded window, follows you closely and turns the way you drive. A button shows the whole route."),
+            Item("speed", "Alle Werte" to "Hochgezogen zeigt die Seite Übersicht, Zeit und Tempo in drei Reitern zum Wischen.", "All figures" to "Pulled up, the page shows overview, time and speed in three tabs to swipe through."),
+        )),
         Release("29.12.2026", "Mehr Bewegung", "More movement", listOf(
             Item("star", "Einstellungen gehen wieder auf" to "Eine Kategorie wächst wieder aus ihrer Zeile und geht dorthin zurück. Ihre Blöcke steigen nacheinander auf.", "Settings open up again" to "A category grows out of its row again and goes back into it. Its blocks rise one after another."),
             Item("arrow", "Wischen zwischen Seiten" to "Ein kurzer Wisch reicht jetzt, und die Seite bleibt nicht mehr hängen. Die Markierung oben läuft mit dem Finger mit.", "Swiping between pages" to "A short swipe is enough now, and the page no longer gets stuck. The mark at the top goes along with your finger."),
