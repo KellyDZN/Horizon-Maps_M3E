@@ -76,10 +76,15 @@ for look in a1; do
     adb shell input swipe 300 $(at 500) 300 $(at 815) 400; sleep 2; adb shell input swipe 300 $(at 300) 600 $(at 200) 400; sleep 2; pic moved; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; pic movedup; adb shell input swipe 900 $(at 700) 200 $(at 700) 300; sleep 2; gone "swiped aside"; pic aside
   fi
 done
+# what the emulator itself was doing, should it go away
+(adb logcat -v time > run.log 2>/dev/null) & L=$!
+(while true; do echo "HOST $(date +%T) $(ps -eo rss,pcpu,comm --sort=-rss | grep -i qemu | head -1 | tr -s ' ') free $(free -m | awk '/Mem:/{print $7}')"; sleep 5; done > host.log) & M=$!
+why() { kill $L $M 2>/dev/null; [ -z "$FINE" ] && { tail -30 host.log; sudo dmesg | tail -15; grep -vE "PIC|wifi|Netsim" run.log | tail -70 | cut -c1-220; }; }
+trap why EXIT
 want settingscat 0
-adb shell am force-stop $P; want apppreset dark_lava; fresh; gone "lava start page"; pic lava; tapdesc Settings; tapon "App colours, Sizes"; sleep 3; gone "lava design page"; pic design; tapon "Map view"; sleep 2
+adb shell am force-stop $P; want apppreset dark_lava; fresh; gone "lava start page"; pic lava; sleep 20; gone "lava start page, later"; tapdesc Settings; tapon "App colours, Sizes"; sleep 3; gone "lava design page"; pic design; tapon "Map view"; sleep 2
 adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; tapon "HUD"; sleep 3; gone "hud page"; pic lavahud; adb shell input swipe 60 1800 60 700 500; sleep 3; pic lavahud2
 adb shell input keyevent 3; sleep 6; gone "put away"; adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 14; gone "opened from its icon"; pic again
 adb shell am force-stop $P; want forknews 0; fresh; gone "news"; pic news
-echo "PAGE FINE"
+FINE=1; echo "PAGE FINE"
