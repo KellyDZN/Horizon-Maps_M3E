@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -147,7 +148,7 @@ internal fun rememberDocked(engine: NavEngine): Float {
     if (LocalSampleDesign.current != null || engine.isCar) return 0f
     val live = liveCardUp(engine)
     val on by remember(engine, live) { derivedStateOf { val warn = warnInCard(engine) && (engine.alert != null || engine.avgInfo != null || wayWarning(engine) != null)
-        if (live && warnForm(engine.prefs, false) == "dock") true else if (warn) warnForm(engine.prefs, false) == "dock" else if (parksUp(engine)) true else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
+        if ((live || engine.faster != null) && warnForm(engine.prefs, false) == "dock") true else if (warn) warnForm(engine.prefs, false) == "dock" else if (parksUp(engine)) true else WayWx.now != null && warnForm(engine.prefs, true) == "dock" } }
     val g by animateFloatAsState(if (on) 1f else 0f, if (AppLook.anim) spring(0.9f, 420f) else snap(), label = "dock")
     return g.coerceIn(0f, 1f)
 }
@@ -170,7 +171,7 @@ internal fun WarnCards(engine: NavEngine, canDock: Boolean = true) {
     val wx = if (parks) null else WayWx.now
     val avg = if (cards) engine.avgInfo else null
     // (sharing live has begun: the last card, for a few seconds)
-    val live = liveCardUp(engine); val end = !(live && dock)
+    val live = liveCardUp(engine); val quick = engine.faster; val end = !((live || quick != null) && dock)
     Unfold(avg, if (dock) 4.dp else 8.dp) { AvgFace(engine, it, dock, edge, end && way == null && note == null && !(wx != null && wxDock)) }
     Unfold(way, if (dock) 4.dp else 8.dp) { WarnFace(engine, it, dock, edge, end && note == null && !(wx != null && wxDock)) }
     Unfold(note, if (dock) 4.dp else 8.dp) { NoticeFace(engine, it, dock, edge, end && !(wx != null && wxDock)) }
@@ -178,6 +179,7 @@ internal fun WarnCards(engine: NavEngine, canDock: Boolean = true) {
     // (with a warning up the weather is only a slim line under it)
     val slim = way != null || note != null || avg != null
     Unfold(wx, if (wxDock) 4.dp else 8.dp) { if (slim) WxLine(engine, it, wxDock) else WxFace(engine, it, wxDock, wxEdge) }
+    Unfold(quick, if (dock) 4.dp else 8.dp) { FasterFace(engine, it, dock, edge, !(live && dock)) }
     Unfold(if (live) "live" else null, if (dock) 4.dp else 8.dp) { LiveCard(engine, corners(dock, true)) }
 }
 
@@ -337,6 +339,35 @@ private fun AvgFace(engine: NavEngine, a: com.headunit.launcher.AvgInfo, dock: B
             androidx.compose.material3.Text(say, color = lerp(c.sub, c.text, 0.75f), fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (lim > 0) LimitDisc(lim, a.over)
+    }
+}
+
+/** A quicker way has been found: what it saves, the road it takes and when you'd be there, with a ring running out, to switch or to stay. */
+@Composable
+private fun FasterFace(engine: NavEngine, f: NavEngine.FasterRoute, dock: Boolean, edge: String, last: Boolean) {
+    val c = LocalVw.current; val left = remember(f) { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(f) { left.animateTo(0f, androidx.compose.animation.core.tween(25_000, easing = androidx.compose.animation.core.LinearEasing)) }
+    val road = remember(f) { engine.mainRoad(f.route, 0.0) }; val there = remember(f) { com.headunit.launcher.Clock.hm(System.currentTimeMillis() + (f.route.time * 1000).toLong()) }
+    val track = lerp(c.tile, c.text, 0.05f).copy(alpha = 1f); val ground = Good.copy(alpha = 0.16f).compositeOver(c.surface.copy(alpha = 1f)); val solid = c.surface.copy(alpha = 1f)
+    Column(Modifier.fillMaxWidth().edged(Good, edge, dock, last) { 1f }.padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(60.dp).drawBehind {
+                val w = 6.dp.toPx(); val r = (size.minDimension - w) / 2
+                drawCircle(ground, r); drawCircle(track, r, style = Stroke(w))
+                drawArc(Good, -90f, 360f * left.value, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+            }, contentAlignment = Alignment.Center) { Icon(BoldGlyphs.bolt, null, tint = Good.read(), modifier = Modifier.size(28.dp)) }
+            Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                Words(L.t("{0} min faster", f.savedMin), 24.sp, c.text)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    if (road.isNotEmpty()) { if (Regex("^[A-Z]{1,3} ?\\d.*").matches(road) && road.length <= 8) RefSign(engine, road, 13.5.sp) else Words(road, 15.sp, lerp(c.sub, c.text, 0.75f), Modifier.weight(1f, fill = false), FontWeight.Bold) }
+                    Icon(BoldGlyphs.flag, null, tint = c.sub, modifier = Modifier.size(14.dp)); Words(there, 15.sp, lerp(c.sub, c.text, 0.75f), weight = FontWeight.Bold)
+                }
+            }
+        }
+        Row(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            MorphBox(Good, 24.dp, Modifier.weight(1.5f).height(48.dp), { engine.acceptFaster() }, endCorner = 9.dp) { Words(L.t("Switch"), 17.sp, Color(0xFF06210F)) }
+            MorphBox(c.tile.compositeOver(solid), 9.dp, Modifier.weight(1f).height(48.dp), { engine.dismissFaster() }, endCorner = 24.dp) { Words(L.t("Keep"), 17.sp, c.text, Modifier.padding(horizontal = 6.dp)) }
+        }
     }
 }
 

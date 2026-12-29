@@ -202,6 +202,8 @@ private fun AdviceLine(text: String) {
 @Composable
 internal fun FasterStrip(engine: NavEngine, modifier: Modifier = Modifier, edge: androidx.compose.ui.unit.Dp = 14.dp, readable: Boolean = false) {
     val fr = engine.faster ?: return
+    // (it has a card of its own under the turn card now)
+    if (!engine.isCar && turnDesign(engine) != "stock") return
     val c = LocalVw.current
     Row(modifier.background(Good.copy(alpha = 0.16f)).padding(start = edge, end = edge - 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

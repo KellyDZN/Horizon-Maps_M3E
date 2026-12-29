@@ -63,13 +63,13 @@ object LimitArt {
     }
 }
 
-/** The colours of the routes to choose from: the first in the route's own colour, the others well apart from it. */
+/** The colours of the routes to choose from: the one picked always in the route's own colour, the others in two quiet ones. */
 object RouteHues {
-    private val others = listOf(0xFF34C759.toInt(), 0xFFB98CFF.toInt(), 0xFFFF7EB6.toInt(), 0xFF5B9BFF.toInt())
-    private fun hue(c: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }
-    fun of(own: Int): List<Int> {
-        val a = hue(own)
-        val far = others.filter { o -> a[1] < 0.15f || Math.abs(hue(o)[0] - a[0]).let { minOf(it, 360f - it) } > 30f }
-        return listOf(own) + far.take(3)
+    fun of(own: Int, n: Int, active: Int): List<Int> {
+        val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(own, it) }
+        // (a route that is nearly white itself: darker ones beside it)
+        val calm = if (hsv[1] < 0.15f) listOf(0xFF8FA1AA.toInt(), 0xFF56676F.toInt()) else listOf(0xFFDFE8EC.toInt(), 0xFF7F97A1.toInt())
+        var k = 0
+        return (0 until maxOf(n, 1)).map { if (it == active) own else calm[k++ % calm.size] }
     }
 }

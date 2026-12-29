@@ -264,7 +264,7 @@ private fun LayersPart(engine: NavEngine) {
         Layer(Icons.Rounded.Traffic, L.t("Traffic"), PreferenceKeys.TRAFFIC, true), Layer(Icons.Rounded.Apartment, L.t("3D buildings"), PreferenceKeys.BUILDINGS_3D, true),
         Layer(Icons.Rounded.Traffic, L.t("Traffic lights"), PreferenceKeys.SIGNALS, true), Layer(Icons.Rounded.CameraAlt, L.t("Cameras"), PreferenceKeys.HAZARD_ICONS, true),
         Layer(Icons.Rounded.Lightbulb, L.t("Street lamps"), PreferenceKeys.LAMPS, strong), Layer(Icons.Rounded.Park, L.t("Trees"), PreferenceKeys.TREES, strong),
-        Layer(Icons.Rounded.DirectionsWalk, L.t("Footpaths"), PreferenceKeys.PATHS, true), Layer(Icons.Rounded.WaterDrop, L.t("Rain radar"), PreferenceKeys.RAIN_RADAR, false),
+        Layer(Icons.Rounded.DirectionsWalk, L.t("Footpaths"), PreferenceKeys.PATHS, false), Layer(Icons.Rounded.WaterDrop, L.t("Rain radar"), PreferenceKeys.RAIN_RADAR, false),
         Layer(Icons.Rounded.AcUnit, L.t("Weather"), PreferenceKeys.RAIN_EFFECTS, strong))
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         list.chunked(3).forEachIndexed { n, row ->

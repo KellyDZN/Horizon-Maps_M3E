@@ -51,4 +51,15 @@ class RouteGuidancePolicyTest {
         org.junit.Assert.assertNull(RouteGuidancePolicy.early(listOf(sec(1700.0, "STRAIGHT")), 100.0, 2000.0, "KEEP_RIGHT", 500.0))
         org.junit.Assert.assertNull(RouteGuidancePolicy.early(listOf(right), 1720.0, 2000.0, "KEEP_RIGHT", 500.0))
     }
+
+    @Test fun arrowGoesOnUntilTheRoadHasTurned() {
+        // the turn is given at 100 m, the road goes straight on for 40 m more and then bends left over 20 m
+        val wide = { o: Double -> if (o < 140) 0.0 else if (o < 160) 360.0 - (o - 140) * 4.0 else 280.0 }
+        val at = RouteGuidancePolicy.arrowTurned(100.0, 1000.0, 38.0, wide)
+        org.junit.Assert.assertTrue("$at", at in 154.0..166.0)
+        // a sharp corner right at the turn
+        org.junit.Assert.assertTrue(RouteGuidancePolicy.arrowTurned(100.0, 1000.0, 38.0) { if (it < 100) 0.0 else 270.0 } in 100.0..104.0)
+        // no bend at all: left where the turn is
+        org.junit.Assert.assertEquals(100.0, RouteGuidancePolicy.arrowTurned(100.0, 1000.0, 38.0) { 0.0 }, 0.01)
+    }
 }

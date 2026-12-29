@@ -392,6 +392,8 @@ class MainActivity : ComponentActivity() {
         try { getSharedPreferences(CrashGuardPrefs.FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean(CrashGuardPrefs.STARTING, false).apply() } catch (e: Throwable) { }
         if (!::engine.isInitialized) return
         engine.appVisible = false
+        // (its icon follows the theme: changed while the app is put away and nothing is being driven)
+        if (!guiding() && !isChangingConfigurations) com.headunit.launcher.AppIcon.apply(this, engine.prefs)
         // with no route there is nothing to guide, so GPS is switched off while the app is in the background
         if (!guiding() && !engine.prefs.b(PreferenceKeys.BG_SPEED_ALERT, false)) engine.stopLocation()
     }

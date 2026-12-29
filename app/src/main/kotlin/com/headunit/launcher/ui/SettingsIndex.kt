@@ -152,6 +152,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Towns and villages", "", "Place names", 12),
     SettingRef("Speed limit source", "Compare here", "HUD", 19),
     SettingRef("Speed limit signs", "Capsule", "HUD", 19),
+    SettingRef("App icon", "Always in the colours of your theme. It changes when you leave the app", "App colours", 22),
     SettingRef("Curves on country roads", "Next curve", "HUD", 19),
     SettingRef("Bottom bar while navigating", "", "HUD", 19),
     SettingRef("Trip values", "", "HUD", 19),

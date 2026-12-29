@@ -4982,7 +4982,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     /** The colours of the routes to choose from, on the map and on their cards, by their numbers. */
-    fun routeHues(): List<Int> = try { RouteHues.of(map.routeColour()) } catch (e: Throwable) { RouteHues.of(0xFF4CC9FF.toInt()) }
+    fun routeHues(): List<Int> = RouteHues.of(try { map.routeColour() } catch (e: Throwable) { 0xFF4CC9FF.toInt() }, routes.size, active)
 
     private fun drawRoutes() {
         val r = route ?: return
@@ -4991,6 +4991,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         try { pushJams() } catch (e: Exception) { }
         if (previewing && routes.size > 1 && !isCar) map.setPick(routes.map { it.pts }, routeHues(), active) else map.endPick()
         map.setRoute(r.pts, routes.filterIndexed { i, _ -> i != active }.map { it.pts }, r.sev)
+        if (previewing && map.lavaOn) { val n = max(1, r.pts.size / 400); map.setLava(r.pts.filterIndexed { i, _ -> i % n == 0 } + r.pts.last(), true) } else if (previewing) map.setLava(emptyList(), true)
         map.setStopFlags(via.map { it.pos }); map.setStopPins(via.map { it.pos to it.name })
         map.setTunnels(r.tunnels.map { (a, b) -> slice(r, a, b) })
         drawBends(r)
@@ -5272,7 +5273,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         jamSig = 0; map.showJams(emptyList())
         sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList()); dropCurves()
-        map.endPick(); map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); map.setRouteShift(emptyList());
+        lavaRoute = null; map.setLava(emptyList(), false); map.endPick(); map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); map.setRouteShift(emptyList());
         map.highlightDestination(null)
         stopSim()
         tts?.stop(); try { clearVia() } catch (e: Exception) { }
@@ -6784,7 +6785,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // background, stingone #463. The first frame back in front catches up)
         if (appVisible) map.setMe(gp, gHead, 0)
         if (glideOnRoute && r != null && !previewing) {
-            if (appVisible && now - gDoneAt >= (if (following) 350L else 1500L)) { gDoneAt = now; updateDone(r, gProg) }
+            if (appVisible && now - gDoneAt >= (if (following) 350L else 1500L)) { gDoneAt = now; updateDone(r, gProg); updateLava(r, gProg) }
         } else if (doneShown) { map.setDone(emptyList()); doneShown = false }
 
         // guidance (distance to the next turn, lane info, spoken prompts) follows the glided position, a few times a second
@@ -8645,6 +8646,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Closes the routes box, keeping your route, and goes back to following you. */
     fun closeAlternatives() {
         altListOpen = false
+        if (liveAlts.isNotEmpty()) { drawLive(liveAlts); syncPicked() }
         pickAlt(null)
         recenter(byUser = true)
     }
@@ -8750,17 +8752,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     val list = withContext(Dispatchers.Default) { altsFor(cur, same, others, curProgress) }
                     if (route !== cur) return@launch
                     liveAlts = list
-                    map.setLiveAlts(list.map { it.line() }, list.map { it.bubble }, list.map { it.diffMin }, list.map { it.traffic }); syncPicked()
+                    drawLive(list); syncPicked()
                     if (force && list.isNotEmpty()) showAlternatives(list.map { it.line() })
                     val best = list.minByOrNull { it.diffMin }
                     if (best != null && best.diffMin <= -3 && liveSaid.add(best.diffMin / 2)) {
-                        if (isCar) {
-                            // the car screen has no grey routes to tap: the same Switch / Keep offer as without live alternatives, so the voice isn't alone (#525)
+                        run {
+                            // the card under the turn card, with Switch and Keep
                             val offer = FasterRoute(best.route, -best.diffMin)
                             faster = offer
                             speak(L.t("A faster route is available, saving {0} minutes", -best.diffMin), true)
                             scope.launch { delay(25_000); if (faster === offer) { faster = null; lastFasterCheck = System.currentTimeMillis() + 300_000L } }
-                        } else speak(L.t("A faster route is available, saving {0} minutes. Tap it on the map to switch.", -best.diffMin), true)
+                        }
                     }
                     return@launch
                 }
@@ -9010,7 +9012,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     .map { LiveAlt(it.route, -diffMin, it.bubble, it.divergeOff, -traffic, it.divIdx) }
                 if (route !== nr || back.isEmpty()) return@launch
                 liveAlts = back
-                map.setLiveAlts(back.map { it.line() }, back.map { it.bubble }, back.map { it.diffMin }, back.map { it.traffic }); syncPicked()
+                drawLive(back); syncPicked()
             }
         }
     }
@@ -9058,8 +9060,22 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             map.setRoute(cur.pts, emptyList(), cur.sev)
             map.setStopFlags(via.map { it.pos }); map.setStopPins(via.map { it.pos to it.name })
             map.setTunnels(cur.tunnels.map { (a, b) -> slice(r = cur, a = a, b = b) })
-            map.setLiveAlts(list.map { it.line() }, list.map { it.bubble }, list.map { it.diffMin }, list.map { it.traffic }); syncPicked()
+            drawLive(list); syncPicked()
         }
+    }
+
+    /** The other ways on the map. One that takes far longer isn't shown on the way: only while the list of routes is open. */
+    private fun drawLive(l: List<LiveAlt>) = map.setLiveAlts(l.map { if (altListOpen || it.diffMin <= ALT_MOST_MIN) it.line() else emptyList() }, l.map { it.bubble }, l.map { it.diffMin }, l.map { it.traffic }, l.map { mainRoad(it.route, it.route.cum.getOrElse(it.divIdx) { 0.0 }) })
+    /** The road most of [r] is on from [from] on: its number, else its name. */
+    fun mainRoad(r: Route, from: Double): String {
+        val far = HashMap<String, Double>()
+        for (i in r.steps.indices) {
+            val a = max(from, r.steps[i].off); val b = r.steps.getOrNull(i + 1)?.off ?: r.len
+            if (b <= a) continue
+            val s = r.steps[i]; val n = s.ref.ifBlank { s.street }.substringBefore('/').trim()
+            if (n.isNotEmpty()) far[n] = (far[n] ?: 0.0) + (b - a) * (if (RoadSigns.kind(n) != RoadSigns.Kind.OTHER) 1.5 else 1.0)
+        }
+        return far.maxByOrNull { it.value }?.key ?: ""
     }
 
     private fun clearLiveAlts() { if (liveAlts.isNotEmpty()) liveAlts = emptyList(); map.setLiveAlts(emptyList(), emptyList(), emptyList(), emptyList()); pickAlt(null) }
@@ -9071,7 +9087,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val keep = l.filter { it.divergeOff > progress - 15.0 }
         if (keep.size != l.size) {
             liveAlts = keep
-            map.setLiveAlts(keep.map { it.line() }, keep.map { it.bubble }, keep.map { it.diffMin }, keep.map { it.traffic }); syncPicked()
+            drawLive(keep); syncPicked()
         }
     }
 
@@ -9677,7 +9693,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val wanted = prefs.b(PreferenceKeys.TURNARROWS, true) && !previewing && !arriving && d < 700.0 &&
             !(m == "STRAIGHT" || m == "FOLLOW" || m.startsWith("DEPART") || m == "ROUNDABOUT_STRAIGHT" || m == "ROUNDABOUT_CROSS")
         // (redrawn when the lane offset changes, so the arrow always carries on from the route line in your lane)
-        val key = if (wanted) (System.identityHashCode(r) * 31 + k) * 31 else -1
+        // (and from further away, where the map shows more, the arrow is longer: in three steps)
+        val far = if (d > 330) 2 else if (d > 160) 1 else 0
+        val key = if (wanted) ((System.identityHashCode(r) * 31 + k) * 31 + far) and 0x7fffffff else -1
         // (lighter as the turn comes nearer; the stretch behind you goes out)
         fun light() { if (wanted && arrowTo > arrowFrom) map.setTurnNear(if (d < 130) 4 else if (d < 220) 3 else if (d < 330) 2 else if (d < 450) 1 else 0, (cur.off - d - arrowFrom) / (arrowTo - arrowFrom)) }
         if (key == turnArrowKey) { light(); return }
@@ -9685,8 +9703,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (!wanted) { map.setTurnArrow(emptyList()); return }
         // it begins well before the turn, but after the one before; a roundabout needs a longer arrow (round to the exit), a plain turn a short one
         val since = cur.off - (r.steps.lastOrNull { it.off < cur.off - 5.0 && it.maneuver.uppercase() !in setOf("STRAIGHT", "FOLLOW") }?.off ?: 0.0)
-        val back = min(95.0, max(25.0, since - 20.0))
-        val fwd = if (m.startsWith("ROUNDABOUT")) 70.0 else 32.0
+        val back = min(if (far == 2) 260.0 else if (far == 1) 190.0 else 130.0, max(25.0, since - 20.0))
+        val turned = if (m.startsWith("ROUNDABOUT")) cur.off + 40.0
+            else RouteGuidancePolicy.arrowTurned(cur.off, r.len, if ("SLIGHT" in m || "KEEP" in m || "BEAR" in m || "RAMP" in m || "EXIT" in m) 12.0 else 38.0) { o -> Geo.bearing(pointAt(r, o).first, pointAt(r, min(r.len, o + 8.0)).first) }
+        val fwd = turned - cur.off + (if (far == 2) 62.0 else if (far == 1) 46.0 else 32.0)
         val pts = ArrayList<LL>()
         var o = max(0.0, cur.off - back)
         val end = min(r.len, cur.off + fwd)
@@ -11241,6 +11261,25 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var doneProg = 0.0
     private var doneStart = 0.0
 
+    private var lavaProg = -1.0
+    private var lavaFar = 0.0
+    private var lavaRoute: Route? = null
+    /** The Lava theme: its colours lie on the stretch ahead that the screen shows, all of them at any zoom. */
+    private fun updateLava(r: Route, prog: Double) {
+        if (!map.lavaOn) { if (lavaRoute != null) { lavaRoute = null; map.setLava(emptyList(), false) }; return }
+        // (the length in steps of a tenth, so it doesn't change with every breath of the zoom)
+        val far = Math.pow(1.1, Math.round(Math.log(map.aheadMetres().coerceIn(150.0, 400_000.0)) / Math.log(1.1)).toDouble())
+        if (r === lavaRoute && far == lavaFar && abs(prog - lavaProg) < max(1.0, far * 0.004)) return
+        lavaRoute = r; lavaFar = far; lavaProg = prog
+        val end = min(r.len, prog + far); val i0 = idxAt(r, prog) + 1; val i1 = idxAt(r, end)
+        val pts = ArrayList<LL>(); pts += pointAt(r, prog).first
+        val n = max(1, (i1 - i0) / 400)
+        var i = i0
+        while (i <= i1 && i < r.pts.size && r.cum[i] < end) { pts += r.pts[i]; i += n }
+        pts += pointAt(r, end).first
+        map.setLava(pts, false)
+    }
+
     private fun updateDone(r: Route, prog: Double) {
         // grey right back to where the blue line starts (it's drawn from a little behind the car), so no blue shows behind you;
         // with the whole route on screen (map moved by hand), the whole driven part is grey
@@ -11268,6 +11307,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         return Pair(LL(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t), Geo.bearing(a, b))
     }
 }
+
+/** Another way that takes more minutes longer than this isn't drawn on the way. */
+private const val ALT_MOST_MIN = 15
 
 /** What the Android Auto screen last looked like to the app (its size, the visible area it reported, where the cards were), for the
  *  feedback report, which is made on the phone. */

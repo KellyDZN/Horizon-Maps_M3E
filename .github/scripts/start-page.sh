@@ -85,8 +85,10 @@ adb shell am force-stop $P; want peek depart; fresh; gone "time to leave"; pic d
 adb shell input swipe 350 1500 350 1380 300; sleep 3; gone "hour wheel"; adb shell input swipe 750 1550 750 1200 150; sleep 3; gone "minute wheel"; pic spun
 tapon "Arrive at"; tapon "Tomorrow"; tapon "Today"; sleep 1; gone "arriving and days"; pic days; tapon "Apply"; sleep 2; gone "applied"; pic applied
 adb shell am force-stop $P; want peek stops; fresh; gone "stops sheet"; pic stops; adb shell input keyevent 4; adb shell am force-stop $P; want peek ""
-want settingscat 0; fresh; tapdesc Settings; sleep 2; tapon "Navigation"; sleep 2; tapon "HUD"; sleep 3; gone "hud page"
-for n in 1 2 3 4 5 6 7 8 9; do adb shell uiautomator dump /sdcard/d.xml > /dev/null 2>&1; adb shell cat /sdcard/d.xml | grep -q "Speed limit signs" && break; adb shell input swipe 60 1800 60 1000 500; sleep 1; done
-adb shell input swipe 60 1500 60 1100 500; sleep 3; gone "limit signs"; pic signs; tapon "White edge"; sleep 2; gone "white edge"; pic signs2; adb shell input swipe 60 1000 60 1700 500; sleep 2; pic dials
+want apppreset dark_lava; want settingscat 0; fresh; gone "lava start page"; pic lava; tapdesc Settings; sleep 2; pic lavaset; tapon "App colours, Sizes"; sleep 3; gone "design page"; pic design
+adb shell input swipe 60 1700 60 1000 500; sleep 3; gone "app icon"; pic icons; tapon "Map view"; sleep 2; pic icons2; adb shell input keyevent 4; sleep 2
+tapon "Navigation"; sleep 2; tapon "HUD"; sleep 3; gone "hud page"; pic lavahud; adb shell input swipe 60 1800 60 700 500; sleep 3; pic lavahud2
+adb shell input keyevent 3; sleep 6; gone "put away"; adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P; adb shell dumpsys package $P | grep -A6 "enabledComponents" | head -8
+adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 3; pic splash; sleep 9; gone "opened from its icon"; pic again
 adb shell am force-stop $P; want forknews 0; adb shell am start -W -n $P/com.headunit.launcher.MainActivity > /dev/null; sleep 18; gone "news"; pic news
 echo "PAGE FINE"

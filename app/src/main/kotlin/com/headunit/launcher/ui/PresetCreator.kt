@@ -134,7 +134,9 @@ private fun DrawScope.town(m: MapInk, u: Float) {
     line(m.roads, 7f, 0.52f to 0.27f, 0.54f to 0.64f)
     line(m.main, 11f, 0.84f to -0.05f, 0.82f to 0.4f, 0.92f to 1.05f)
     line(androidx.compose.ui.graphics.lerp(m.route, Color.Black, 0.45f), 17f, 0.48f to 1.05f, 0.49f to 0.645f, 0.825f to 0.625f, 0.82f to 0.4f, 0.84f to -0.05f)
-    line(m.route, 11.5f, 0.48f to 1.05f, 0.49f to 0.645f, 0.825f to 0.625f, 0.82f to 0.4f, 0.84f to -0.05f)
+    if (m.route == LavaAccent) drawPath(Path().apply { moveTo(0.48f * w, 1.05f * h); lineTo(0.49f * w, 0.645f * h); lineTo(0.825f * w, 0.625f * h); lineTo(0.82f * w, 0.4f * h); lineTo(0.84f * w, -0.05f * h) },
+        Brush.linearGradient(com.headunit.launcher.LavaTone.stops.map { Color(it) }, Offset(w * 0.45f, h * 0.95f), Offset(w * 0.85f, h * 0.05f)), style = Stroke(11.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    else line(m.route, 11.5f, 0.48f to 1.05f, 0.49f to 0.645f, 0.825f to 0.625f, 0.82f to 0.4f, 0.84f to -0.05f)
     val x = w * 0.488f; val y = h * 0.74f
     drawCircle(Color.White, 15 * u, Offset(x, y))
     drawPath(Path().apply { moveTo(x, y - 9 * u); lineTo(x + 7 * u, y + 7 * u); lineTo(x, y + 3.5f * u); lineTo(x - 7 * u, y + 7 * u); close() }, androidx.compose.ui.graphics.lerp(m.route, Color.Black, 0.35f))

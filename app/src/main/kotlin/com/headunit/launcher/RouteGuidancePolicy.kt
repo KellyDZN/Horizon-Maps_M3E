@@ -32,4 +32,22 @@ object RouteGuidancePolicy {
         s.lanes.size >= 2 && s.end > progress + 8 && s.end - progress < from && s.end < turnOff - 120 &&
             (!s.osm || s.lanes.any { it.follow == "STRAIGHT" }) && use in 1 until s.lanes.size && s.lanes.any { l -> l.dirs.any { it != "STRAIGHT" } } && wanted(s)
     }.minByOrNull { it.end }
+
+    /**
+     * How far along the route the arrow at a turn has to reach so that it points where the turn really leads. The turn is often given at
+     * the start of a wide junction, 20 to 60 m before the road bends: an arrow of a fixed length ended there, still pointing straight on.
+     * It goes on until the road has turned ([least] degrees at least) and then runs straight for a while. [heading]: the route's direction
+     * at a distance along it.
+     */
+    fun arrowTurned(off: Double, end: Double, least: Double, heading: (Double) -> Double): Double {
+        fun gap(a: Double, b: Double) = Math.abs(((b - a + 540.0) % 360.0) - 180.0)
+        val before = heading(maxOf(0.0, off - 25.0))
+        var s = off
+        while (s < minOf(end, off + 140.0)) {
+            val h = heading(s)
+            if (gap(before, h) >= least && (1..5).all { gap(h, heading(minOf(end, s + it * 6.0))) < 16.0 }) return s
+            s += 4.0
+        }
+        return off
+    }
 }

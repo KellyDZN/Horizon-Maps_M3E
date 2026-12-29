@@ -457,6 +457,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             setBase("show3dObjects", Value.valueOf(buildings3d && v == "full"))
             setBase("showPointOfInterestLabels", Value.valueOf(!lite && !poiMoving))
             setBase("showTransitLabels", Value.valueOf(!lite))
+            setBase("showPedestrianRoads", Value.valueOf(pathsOn))
             setBase("showLandmarkIcons", Value.valueOf(!lite))
             setBase("showHdRoads", Value.valueOf(v == "full" && hdRoadsOn))
             // the real 3D arrow only shows on the full map (between the two flat ones nothing of it changes)
@@ -821,6 +822,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // shop and place labels rest on the light map and (on the full map) while you're on the move: placing them is the costly part
         c.put("showPointOfInterestLabels", !lite && !poiMoving)
         c.put("showTransitLabels", !lite)
+        c.put("showPedestrianRoads", pathsOn)
         if (mapFont.isNotEmpty()) c.put("font", mapFont)
         if (ownStreets) c.put("showRoadLabels", false)
         if (townLook != "stock") c.put("showPlaceLabels", false)
@@ -1218,7 +1220,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     // ---- extra 3D features (Settings > Map), see MapExtras.kt ----
     private var facadesOn = true
     private var landmarksOn = true
-    private var pathsOn = true
+    private var pathsOn = false
     private var terrainOn = false
     private var tapSelectOn = true
     private var furnitureOn = true
@@ -2751,7 +2753,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // one at a time; changes that arrive meanwhile are folded into one more pass when it finishes
         if (signalJob) { signalDirty = true; return }
         signalJob = true; signalDirty = false
-        val on = signalsOn
+        // (not while choosing a route: seen from afar they stood in a pile on it)
+        val on = signalsOn && pickLines.size < 2
         try {
             signalExec.execute {
                 val fc = try { if (on) signalFeatures() else empty() } catch (e: Throwable) { empty() }
@@ -3098,12 +3101,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, CircleLayer("dl-track-ends", "dl-track").inSlot(MID).filter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
             .circleRadius(7.0).circleStrokeWidth(2.0).circleStrokeColor("#FFFFFF").circleEmissiveStrength(1.0)
             .circleColor(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"end\"],1],\"#E24B4A\",\"#1D9E75\"]")))
-        addL(st, ln("dl-alts-line", "dl-alts").lineColor(altColour(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6"))).lineWidth(if (im) 6.5 else 6.0).lineOpacity(0.6), labelBelow)
+        addL(st, ln("dl-alts-line", "dl-alts").lineColor(altColour(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6"))).lineWidth(if (im) 6.5 else 6.0).lineOpacity(0.75), labelBelow)
         // where the routes to choose from start
         addS(st, GeoJsonSource.Builder("dl-start").featureCollection(startFeat()).build())
         addL(st, CircleLayer("dl-start-dot", "dl-start").circleRadius(6.0).circleColor("#FFFFFF").circleStrokeWidth(3.5).circleStrokeColor("#0A1011").circlePitchAlignment(com.mapbox.maps.extension.style.layers.properties.generated.CirclePitchAlignment.VIEWPORT).circleEmissiveStrength(1.0))
         // other ways to go while driving: grey, under the route
-        addL(st, ln("dl-live-alts-line", "dl-live-alts").lineColor(prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")).lineWidth(routeW(0.75f)).lineOpacity(0.92), labelBelow)
+        addL(st, ln("dl-live-alts-line", "dl-live-alts").lineColor(liveColour(-1)).lineWidth(routeW(0.55f)).lineOpacity(0.95), labelBelow)
         // stretches of the route to swap: dotted, over the other routes and under your own
         addL(st, ln("dl-pieces-line", "dl-pieces").lineColor(pieceColour(dayLook)).lineWidth(if (im) 6.5 else 5.5).lineDasharray(listOf(0.0, 1.8)), labelBelow)
         // route ribbon: a soft shadow just below the line, so it looks lifted off the road (Full 3D, Settings > Route ribbon)
@@ -3118,6 +3121,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, ln("dl-route-casing", "dl-route").lineColor(routeEdge(im, dayLook))
             .lineWidth(routeW(if (im) 1.22f else 1.06f)), labelBelow)
         addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.0f else 0.85f)), labelBelow)
+        // the Lava theme: its run of colours on the stretch ahead, and queues on it in red with a white edge, as red alone is lost there
+        addS(st, GeoJsonSource.Builder("dl-lava").featureCollection(lavaFeat()).lineMetrics(true).build())
+        val hot = lavaOn
+        addL(st, ln("dl-lava-line", "dl-lava").lineWidth(routeW(if (im) 1.0f else 0.85f)).lineGradient(lavaGradient()), labelBelow)
+        val slow = Expression.fromRaw("[\">=\",[\"to-number\",[\"get\",\"sev\"],0],0.9]")
+        addL(st, ln("dl-lava-edge", "dl-route").filter(slow).lineColor("#FFFFFF").lineWidth(routeW(if (im) 1.34f else 1.16f)).visibility(vis(hot)), labelBelow)
+        addL(st, ln("dl-lava-jam", "dl-route").filter(slow).lineColor(Expression.fromRaw("[\"case\",[\">=\",[\"to-number\",[\"get\",\"sev\"],0],1.5],\"#E3202E\",\"#FF8A00\"]")).lineWidth(routeW(if (im) 1.0f else 0.85f)).visibility(vis(hot)), labelBelow)
         // ...and the route showing faintly through 3D buildings that stand in front of it: a see-through copy drawn above them
         if (ribbonOn && slotsOn && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) addL(st, LineLayer("dl-route-xray", "dl-route").inSlot(TOP).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineColor(sevColor(im, dayLook)).lineWidth(routeW(0.7f)).lineOpacity(0.28))
@@ -3229,8 +3239,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-lim", "dl-lim")
             .iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(false)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
-            // (the next limit stands beside the road, not on the route and its arrow)
-            .iconOffset(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"k\"],0],[\"literal\",[54,0]],[\"literal\",[0,0]]]"))
             // (the zoom has to be the outermost part: Mapbox refuses a zoom curve inside a case, and then the whole layer was
             // never added, so neither the speed limit sign on the route nor the lorry signs ever showed)
             .iconSize(sized("dl-lim") { limSizeExpr() }))
@@ -4511,7 +4519,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
     private fun hideRoute(on: Boolean) {
         val st = style ?: return
-        for (id in listOf("dl-route-shadow", "dl-route-glow", "dl-route-casing", "dl-route-line", "dl-route-xray", "dl-turn-soft", "dl-turn-case", "dl-turn-line", "dl-turn-head")) try {
+        for (id in listOf("dl-route-shadow", "dl-route-glow", "dl-route-casing", "dl-route-line", "dl-route-xray", "dl-turn-soft", "dl-turn-case", "dl-turn-line", "dl-turn-head", "dl-lava-line", "dl-lava-edge", "dl-lava-jam")) try {
             if (!st.styleLayerExists(id)) continue
             if (on) { if (id !in routeAside) { routeAside[id] = st.getStyleLayerProperty(id, "visibility").value.contents as? String ?: "visible"; st.setStyleLayerProperty(id, "visibility", Value.valueOf("none")) } }
             else routeAside[id]?.let { st.setStyleLayerProperty(id, "visibility", Value.valueOf(it)) }
@@ -4952,58 +4960,56 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** A rounded time bubble with a little tail: green when it is quicker, dark when it is slower. Drawn at 2x and shown at half size. */
     /**
-     * The card on another route, like Google Maps: "4 min slower" or "3 min faster" in bold, and under it how its traffic compares
-     * with yours. Faster ones are green, the rest dark. A small point underneath sits on the route.
+     * The pill on another way: the sign of the road it takes and how much longer it is ("+9 min"), nearly black with a grey line; a
+     * quicker one ("−5 min") is green. A small point underneath sits on the line.
      */
-    private fun bubbleBitmap(diff: Int, traffic: Int = 0): Bitmap {
+    private fun bubbleBitmap(diff: Int, road: String): Bitmap {
         val d = mapView.resources.displayMetrics.density * 2f
-        // (in the app's language: these were always English, so on a Polish unit the card said "1 min slower, Similar traffic", desko1973, #297)
-        val top = if (diff < 0) L.t("{0} min faster", -diff) else if (diff > 0) L.t("{0} min slower", diff) else L.t("Same time")
-        val sub = when (traffic) { -1 -> L.t("Less traffic"); 1 -> L.t("More traffic"); else -> L.t("Similar traffic") }
-        // day: a light card with dark writing, like the rest of the day look; night: the dark card. A faster way is green in both
-        val day = !nightStyle
-        val green = diff < 0
-        val lightCard = day && !green
-        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (lightCard) 0xFF14171C.toInt() else android.graphics.Color.WHITE; textSize = 16f * d; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-        val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (lightCard) 0xFF59616D.toInt() else 0xE6FFFFFF.toInt(); textSize = 12.5f * d }
-        val tw = maxOf(tp.measureText(top), sp.measureText(sub))
-        val w = (tw + 26f * d).toInt(); val bh = 50f * d; val tail = 9f * d
-        val b = Bitmap.createBitmap(w + (6 * d).toInt(), (bh + tail + 6 * d).toInt(), Bitmap.Config.ARGB_8888)
-        // marked with the map's own screen density: left unmarked it took the phone's, so on the car screen (a lower density) the
-        // card came out about a third of its size and couldn't be read (desko1973, #240)
+        val faster = diff <= -3; val tf = LimitArt.face(ctx)
+        val text = if (diff == 0) "±0 min" else (if (diff > 0) "+" else "−") + Math.abs(diff) + " min"
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = 16f * d; color = if (faster) 0xFF06210F.toInt() else 0xFFDFE8EC.toInt() }
+        val kind = RoadSigns.kind(road); val sign = Regex("^[A-Z]{1,3} ?\\d.*").matches(road) && road.length <= 8
+        val f = 13.5f * d
+        val rp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = f }
+        val name = if (sign) RoadSigns.spaced(road, false) else if (rp.measureText(road) > 92f * d) android.text.TextUtils.ellipsize(road, android.text.TextPaint(rp), 92f * d, android.text.TextUtils.TruncateAt.END).toString() else road
+        val signW = if (name.isEmpty()) 0f else rp.measureText(name) + (if (sign) f * 1.35f else 0f)
+        val h = 38f * d; val ring = 3f * d; val tail = 6f * d
+        val left = if (sign) 9f * d else 15f * d; val gap = if (name.isEmpty()) 0f else 8f * d
+        val w = left + signW + gap + tp.measureText(text) + 15f * d
+        val b = Bitmap.createBitmap((w + 2 * ring).toInt(), (h + 2 * ring + tail).toInt(), Bitmap.Config.ARGB_8888)
+        // (marked with the map's own screen density: left unmarked it took the phone's, wrong on the car screen, #240)
         b.density = mapView.resources.displayMetrics.densityDpi
-        val c = Canvas(b)
-        val ox = 3f * d; val oy = 3f * d
-        // (the Horizon theme: as Mapbox's demo, a flat card with no edge, the quicker way blue, the others near-black, or white by day)
-        val hz = richRoute
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (green) (if (hz) 0xFF2F6BF6.toInt() else 0xFF1E9E5A.toInt()) else if (day) (if (hz) 0xFFFFFFFF.toInt() else 0xFFF7F8FB.toInt()) else if (hz) 0xFF1D1E23.toInt() else 0xFF2B3142.toInt() }
-        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (lightCard) 0x40141A24 else 0xE6FFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = (if (lightCard) 1.4f else 2.2f) * d }
-        val path = Path().apply {
-            addRoundRect(RectF(ox, oy, ox + w, oy + bh), 14f * d, 14f * d, Path.Direction.CW)
-            moveTo(ox + w / 2f - tail, oy + bh - 1); lineTo(ox + w / 2f, oy + bh + tail); lineTo(ox + w / 2f + tail, oy + bh - 1); close()
+        val c = Canvas(b); val r = RectF(ring, ring, ring + w, ring + h); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun point(grow: Float) = Path().apply { moveTo(r.centerX() - tail - grow, r.bottom - 2 * d); lineTo(r.centerX(), r.bottom + tail + grow); lineTo(r.centerX() + tail + grow, r.bottom - 2 * d); close() }
+        p.color = 0xFF030405.toInt(); c.drawRoundRect(RectF(r).apply { inset(-ring, -ring) }, h, h, p); c.drawPath(point(ring * 0.6f), p)
+        if (faster) {
+            p.color = 0xFF3DB877.toInt(); c.drawPath(point(0f), p); p.color = 0xFF4FD18B.toInt(); c.drawRoundRect(r, h / 2, h / 2, p)
+            c.save(); c.clipRect(r.left, r.centerY(), r.right, r.bottom); p.color = 0xFF3DB877.toInt(); c.drawRoundRect(r, h / 2, h / 2, p); c.restore()
+        } else {
+            p.color = 0xFF8EA3AB.toInt(); c.drawPath(point(0f), p); c.drawRoundRect(r, h / 2, h / 2, p)
+            p.color = 0xFF0A0B0B.toInt(); val i = 2f * d; c.drawRoundRect(RectF(r).apply { inset(i, i) }, h / 2 - i, h / 2 - i, p)
         }
-        // a soft shadow just under it
-        c.save(); c.translate(0f, 1.5f * d)
-        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (day) 0x30000000 else 0x40000000 })
-        c.restore()
-        c.drawPath(path, fill); if (!hz || lightCard) c.drawPath(path, edge)
-        c.drawText(top, ox + (w - tp.measureText(top)) / 2f, oy + 22f * d, tp)
-        // the traffic line, with a little coloured dot: green less, amber similar, red more
-        val dotCol = if (lightCard) when (traffic) { -1 -> 0xFF1E9E5A.toInt(); 1 -> 0xFFE0453A.toInt(); else -> 0xFFE09A00.toInt() }
-            else when (traffic) { -1 -> 0xFF5BE38F.toInt(); 1 -> 0xFFFF6B5E.toInt(); else -> 0xFFFFC94D.toInt() }
-        val sw = sp.measureText(sub); val dotR = 3.6f * d
-        val sx = ox + (w - (sw + dotR * 2 + 5f * d)) / 2f
-        c.drawCircle(sx + dotR, oy + 38f * d, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotCol })
-        c.drawText(sub, sx + dotR * 2 + 5f * d, oy + 42.5f * d, sp)
+        fun mid(t: String, x: Float, q: Paint) = c.drawText(t, x, r.centerY() - (q.ascent() + q.descent()) / 2f, q)
+        val x = r.left + left
+        if (sign) {
+            val col = SignArt.cols(kind, prefs.s(PreferenceKeys.SIGN_COLS, "road") == "theme", turnBase()); val sh = f * 1.56f
+            SignArt.capsule(c, RectF(x, r.centerY() - sh / 2, x + signW, r.centerY() + sh / 2), col, true, f)
+            rp.color = col.ink; mid(name, x + f * 0.675f, rp)
+        } else if (name.isNotEmpty()) { rp.color = if (faster) 0xCC06210F.toInt() else 0xFF9AA8AE.toInt(); mid(name, x, rp) }
+        mid(text, x + signW + gap, tp)
         return b
     }
 
 
     /** The other ways to go, in grey, with a bubble on each saying how it compares. Empty lists clear them. */
-    fun setLiveAlts(lines: List<List<LL>>, bubbles: List<LL>, diffs: List<Int>, traffic: List<Int> = emptyList()) {
+    fun setLiveAlts(lines: List<List<LL>>, bubbles: List<LL>, diffs: List<Int>, traffic: List<Int> = emptyList(), roads: List<String> = emptyList()) {
+        liveRoads = roads
         liveLines = lines; liveBubs = bubbles; liveDiffs = diffs; liveTraffic = traffic; cardSpots = emptyList()
         main0.post { pushLive(); placeAltCards(true) }
     }
+
+    /** The main road of each other way, for its card. */
+    private var liveRoads: List<String> = emptyList()
 
     // where each alternative's card is shown: moved along its line so it's always on screen (null when its line is off screen)
     private var cardSpots: List<LL?> = emptyList()
@@ -5082,7 +5088,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (style == null) return
         try {
             val fl = ArrayList<Feature>()
-            liveLines.forEachIndexed { i, l -> if (l.size >= 2) fl += line(l).also { it.addNumberProperty("i", i) } }
+            liveLines.forEachIndexed { i, l -> if (l.size >= 2) fl += line(l).also { it.addNumberProperty("i", i); it.addNumberProperty("d", liveDiffs.getOrElse(i) { 0 }) } }
             src("dl-live-alts")?.featureCollection(FeatureCollection.fromFeatures(fl))
         } catch (e: Exception) { }
         stylePicked()
@@ -5095,14 +5101,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** Shows which other route has been tapped once ([i] its number; -1 for none). */
     fun setPickedAlt(i: Int) { main0.post { if (pickedLive != i) { pickedLive = i; stylePicked() } } }
 
+    /** The other ways: quiet grey, green when one is quicker, and the route's own colour for the one tapped ([i]). */
+    private fun liveColour(i: Int): Expression = Expression.fromRaw("[\"to-color\",[\"case\",[\"==\",[\"get\",\"i\"],$i],\"${plainRoute(theme == "immersive", !nightStyle)}\",[\"<=\",[\"get\",\"d\"],-3],\"#4FD18B\",\"#8EA3AB\"]]")
+
     private fun stylePicked() {
         val ly = layer("dl-live-alts-line") as? LineLayer ?: return
-        val base = prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")
         try {
             val i = pickedLive
-            if (i < 0) { ly.lineColor(base); ly.lineSortKey(0.0) }
+            if (i < 0) { ly.lineColor(liveColour(-1)); ly.lineSortKey(0.0) }
             else {
-                ly.lineColor(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"i\"],$i],\"#F0B429\",\"$base\"]"))
+                ly.lineColor(liveColour(i))
                 ly.lineSortKey(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"i\"],$i],1,0]"))
             }
         } catch (e: Exception) { }
@@ -5122,8 +5130,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val p = if (i < cardSpots.size) (cardSpots[i] ?: return@forEachIndexed) else p0
                 val diff = liveDiffs.getOrElse(i) { 0 }
                 val tr = liveTraffic.getOrElse(i) { 0 }
-                val nm = "dl-bub-$diff-$tr-${if (nightStyle) "n" else "d"}${if (richRoute) "-h" else ""}"
-                if (bubImgs.add(nm)) addImg(st, nm, bubbleBitmap(diff, tr))
+                val road = liveRoads.getOrElse(i) { "" }
+                val nm = "dl-bub-$diff-$road-${if (nightStyle) "n" else "d"}"
+                if (bubImgs.add(nm)) addImg(st, nm, bubbleBitmap(diff, road))
                 fb += Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addNumberProperty("i", i); it.addStringProperty("img", nm) }
                 shown += i to p
             }
@@ -6273,6 +6282,35 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return best
     }
 
+    // ---- the Lava theme's route ----
+    /** Whether the route is in the Lava colours now. */
+    val lavaOn: Boolean get() = plainRoute(theme == "immersive", !nightStyle).equals(LavaTone.HEX, true)
+    private var lavaPts: List<LL> = emptyList()
+    private var lavaWhole = false
+    private fun lavaFeat(): FeatureCollection = if (lavaPts.size < 2 || !lavaOn) empty() else FeatureCollection.fromFeature(line(lavaPts))
+    /** The run along the line: to the goal's light yellow for a [lavaWhole] route, else back into the route's own colour at its end. */
+    private fun lavaGradient(): Expression {
+        val args = ArrayList<Expression>(); args += Expression.linear(); args += Expression.lineProgress()
+        val n = LavaTone.stops.size; val end = if (lavaWhole) 1.0 else 0.9
+        LavaTone.stops.forEachIndexed { i, c -> args += lit(end * i / (n - 1)); args += Expression.color(c) }
+        if (!lavaWhole) { args += lit(1.0); args += Expression.color(LavaTone.ACCENT) }
+        return Expression.interpolate(*args.toTypedArray())
+    }
+    /** The stretch that has the colours; [whole]: a route looked at as a whole. Empty: none. */
+    fun setLava(pts: List<LL>, whole: Boolean) {
+        if (pts.isEmpty() && lavaPts.isEmpty()) return
+        lavaPts = pts
+        val turn = whole != lavaWhole; lavaWhole = whole
+        main0.post { try {
+            if (turn && style?.styleLayerExists("dl-lava-line") == true) style?.setStyleLayerProperty("dl-lava-line", "line-gradient", lavaGradient())
+            src("dl-lava")?.featureCollection(lavaFeat())
+        } catch (e: Throwable) { } }
+    }
+    /** About how many metres of road the screen shows ahead of you. */
+    fun aheadMetres(): Double = try {
+        val c = mbMap.cameraState; mapView.height / pixelRatioUsed.coerceAtLeast(0.5f) * 0.72 * 78271.5 * Math.cos(Math.toRadians(c.center.latitude())) / Math.pow(2.0, c.zoom)
+    } catch (e: Throwable) { 1000.0 }
+
     fun setRouteColour() {
         main0.post {
             try {
@@ -6282,6 +6320,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(
                     routeEdge(im, day)))
                 pinsChanged(); lightTurn()
+                for (id in listOf("dl-lava-edge", "dl-lava-jam")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "visibility", Value.valueOf(if (lavaOn) "visible" else "none"))
+                src("dl-lava")?.featureCollection(lavaFeat())
             } catch (e: Throwable) { }
         }
     }
@@ -6291,8 +6331,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val c = try { android.graphics.Color.parseColor(hex); hex } catch (e: Exception) { return }
         main0.post {
             val st = style ?: return@post
-            for (id in listOf("dl-alts-line", "dl-live-alts-line")) try {
-                if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", if (id == "dl-alts-line") altColour(c) else Value.valueOf(c))
+            for (id in listOf("dl-alts-line")) try {
+                if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", altColour(c))
             } catch (e: Throwable) { }
         }
     }

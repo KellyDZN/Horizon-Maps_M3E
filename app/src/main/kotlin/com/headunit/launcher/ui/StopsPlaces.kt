@@ -131,7 +131,7 @@ internal fun MorphBox(color: Color, corner: Dp, modifier: Modifier, onClick: () 
             val a = at(corner); val b = at(endCorner)
             shape = RoundedCornerShape(a, b, b, a)
             clip = true
-        }.background(color).combinedClickable(interactionSource = src, indication = null,
+        }.filled(color).combinedClickable(interactionSource = src, indication = null,
             onLongClick = onLong?.let { l -> { tick(HapticFeedbackType.LongPress); l() } }, onClick = { tick(HapticFeedbackType.TextHandleMove); onClick() }),
         contentAlignment = Alignment.Center) { content(press) }
 }

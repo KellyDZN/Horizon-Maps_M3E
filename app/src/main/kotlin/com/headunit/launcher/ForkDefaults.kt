@@ -30,6 +30,8 @@ internal object ForkDefaults {
         PreferenceKeys.LOCATOR to "m3e",
         PreferenceKeys.ARROW_SHAPE to "a",
         PreferenceKeys.LIMIT_LOOK to LimitArt.DEFAULT,
+        PreferenceKeys.APP_ICON to "road",
+        PreferenceKeys.PATHS to "false",
         PreferenceKeys.ROUTECHEVRONS to "false",
         PreferenceKeys.ARROW_EDGE to "15",
         PreferenceKeys.CAM_LOOK to "1",

@@ -517,6 +517,9 @@ private fun nameInk(x: Choice, on: Boolean): Color {
 @Composable
 private fun picked() = LocalVw.current.let { it.accent.copy(alpha = 0.26f).compositeOver(it.surface.copy(alpha = 1f)) }
 
+/** A drive's length for a narrow card: "6:22 h", or minutes. */
+private fun short(secs: Double): String { val m = Math.round(secs / 60.0); return if (m < 60) Geo.fmtDur(secs) else "%d:%02d h".format(java.util.Locale.US, m / 60, m % 60) }
+
 private fun arrives(x: Choice, leaveAt: Long) = Clock.hm(leaveAt + (x.time * 1000).toLong())
 
 /** Name, and what there is to warn of: a queue or tolls. */
@@ -583,7 +586,7 @@ private fun RowScope.SmallColumn(engine: NavEngine, x: Choice, n: Int, all: Int,
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                 NameLine(x, on)
-                Words(Geo.fmtDur(x.time), (if (on) 21 else 18).sp, c.text)
+                Words(short(x.time), (if (on) 21 else 18).sp, c.text)
                 Figure(BoldGlyphs.flag, arrives(x, leaveAt), c.text, 14)
                 Words(Geo.fmtDist(x.len, engine.imperial), 12.5.sp, c.sub)
             }
@@ -609,7 +612,7 @@ private fun RowScope.TallColumn(engine: NavEngine, x: Choice, n: Int, all: Int, 
         Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                 NameLine(x, on)
-                Words(Geo.fmtDur(x.time), 21.sp, c.text)
+                Words(short(x.time), 21.sp, c.text)
             }
             if (beside) JoyRing(x.r, 46.dp)
         }

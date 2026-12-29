@@ -99,7 +99,7 @@ private fun sentWords(live: LiveShare): String {
 /** A button of any shape with a sign and a name. */
 @Composable
 private fun Slab(shape: Shape, fill: Color, ink: Color, sign: ImageVector, name: String, modifier: Modifier, text: Color = ink, size: Float = 17f, tap: () -> Unit) =
-    Box(modifier.pressClick(tap).clip(shape).background(fill), Alignment.Center) {
+    Box(modifier.pressClick(tap).clip(shape).filled(fill), Alignment.Center) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(sign, null, tint = ink, modifier = Modifier.size(24.dp)); Words(name, size.sp, text, Modifier.padding(start = 9.dp)) }
     }

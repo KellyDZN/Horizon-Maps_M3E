@@ -136,7 +136,7 @@ private fun ArcDial(engine: NavEngine, s: SpeedState, duo: Boolean, k: Double) {
             val body = Brush.verticalGradient(0f to lerp(ink, Color.White, 0.2f), 0.55f to ink, 1f to lerp(ink, Color.Black, 0.22f)); val edge = lerp(Color.Black, ink, 0.42f); val shine = Color.White.copy(alpha = 0.34f)
             onDrawBehind {
                 val a = -135f + 270f * frac
-                if (frac > 0.004f) { dialArc(edge, -135f, a, r, w); dialArc(body, -135f, a, r, w - (if (duo) 2.8f else 3.2f)); dialArc(shine, -135f, a, r + w * 0.17f, 1.3f) }
+                if (frac > 0.004f) { dialArc(edge, -135f, a, r, w); dialArc(lavaRing(ink, size) ?: body, -135f, a, r, w - (if (duo) 2.8f else 3.2f)); dialArc(shine, -135f, a, r + w * 0.17f, 1.3f) }
                 if (duo && avg != null) {
                     val b = -135f + 270f * inner
                     dialArc(groove, -135f, b, 35.3f, 4.6f); dialArc(light, -135f, b, 35.3f, 2.8f)

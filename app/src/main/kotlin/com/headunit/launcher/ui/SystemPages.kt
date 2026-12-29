@@ -122,7 +122,7 @@ internal fun VersionPage(engine: NavEngine) {
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).background(c.surface2, RoundedCornerShape(28.dp)).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(76.dp).clip(RoundedCornerShape(26.dp))) {
-                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f }); Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f })
+                IconPicture(com.headunit.launcher.AppIcon.shape(engine.prefs), Modifier.fillMaxSize())
             }
             Column(Modifier.padding(start = 16.dp)) { Words(L.appName, 23.sp, c.text); Words(L.t("Version {0}", ForkNews.NAME), 17.sp, c.accent.read()); Words(BuildConfig.VERSION_NAME, 12.5.sp, c.sub, weight = FontWeight.Bold) }
         }

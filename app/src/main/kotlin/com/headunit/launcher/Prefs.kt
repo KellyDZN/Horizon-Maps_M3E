@@ -660,6 +660,8 @@ internal object PreferenceKeys {
     const val ROUTEBACK = "routeback"
     const val ROUTEBAR = "routebar"
     const val ROUTECHEVRONS = "routechevrons"
+    /** The picture of the app's icon: see AppIcon. */
+    const val APP_ICON = "appicon"
     /** The round speed limit sign: see LimitArt. */
     const val LIMIT_LOOK = "limitlook"
     const val ROUTEFLOW = "routeflow"

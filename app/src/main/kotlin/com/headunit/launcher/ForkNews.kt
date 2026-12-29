@@ -5,8 +5,8 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top; [NAME] is the version people see.
  */
 object ForkNews {
-    const val NUMBER = 25
-    const val NAME = "0.9"
+    const val NUMBER = 26
+    const val NAME = "0.9.1"
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -17,6 +17,14 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("29.12.2026", "Lava", "Lava", listOf(
+            Item("palette", "Lava-Theme" to "Unter Design und bei den Kartenfarben: Ringe, Knöpfe, Leiste und Route leuchten von Violett bis Gelb. Stau hebt sich rot mit weißem Rand ab.", "Lava theme" to "With the app colours and the map colours: rings, buttons, the bar and the route glow from violet to yellow. Queues stand out in red with a white edge."),
+            Item("star", "Neues App-Icon" to "Landstraße, Start und Ziel oder Kartenblick, immer im Verlauf deines Themes. Es wechselt, sobald du die App verlässt.", "A new app icon" to "Country road, start and finish or map view, always in your theme's colours. It changes when you leave the app."),
+            Item("route", "Andere Routen beim Fahren" to "Kleine Kapseln mit Straße und Minuten statt der alten Kästen. Findet die App eine schnellere Route, fragt eine Karte unter der Navikarte.", "Other routes on the way" to "Small capsules with the road and the minutes in place of the old boxes. When a quicker way turns up, a card under the turn card asks."),
+            Item("arrow", "Abbiegepfeil" to "Er zeigt jetzt immer dorthin, wo die Straße wirklich hinführt, und der helle Verlauf ist viel länger.", "Turn arrow" to "It now always points where the road really goes, and its light run is much longer."),
+            Item("clock", "Wann ist viel los?" to "Der ganze Tag in Balken, mit echten Minuten. Eine Uhrzeit hat immer dieselbe Farbe.", "When is it busy?" to "The whole day in bars, with real minutes. An hour always keeps its colour."),
+            Item("fix", "Aufgeräumte Karte" to "Fuß- und Feldwege sind aus und unter Karte, Orte einschaltbar. Limit-Schilder stehen auf der Route, und die gewählte Route hat immer deine Theme-Farbe.", "A tidier map" to "Footpaths and tracks are off, with a switch under Map, Places. Limit signs stand on the route, and the route picked always has your theme's colour."),
+        )),
         Release("29.12.2026", "Der letzte Schliff", "The finishing touches", listOf(
             Item("speed", "Neue Tempolimit-Schilder" to "Zweifarbig mit klarer Linie, überall in der App und auf der Karte neben der Straße. Unter Navigation, HUD wählst du Dunkle Fuge oder Weißer Außenstrich, rund oder als Kapsel.", "New speed limit signs" to "In two tones with a clear line, all over the app and beside the road on the map. Under Navigation, HUD you pick a dark line or a white edge, round or as a capsule."),
             Item("arrow", "Abbiegepfeil aus einem Guss" to "Die Route wird vor dem Abbiegen heller und läuft in eine Spitze aus, je näher, desto kräftiger. Auch durch Kreisel und Ausfahrten.", "Turn arrow in one piece" to "Before a turn the route grows lighter and ends in a tip, stronger the closer you get. Through roundabouts and exits too."),

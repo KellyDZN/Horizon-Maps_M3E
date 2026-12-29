@@ -32,6 +32,8 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
                        /** The map colours it had before they became neutral, to find maps still saved with them. */
                        val mapBefore: List<Map<String, String>>? = null) {
     val own: Boolean get() = id.startsWith("own:")
+    /** The one with a run of colours in place of a single one (ui/LavaLook.kt). */
+    val lava: Boolean get() = id == "lava" || id == "dark_lava"
     /** The app as it always was: none of its colours are touched. */
     val plain: Boolean get() = id == "blue"
     private val k = sat / 70.0
@@ -92,6 +94,14 @@ data class ThemePreset(val id: String, val name: String, val hue: Int, val sat: 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("h", hue).put("s", sat).put("b", light).put("d", dark)
 }
 
+/** The colours of the Lava theme, from its deep end to its light one: those of the speeds in the drives. */
+object LavaTone {
+    const val ACCENT: Int = 0xFFFF5F96.toInt()
+    const val HEX = "#FF5F96"
+    val stops: List<Int> = listOf(0x5F43AD, 0x6C45BC, 0x7946CA, 0x8747D7, 0x9C44D5, 0xB141D0, 0xC53EC8, 0xD93BBD, 0xEB37B0, 0xF74198, 0xFE5082, 0xFE6570, 0xFF7360, 0xFE825C, 0xFD9059, 0xFE9C57,
+        0xFEA754, 0xFFB24F, 0xFEBE5C, 0xFEC866, 0xFED370, 0xFFDD78, 0xFEE888, 0xFDF299).map { it or (0xFF shl 24) }
+}
+
 object ThemePresets {
     private fun m(land: String, water: String, green: String, roads: String, main: String, buildings: String, route: String) =
         mapOf("land" to "#$land", "water" to "#$water", "green" to "#$green", "roads" to "#$roads", "main" to "#$main", "buildings" to "#$buildings", "route" to "#$route")
@@ -118,6 +128,8 @@ object ThemePresets {
         two("red", "Red", 356, 70, 0xFFFF9191, 0xFFFF7777, m("221112", "836062", "3E2123", "4C2F31", "CF5C66", "1F0E10", "FF9DA8"), m("0A0707", "321B1C", "120D0E", "312324", "CF5C66", "171111", "FF9DA8")),
         two("white", "White", 228, 8, 0xFFE9ECF4, 0xFFE9ECF4, m("19191A", "6E7075", "2E2F31", "3C3D3F", "9EA2AD", "161617", "FFFFFF"), m("080909", "252627", "0F1010", "292A2B", "9EA2AD", "131414", "FFFFFF")),
         two("green", "Green", 152, 70, 0xFF8CE0AA, 0xFF78DB9B, m("102318", "5E856F", "203F2D", "2D4E3B", "6FB88C", "0D2015", "2BF5A5"), m("070A08", "1B3225", "0D120F", "233129", "6FB88C", "111714", "2BF5A5")),
+        listOf(ThemePreset("lava", "Lava", 330, 45, 50, false, LavaTone.ACCENT, m("0E0E10", "262C48", "17181A", "313238", "7A7B85", "151517", "FF5F96")),
+            ThemePreset("dark_lava", "Lava", 330, 45, 50, true, LavaTone.ACCENT, m("050506", "1A1F38", "0C0D0F", "202126", "5A5B66", "101013", "FF5F96"))),
     ).let { l -> l.map { it[0] } + l.map { it[1] } }
 
     val blue: ThemePreset get() = builtIn[0]

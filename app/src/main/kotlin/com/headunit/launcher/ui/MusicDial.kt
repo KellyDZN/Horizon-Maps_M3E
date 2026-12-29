@@ -250,7 +250,7 @@ private fun DialDisc(right: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, 
                 if (go.value > 0.45f) return@Canvas
                 val t = turn.value; val to = -135f + 270f * level().coerceIn(0f, 1f) * (if (sample) 1f else HudShow.ring.value); val w = 7.5f + 3.5f * t
                 if (to + 14f + 3f * t < 135f) dialArc(track, to + 14f + 3f * t, 135f, RING, w)
-                dialArc(c.accent, -135f, maxOf(to, -134.9f), RING, w)
+                lavaRing(c.accent, size).let { if (it != null) dialArc(it, -135f, maxOf(to, -134.9f), RING, w) else dialArc(c.accent, -135f, maxOf(to, -134.9f), RING, w) }
                 if (t > 0.02f) { val a = Math.toRadians(to - 90.0); drawCircle(Color.White, 7.6f * t.coerceIn(0f, 1.1f) * density, center + Offset(cos(a).toFloat(), sin(a).toFloat()) * (RING * density)) }
             }
             if (shown) {
@@ -396,7 +396,7 @@ internal fun VolumeStrip(vol: MediaVolume, track: Color, modifier: Modifier, sam
     Box(modifier.onSizeChanged { room[0] = it.width; room[1] = it.height }.then(if (sample) Modifier else Modifier.slide(false) { set }), contentAlignment = AbsoluteAlignment.CenterLeft) {
         Canvas(Modifier.fillMaxSize()) {
             val r = CornerRadius(size.height / 2); val fill = size.height + (size.width - size.height) * level.value.coerceIn(0f, 1f)
-            drawRoundRect(track, cornerRadius = r); drawRoundRect(c.accent, size = Size(fill, size.height), cornerRadius = r)
+            drawRoundRect(track, cornerRadius = r); drawRoundRect(lavaBar(c.accent), size = Size(fill, size.height), cornerRadius = r)
         }
         Box(Modifier.fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) { Icon(if (!sample && vol.level <= 0f) MenuGlyphs.mute else MenuGlyphs.sound, L.t("Volume"), tint = c.onAccent, modifier = Modifier.size(23.dp)) }
         val full = vol.level > 0.88f && !sample

@@ -60,14 +60,14 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /*
- * When to leave, or when to be there: two wheels to spin for the time, the day, and one quiet bar that says how the roads are around it.
- * The travel times are only asked for once the wheels have come to rest, in steps of 20 minutes, and kept.
+ * When to leave, or when to be there: two wheels to spin for the time, the day, and the whole day in bars, one for each hour, by how much longer the drive takes then
+ * than at the day's best time. The travel times are asked for once for each day, when the wheels have come to rest, and kept.
  */
 
-private const val SLOT = 20 * 60_000L
+private const val HOUR = 3_600_000L
 
-/** Free, busy or packed, by how much longer the drive takes than at the best time shown. */
-private fun roadLevel(secs: Double, best: Double): Int { val more = secs - best; return if (more < maxOf(120.0, best * 0.08)) 0 else if (more < maxOf(420.0, best * 0.25)) 1 else 2 }
+/** Free, busy or packed, by how much longer the drive takes than at the best time of the day. */
+private fun roadLevel(secs: Double, best: Double): Int { val more = secs - best; return if (more < maxOf(180.0, best * 0.03)) 0 else if (more < maxOf(480.0, best * 0.07)) 1 else 2 }
 
 @Composable
 internal fun BoxScope.DepartSheet(engine: NavEngine, gone: () -> Unit) {
@@ -94,18 +94,23 @@ internal fun BoxScope.DepartSheet(engine: NavEngine, gone: () -> Unit) {
     val secs = engine.departSecs
     val usual = engine.route?.time ?: 0.0
     // for "arriving" the bar is about when to set off for it
-    val leaveSlot = picked - (if (arrive) (usual * 1000).toLong() else 0L)
-    val mid = Math.floorDiv(leaveSlot, SLOT)
-    val slots = remember(mid) { (mid - 4..mid + 5).map { it * SLOT } }
+    val leaveAt = picked - (if (arrive) (usual * 1000).toLong() else 0L)
+    val dayStart = remember(leaveAt / HOUR) { Calendar.getInstance().apply { timeInMillis = leaveAt; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
+    // (an hour already past today can't be asked for: its bar stays empty)
+    val slots = remember(dayStart) { (0..23).map { dayStart + it * HOUR } }
+    val at = ((leaveAt - dayStart) / HOUR).toInt().coerceIn(0, 23)
     var asking by remember { mutableStateOf(true) }
-    LaunchedEffect(mid) {
+    LaunchedEffect(dayStart) {
         asking = true
         delay(650)
         val now = System.currentTimeMillis()
-        engine.loadDepartSecs(slots.filter { it > now + 60_000L }.sortedBy { Math.abs(it - mid * SLOT) })
+        engine.loadDepartSecs(slots.filter { it > now + 60_000L }.sortedBy { Math.abs(it - slots[at]) })
         asking = false
     }
-    val mine = secs[mid * SLOT]?.takeIf { it > 0 } ?: secs[(mid + 1) * SLOT]?.takeIf { it > 0 }
+    // (between two hours the time in between)
+    val mine = run { fun of(i: Int) = secs[dayStart + i * HOUR]?.takeIf { it > 0 }
+        val a = of(at); val b = of(at + 1) ?: a; val f = ((leaveAt - dayStart) % HOUR) / HOUR.toDouble()
+        if (a == null) b else a + ((b ?: a) - a) * f }
     val drive = mine ?: usual
 
     CompositionLocalProvider(LocalVw provides deepVw(LocalVw.current)) {
@@ -137,7 +142,7 @@ internal fun BoxScope.DepartSheet(engine: NavEngine, gone: () -> Unit) {
                     Wheel(12, 5, minute / 5, Modifier.weight(1f)) { minute = it * 5 }
                 }
             }
-            Roads(slots, mid * SLOT, secs, asking)
+            Roads(slots, at, mine, secs, asking)
             // (what it comes to: when you're there, or when to set off)
             val ink = accentInk(c); val lightInk = ink.luminance() > 0.5f
             MorphBox(c.accent, 30.dp, Modifier.padding(top = 15.dp).fillMaxWidth().height(60.dp), {
@@ -199,33 +204,38 @@ private fun Wheel(n: Int, step: Int, start: Int, modifier: Modifier, set: (Int) 
     }
 }
 
-/** One bar for the hours around the time picked, green, yellow and red, and what it means in a few words. */
+/** The whole day in bars: the higher, the longer the drive; and in a few words what that means for the time picked. */
 @Composable
-private fun Roads(slots: List<Long>, now: Long, secs: Map<Long, Double>, asking: Boolean) {
+private fun Roads(slots: List<Long>, at: Int, mine: Double?, secs: Map<Long, Double>, asking: Boolean) {
     val c = LocalVw.current
-    val known = slots.mapNotNull { s -> secs[s]?.takeIf { it > 0 }?.let { s to it } }
-    val best = known.minOfOrNull { it.second } ?: 0.0
-    fun level(s: Long) = secs[s]?.takeIf { it > 0 }?.let { roadLevel(it, best) }
-    val mine = level(now); val later = slots.filter { it > now }
-    fun more(l: List<Long>) = l.mapNotNull { secs[it]?.takeIf { v -> v > 0 } }.maxOrNull()?.let { Math.round((it - best) / 60).toInt() } ?: 0
+    val got = slots.map { s -> secs[s]?.takeIf { it > 0 } }
+    // (coloured only once the whole day is there: measured against a part of it an hour would change its colour as the rest comes in)
+    val best = got.filterNotNull().minOrNull(); val ready = !asking && best != null
+    fun level(i: Int): Int? = if (!ready) null else got[i]?.let { roadLevel(it, best!!) }
+    val here = if (ready && mine != null) roadLevel(mine, best!!) else null
+    val more = if (mine != null && best != null) Math.round((mine - best) / 60).toInt() else 0
     var right = ""
-    val left = if (mine == null) L.t(if (asking) "Checking the traffic…" else "No traffic data for this time")
-        else if (mine == 0) {
-            val end = later.firstOrNull { (level(it) ?: 0) > 0 }
-            if (end == null) L.t("Clear roads") else { right = L.t("then up to +{0} min", more(later.dropWhile { it < end }.takeWhile { (level(it) ?: 1) > 0 })); L.t("Clear roads until {0}", Clock.hm(end)) }
-        } else { right = "+${more(listOf(now))} min"; later.firstOrNull { level(it) == 0 }?.let { L.t("Busy until {0}", Clock.hm(it)) } ?: L.t("Busy roads") }
+    val left = if (here == null) L.t(if (asking) "Checking the traffic…" else "No traffic data for this time")
+        else if (here == 0) {
+            val end = (at + 1..23).firstOrNull { (level(it) ?: 0) > 0 }
+            if (end == null) L.t("Clear roads") else { right = L.t("then up to +{0} min", Math.round(((end..23).takeWhile { (level(it) ?: 1) > 0 }.mapNotNull { got[it] }.maxOrNull()!! - best!!) / 60).toInt()); L.t("Clear roads until {0}", Clock.hm(slots[end])) }
+        } else { (at + 1..23).firstOrNull { level(it) == 0 }?.let { right = L.t("clear from {0}", Clock.hm(slots[it])) }; L.t("Busy roads") + ", +$more min" }
     fun tint(l: Int?) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> null }
+    // (a day with next to no difference stays low)
+    val span = if (best == null) 1.0 else maxOf(900.0, best * 0.08, (got.filterNotNull().maxOrNull() ?: best) - best)
     Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Words(left, 16.sp, tint(mine)?.read() ?: c.sub, Modifier.weight(1f))
+            Words(left, 16.sp, tint(here)?.read() ?: c.sub, Modifier.weight(1f))
             if (right.isNotEmpty()) Words(right, 13.5.sp, c.sub, Modifier.padding(start = 8.dp), FontWeight.Bold)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 9.dp).height(34.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-            for (s in slots) { val on = s == now
-                val fill by androidx.compose.animation.animateColorAsState(tint(level(s))?.copy(alpha = if (on) 1f else 0.6f) ?: c.text.copy(alpha = 0.1f), tween(if (AppLook.anim) 260 else 0), label = "road")
-                Box(Modifier.weight(1f).height(if (on) 32.dp else 16.dp).then(if (on) Modifier.background(c.text, RoundedCornerShape(11.dp)).padding(2.5.dp).background(c.surface.copy(alpha = 1f), RoundedCornerShape(9.dp)).padding(2.dp) else Modifier).background(fill, RoundedCornerShape(8.dp)))
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp).height(66.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
+            for (i in slots.indices) { val on = i == at
+                val fill by androidx.compose.animation.animateColorAsState((if (on) tint(here) else tint(level(i)))?.copy(alpha = if (on) 1f else 0.6f) ?: c.text.copy(alpha = 0.1f), tween(if (AppLook.anim) 260 else 0), label = "road")
+                val high by androidx.compose.animation.core.animateFloatAsState(if (!ready || got[i] == null) 13f else 13f + 42f * ((got[i]!! - best!!) / span).toFloat().coerceIn(0f, 1f), if (AppLook.anim) spring(0.7f, 320f) else androidx.compose.animation.core.snap(), label = "high")
+                if (on) Box(Modifier.weight(1.9f).height((high + 9f).dp).background(c.text, RoundedCornerShape(9.dp)).padding(2.dp).background(c.surface.copy(alpha = 1f), RoundedCornerShape(7.dp)).padding(2.dp).background(fill, RoundedCornerShape(5.dp)))
+                else Box(Modifier.weight(1f).height(high.dp).background(fill, RoundedCornerShape(5.dp)))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.SpaceBetween) { for (s in listOf(slots.first(), now, slots.last())) Words(Clock.hm(s), 12.5.sp, if (s == now) c.text else c.sub, weight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.SpaceBetween) { for (h in listOf("00", "06", "12", "18", "24")) Words(h, 12.5.sp, c.sub, weight = FontWeight.Bold) }
     }
 }

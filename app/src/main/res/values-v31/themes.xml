@@ -7,6 +7,6 @@
         <!-- full screen from the first frame (some head units on Android 10 and older ignore the newer way of hiding the bars) -->
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowSplashScreenBackground">#FF000000</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <!-- (the icon in it is the one on the home screen, in the colours of the theme) -->
     </style>
 </resources>

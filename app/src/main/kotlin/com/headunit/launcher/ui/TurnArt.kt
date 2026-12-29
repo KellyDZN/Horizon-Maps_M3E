@@ -183,7 +183,9 @@ internal fun TurnField(size: Dp, near: Float, accent: Color, tile: Color, deep: 
             drawCircle(tile, r, style = Stroke(w))
             if (f > 0.004f) {
                 val lo = lerp(accent, Color.Black, 0.32f); val hi = lerp(accent, Color.White, 0.18f)
-                rotate(-90f) {
+                val lava = lavaRing(accent, this.size)
+                if (lava != null) drawArc(lava, -90f, 360f * f, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round))
+                else rotate(-90f) {
                     // (behind the start the dark end again, so the round start doesn't show the bright one)
                     drawArc(Brush.sweepGradient(0f to lo, f.coerceAtMost(0.955f) to hi, (f + 0.03f).coerceAtMost(0.965f) to hi, 0.97f to lo, 1f to lo), 0f, 360f * f.coerceAtMost(0.96f), false,
                         Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round))

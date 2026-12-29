@@ -388,7 +388,7 @@ private fun CardBar(engine: NavEngine) {
             shape.rewind()
             shape.addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f)))
             clipPath(shape) {
-                drawRect(c.accent)
+                drawRect(lavaBar(c.accent))
                 for (i in r.sev.indices) {
                     if (r.sev[i] <= 0 || i + 1 >= r.cum.size) continue
                     val a = (r.cum[i] / len * size.width).toFloat()
@@ -497,7 +497,7 @@ private fun SampleBar(engine: NavEngine) {
         Canvas(Modifier.offset(y = 8.dp).fillMaxWidth().height(16.dp)) {
             val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f))) }
             clipPath(shape) {
-                drawRect(c.accent)
+                drawRect(lavaBar(c.accent))
                 drawRect(Warn, Offset(size.width * 0.44f, 0f), Size(size.width * 0.07f, size.height))
                 drawRect(Bad, Offset(size.width * 0.51f, 0f), Size(size.width * 0.06f, size.height))
                 drawRect(c.accent.copy(alpha = 0.3f).compositeOver(solid), Offset.Zero, Size(size.width * 0.3f, size.height))

@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.headunit.launcher.R
 import kotlinx.coroutines.delay
 
 /** Once per start of the app, not again when the screen is rebuilt. */
@@ -48,9 +47,23 @@ fun LaunchGlow() {
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center) {
         // (the size Android's own splash draws it at, so nothing jumps when this takes over)
-        val icon = painterResource(R.drawable.ic_launcher_foreground)
+        val prefs = com.headunit.launcher.AppLook.prefs
+        val icon = painterResource(com.headunit.launcher.AppIcon.front(if (prefs == null) "road" else com.headunit.launcher.AppIcon.shape(prefs), com.headunit.launcher.AppLook.preset))
         Image(icon, null, Modifier.size(288.dp))
         // the glow: just a faint light on the icon itself, no halo round it
         Image(icon, null, Modifier.size(288.dp).graphicsLayer { alpha = 0.28f * glow.value }, colorFilter = ColorFilter.tint(Color.White))
     }
 }
+
+/** The app's icon in the colours the app is in, as on the home screen: for a box cut to its shape. */
+@Composable
+internal fun IconPicture(shape: String, modifier: Modifier) = Box(modifier.graphicsLayer { clip = true }) {
+    // (the outer sixth of an icon's picture is only there for the home screen's movements)
+    val big = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f }
+    if (shape == "map") Image(painterResource(com.headunit.launcher.AppIcon.back(shape)), null, big) else Box(Modifier.fillMaxSize().background(Color(0xFF030304)))
+    Image(painterResource(com.headunit.launcher.AppIcon.front(shape, com.headunit.launcher.AppLook.preset)), null, big)
+}
+
+/** For the settings. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.IconSample(shape: String) = IconPicture(shape, Modifier.matchParentSize())

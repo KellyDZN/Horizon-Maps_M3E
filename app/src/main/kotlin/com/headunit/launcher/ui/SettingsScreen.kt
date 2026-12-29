@@ -451,6 +451,7 @@ private fun MapPlacesPage(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
         SToggle(prefs, L.t("Car parks"), PreferenceKeys.POI_PARK, false)
         SToggle(prefs, L.t("Traffic lights"), "signals", true)
+        SToggle(prefs, L.t("Footpaths and tracks"), PreferenceKeys.PATHS, false)
         SToggle(prefs, L.t("Stop signs"), PreferenceKeys.STOP_SIGNS, true)
         SToggle(prefs, L.t("Speed cameras and roadworks"), "hazardicons", true)
     } }
@@ -611,6 +612,9 @@ private fun OfflinePlacesGroup(engine: NavEngine) {
 private fun ForkTheme(prefs: Prefs) {
     CompositionLocalProvider(LocalFork provides true) {
         AppPresets(prefs)
+        SDesigns(L.t("App icon"), L.t("Always in the colours of your theme. It changes when you leave the app"),
+            listOf("road" to L.t("Country road"), "route" to L.t("Start and finish"), "map" to L.t("Map view")),
+            com.headunit.launcher.AppIcon.shape(prefs), SampleSize(150, 150, 200, 200), { prefs.put(PreferenceKeys.APP_ICON, it) }) { IconSample(it) }
         SToggle(prefs, L.t("Map matches the app"), PreferenceKeys.MAP_FOLLOWS, true, L.t("Picking the app's colours gives the map the same ones at night"))
         SToggle(prefs, L.t("Card outlines"), PreferenceKeys.CARD_EDGES, true, L.t("The fine light line round the cards with the dark app colours"))
         SChoice(L.t("Bottom card"), listOf("round" to L.t("Rounded"), "square" to L.t("Square"), "off" to L.t("No line")), prefs.s(PreferenceKeys.BOTTOM_CARD, "square"),
