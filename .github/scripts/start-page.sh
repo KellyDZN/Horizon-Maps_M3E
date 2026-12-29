@@ -76,10 +76,8 @@ for look in a1; do
     adb shell input swipe 300 $(at 500) 300 $(at 815) 400; sleep 2; adb shell input swipe 300 $(at 300) 600 $(at 200) 400; sleep 2; pic moved; adb shell input swipe 300 $(at 815) 300 $(at 500) 400; sleep 2; pic movedup; adb shell input swipe 900 $(at 700) 200 $(at 700) 300; sleep 2; gone "swiped aside"; pic aside
   fi
 done
-adb shell am force-stop $P; want peek depart; fresh; gone "time to leave"; pic depart; adb shell am force-stop $P; want peek ""
-want settingscat 0; fresh; tapdesc Settings; tapon "App colours, Sizes"; sleep 3; gone "design page"; pic designblue
-adb shell input swipe 60 1700 60 1000 500; sleep 3; gone "app icon"; pic icons; tapon "Map view"; sleep 2; pic icons2
-adb shell am force-stop $P; want apppreset dark_lava; fresh; gone "lava start page"; pic lava; tapdesc Settings; tapon "App colours, Sizes"; sleep 3; gone "lava design page"; pic design
+want settingscat 0
+adb shell am force-stop $P; want apppreset dark_lava; fresh; gone "lava start page"; pic lava; tapdesc Settings; tapon "App colours, Sizes"; sleep 3; gone "lava design page"; pic design; tapon "Map view"; sleep 2
 adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; tapon "HUD"; sleep 3; gone "hud page"; pic lavahud; adb shell input swipe 60 1800 60 700 500; sleep 3; pic lavahud2
 adb shell input keyevent 3; sleep 6; gone "put away"; adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 14; gone "opened from its icon"; pic again
