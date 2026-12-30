@@ -2,6 +2,7 @@ package com.headunit.launcher.ui
 
 import androidx.compose.ui.composed
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.border
