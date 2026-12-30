@@ -1452,7 +1452,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 // (on the right the map's credit comes first)
                 val room = if (onLeft) 0f else brandH
                 WeatherHud(engine, topPx, topPx + room, boxH - tripPx - gapPx - stacked(now.under("wx")), !onLeft, pct, now.column("wx").last() == "wx", boxW,
-                    Modifier.zIndex(if (mover.id == "wx" || mover.other == "wx") 12f else 6f).graphicsLayer { alpha = 1f - gone() },
+                    // (under the turn card when that is folded out, as the other displays are)
+                    Modifier.zIndex(if (mover.id == "wx" || mover.other == "wx") 12f else if (listUp) 1f else 6f).graphicsLayer { alpha = 1f - gone() },
                     mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }, rise) { t -> hudDrop("wx", t) }
             }
         }

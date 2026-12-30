@@ -228,6 +228,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
 
 ### Fixed
+- Weather circle: it no longer lies on top of the turn card when you open it
+- Share live page: long destination names, small phones and phones on their side fit, the arrow no longer jumps back, the driven line lies on the road, and the page tries again as soon as the connection is back
 - Choosing a route: routes from two services are now timed by the same one, so nearly the same road no longer differs by half an hour, and no quicker way is offered that isn't one
 - Changing the route in a demo drive no longer throws the arrow off the new route
 - Lava theme: the edge of the route follows its colours

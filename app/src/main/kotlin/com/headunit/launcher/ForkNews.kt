@@ -17,9 +17,11 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
-        Release("29.12.2026", "Deine Routenzeiten", "Your route times", listOf(
+        Release("30.12.2026", "Deine Routenzeiten", "Your route times", listOf(
             Item("route", "Routenanbieter wählen" to "Unter Routen, Vorschläge: Mapbox, TomTom oder beide. Die Suche bleibt, wie sie ist.", "Pick the route service" to "Under Routes, suggestions: Mapbox, TomTom or both. The search stays as it is."),
             Item("clock", "Zeit je Anbieter anpassen" to "Von 20 % weniger bis 30 % mehr, für Mapbox und TomTom getrennt, je für kurze und lange Strecken.", "Correct each service's times" to "From 20 % less to 30 % more, for Mapbox and TomTom apart, each for short and long trips."),
+            Item("fix", "Wetter-Kreis liegt darunter" to "Klappst du die Navikarte aus, bleibt der Wetter-Kreis nicht mehr darüber.", "Weather circle stays below" to "Open the turn card and the weather circle no longer lies on top of it."),
+            Item("fix", "Live-Seite aufgeräumt" to "Lange Zielnamen, kleine und quer gehaltene Handys passen. Der Pfeil springt nicht mehr zurück, und die Route zeigt deinen Verlauf.", "Live page tidied up" to "Long destination names, small phones and phones on their side now fit. The arrow no longer jumps back, and the route shows your run of colours."),
         )),
         Release("29.12.2026", "Feinschliff", "Fine tuning", listOf(
             Item("route", "Ehrliche Routenzeiten" to "Alle Routen bekommen ihre Zeit jetzt vom selben Dienst. Fast gleiche Wege unterscheiden sich nicht mehr um eine halbe Stunde.", "Honest route times" to "All routes now get their time from the same service. Nearly the same way no longer differs by half an hour."),

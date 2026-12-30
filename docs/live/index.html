@@ -7,6 +7,17 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#080909">
 <title>Live unterwegs</title>
+<meta name="description" content="Position, Route und Ankunft live auf der Karte.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="M3E Maps">
+<meta property="og:title" content="Live unterwegs">
+<meta property="og:description" content="Position, Route und Ankunft live auf der Karte.">
+<meta property="og:image" content="https://kellydzn.github.io/Horizon-Maps_M3E/live/link.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <!--
   Shows a drive shared from M3E Maps (LiveShare.kt in the app), in the app's own look and colours. The link's part after "#" holds the
   id of a secret gist and the key that unlocks it; browsers never send that part anywhere, so the key stays between the two of you.
@@ -15,10 +26,10 @@
 <link rel="preload" href="medium.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:G;src:url(medium.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--pg:#080909;--ac:#72a5f7;--ik:#0a1020;--su:#a0a5a8;--tx:#f1f3fa;--gn:#4fd18b;--rd:#ff6b6b;--or:#ffb547;--bl:#7fb0ff;--vi:#c9b6ff;--ro:#ff9466;
+:root{--run:var(--ac);--btn:var(--ac);--pg:#080909;--ac:#72a5f7;--ik:#0a1020;--su:#a0a5a8;--tx:#f1f3fa;--gn:#4fd18b;--rd:#ff6b6b;--or:#ffb547;--bl:#7fb0ff;--vi:#c9b6ff;--ro:#ff9466;
 --cd:color-mix(in srgb,var(--su) 9%,var(--pg));--c2:color-mix(in srgb,var(--su) 24%,var(--pg));--ln:color-mix(in srgb,var(--su) 21%,var(--pg));--t:max(10px,env(safe-area-inset-top));--b:max(10px,env(safe-area-inset-bottom));--spring:cubic-bezier(.2,1.25,.35,1)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-weight:500}
-html,body{margin:0;height:100%;background:var(--pg);color:var(--tx);font:500 16px/1.3 G,system-ui,sans-serif;font-feature-settings:"tnum";overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;touch-action:manipulation;-webkit-text-size-adjust:100%;background:var(--pg);color:var(--tx);font:500 16px/1.3 G,system-ui,sans-serif;font-feature-settings:"tnum";overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;border:0;padding:0;margin:0;background:none;cursor:pointer;display:grid;place-items:center;transition:transform .35s var(--spring),background-color .25s,color .25s}
 button:active{transform:scale(.92)}
 button:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
@@ -37,7 +48,7 @@ svg{display:block}small{display:block;font-size:13px;line-height:17px;color:var(
 #way{position:absolute;z-index:3;left:50%;transform:translateX(-50%);max-width:calc(100% - 150px);height:33px;gap:8px;padding:0 14px 0 6px;border-radius:17px;background:#f1f3fa;color:#101415;font-size:14.5px;white-space:nowrap;overflow:hidden;transition:opacity .25s}
 #way:empty,#way.off{opacity:0}#way i{font-style:normal;font-size:13.5px;line-height:21px;padding:0 8px;border-radius:8px;background:#1c5fd0;color:#fff}#way i.b{background:#ffd23e;color:#161200}#way span{overflow:hidden;text-overflow:ellipsis}
 #credit{position:absolute;z-index:3;left:20px;bottom:9px;font-size:10.5px;line-height:14px;color:var(--su)}#credit a{color:inherit;text-decoration:none}
-#low{flex:none;display:grid;gap:7px;touch-action:none}
+#low{flex:none;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;touch-action:none}#low>*{min-width:0}
 .card{background:var(--cd);border-radius:9px;padding:14px 17px 15px}
 #eta{border-radius:30px;padding:13px 18px 14px}
 #eta>.r{justify-content:space-between;gap:10px}#at{font-size:43px;line-height:48px;letter-spacing:-.4px}
@@ -52,11 +63,11 @@ svg{display:block}small{display:block;font-size:13px;line-height:17px;color:var(
 #tri .t{text-align:center;padding:11px 4px 12px}#tri .t svg{margin:auto}#tri .t p{margin-top:2px}#tri{border-radius:26px 26px 9px 9px}
 .p{background:var(--cd);border-radius:9px;text-align:center;padding:9px 4px 10px;color:var(--su);min-width:0}.p p{margin:0;font-size:18.5px;line-height:24px;color:var(--tx);white-space:nowrap}
 #few{border-radius:9px 9px 26px 26px;margin-top:-3px}
-#more{height:54px;border-radius:27px;background:var(--ac);color:var(--ik);font-size:17px;grid-auto-flow:column;place-content:center;gap:9px}
+#more{height:54px;border-radius:27px;background:var(--btn);color:var(--ik);font-size:17px;grid-auto-flow:column;place-content:center;gap:9px}
 #more:active{border-radius:18px}
 #vals{position:fixed;inset:0;z-index:6;background:var(--pg);display:flex;flex-direction:column;padding-top:var(--t);transform:translateY(102%);visibility:hidden;transition:transform .46s cubic-bezier(.2,1.04,.35,1),visibility 0s .46s,border-radius .3s;will-change:transform}
 #vals.open{transform:none;visibility:visible;transition-delay:0s}#vals.drag{transition:none;visibility:visible;border-radius:34px 34px 0 0;box-shadow:0 0 0 1.4px var(--ln)}
-#vtop{gap:13px;padding:0 10px 10px;flex:none}#back{width:60px;height:54px;border-radius:27px;background:var(--ac);color:var(--ik);flex:none}#vtop b{font-size:23px;line-height:28px}
+#vtop{gap:13px;padding:0 10px 10px;flex:none}#back{width:60px;height:54px;border-radius:27px;background:var(--btn);color:var(--ik);flex:none}#vtop b{font-size:23px;line-height:28px}
 #age{gap:10px;height:40px;padding:0 15px 0 14px;border-radius:20px;background:var(--cd);font-size:14px;white-space:nowrap;flex:none}#age .dot{width:11px;height:11px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c,var(--gn)) 22%,transparent)}
 #tabs{gap:4px;padding:0 10px 10px;flex:none}#tabs button{height:46px;font-size:15px;flex:1;background:var(--cd)}
 #pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:none}#pages::-webkit-scrollbar,.pg::-webkit-scrollbar{display:none}
@@ -72,9 +83,12 @@ svg{display:block}small{display:block;font-size:13px;line-height:17px;color:var(
 #msg{position:fixed;inset:0;z-index:9;background:var(--pg);display:none;place-items:center;text-align:center;padding:30px}
 #msg.on{display:grid}#msg svg{width:42px;height:42px}#msg .s{width:92px;height:92px;border-radius:34px;margin:0 auto;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 20%,var(--pg));color:var(--ac)}#msg h1{font-size:25px;margin:18px 0 6px}#msg p{margin:0;color:var(--su);max-width:320px}
 @media (max-height:700px) and (max-width:899px){#few{display:none}#tri{border-radius:26px}}
-@media (max-height:560px) and (max-width:899px){#tri{display:none}}
-@media (min-width:900px){#home{right:430px;padding:16px 8px 16px 16px}#low{grid-template-columns:1.2fr 1.2fr;touch-action:auto}#eta{grid-row:1/3}#tri{border-radius:26px 26px 9px 9px}#more,#back{display:none!important}#vals,#vals.open{left:auto;width:430px;transform:none;visibility:visible;padding-top:16px}#eta{display:flex;flex-direction:column;justify-content:space-between}}
-@media (min-width:900px) and (max-height:620px){#few{display:none}}
+@media (max-height:560px) and (max-width:899px) and (orientation:portrait){#tri{display:none}}
+/* a phone on its side: the map on the left, the cards beside it */
+@media (max-height:520px) and (max-width:1100px) and (orientation:landscape){#home{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:54px minmax(0,1fr);padding:var(--t) max(10px,env(safe-area-inset-right)) var(--b) max(10px,env(safe-area-inset-left))}#bar{grid-column:2}#win{grid-column:1;grid-row:1/3;min-height:0}#low{grid-column:2;align-content:space-between}#tri{display:grid!important;border-radius:26px}#few{display:none!important}#at{font-size:36px;line-height:40px}#eta{padding:9px 18px 10px}#road{margin-top:6px}#tri .t{padding:7px 4px 8px}#more{height:46px}#vals{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}}
+@media (min-width:900px) and (min-height:521px){#home{right:430px;padding:16px 8px 16px 16px}#low{grid-template-columns:1.2fr 1.2fr;touch-action:auto}#eta{grid-row:1/3}#tri{border-radius:26px 26px 9px 9px}#more,#back{display:none!important}#vals,#vals.open{left:auto;width:430px;transform:none;visibility:visible;padding-top:16px}#eta{display:flex;flex-direction:column;justify-content:space-between}}
+@media (min-width:900px) and (min-height:521px) and (max-height:620px){#few{display:none}}
+@media (max-width:345px){#at{font-size:34px;line-height:42px}.tag{font-size:13px;padding:5px 10px}.t p{font-size:19px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -121,12 +135,15 @@ async function ask(){
   clearTimeout(timer);if(ended)return;askedAt=Date.now();
   try{
     const p=await gist(id);
-    if(p.r&&p.r+p.rv!==roadV){try{const r=await gist(p.r),pts=unline(r.l||'');let c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+gap(pts[i-1],pts[i]));road=pts.length>1?{pts,c,k:c[c.length-1]/(r.n||c[c.length-1])}:null;roadV=p.r+p.rv}catch(e){}}
+    // (GitHub's plain copy can be some minutes behind: what's known already isn't undone by it)
+    if(cur&&p.t<cur.t)throw {old:1};
+    const first=!cur,was=place(),wasRoad=road;
+    if(p.r&&p.r+p.rv!==roadV){try{const r=await gist(p.r),pts=unline(r.l||'');let c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+gap(pts[i-1],pts[i]));road=pts.length>1?{pts,c,k:c[c.length-1]/(r.n||c[c.length-1])}:null;roadV=p.r+p.rv}catch(e){road=null}}
     if(!p.r){road=null;roadV=''}
-    const first=!cur,was=place();same=cur&&cur.t===p.t?same+1:0;cur=p;cur.trail=p.d?unline(p.d):[];
+    same=cur&&cur.t===p.t?same+1:0;cur=p;cur.trail=p.d?unline(p.d):[];
     // (it glides from where it was shown to where it really is)
-    const to=place();slip=was&&to&&was.at!=null&&to.at!=null&&Math.abs(was.at-to.at)<8000?{d:was.at-to.at,t:performance.now()}:null;
-    say();draw(first);if(p.st==='end')ended=true;
+    const to=place();slip=wasRoad===road&&was&&to&&was.at!=null&&to.at!=null&&Math.abs(was.at-to.at)<8000?{d:was.at-to.at,t:performance.now()}:null;
+    say();draw(first||(!wasRoad&&!!road));if(p.st==='end')ended=true;
   }catch(e){
     if(e&&e.gone){if(cur&&cur.st==='end'){ended=true;return}ended=true;say(T.endH,T.endP);return}
     if(e instanceof DOMException||e instanceof SyntaxError){say(T.badH,T.badP);ended=true;return}
@@ -136,7 +153,7 @@ async function ask(){
   // (not there yet: twice more soon, then with patience)
   timer=setTimeout(ask,Math.max(next,cur&&same>2?70000:20000));
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-askedAt>45000)ask()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-askedAt>45000)ask()});addEventListener('online',()=>{if(Date.now()-askedAt>8000)ask()});
 
 // ---------------------------------------------------------------- where it is now
 let slip=null;
@@ -161,13 +178,15 @@ function place(){
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),hexed=a=>'#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
 const mix=(a,b,k)=>{a=rgb(a);b=rgb(b);return hexed(a.map((v,i)=>v+(b[i]-v)*k))},bright=h=>{const [a,b,c]=rgb(h);return (a*.3+b*.59+c*.11)/255};
 let ink={land:'#050607',green:'#090a0d',buildings:'#0c0d10',water:'#131724',roads:'#191c23',main:'#33363f',route:'#72a5f7'},inkIs='';
-const lit=[];
+const lit=[],lava=['#5f43ad','#7946ca','#9c44d5','#c53ec8','#eb37b0','#fe5082','#ff7360','#fd9059','#fea754','#febe5c','#fed370','#fdf299'];let glow=false;
+const run=()=>['interpolate',['linear'],['line-progress'],...lava.flatMap((c,i)=>[.9*i/(lava.length-1),c]),1,'#ff5f96'];
 /** Colours come with every report: a theme changed in the app shows here with the next one. Anything that isn't a colour is left out. */
 function wear(){
   const h=cur&&cur.th;if(!h)return;const key=JSON.stringify(h);if(key===inkIs)return;inkIs=key;
   const ok=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),st=document.documentElement.style;
   for(const [k,v] of [['--ac',h.a],['--ik',h.i],['--pg',h.s],['--su',h.u],['--gn',h.g],['--rd',h.l]])if(ok(v))st.setProperty(k,v);
   const m=h.m||{};for(const k in ink)if(ok(m[k]))ink[k]=m[k];
+  glow=ink.route.toLowerCase()==='#ff5f96';const hot=String(h.a).toLowerCase()==='#ff5f96';st.setProperty('--run',hot?`linear-gradient(90deg,${lava.join()})`:'var(--ac)');st.setProperty('--btn',hot?`linear-gradient(90deg,${lava.slice(4).join()})`:'var(--ac)');
   st.setProperty('--land',ink.land);if(ok(h.s))document.querySelector('meta[name=theme-color]').content=h.s;
   if(ready)for(const [id,p,f] of lit)map.setPaintProperty(id,p,f());
 }
@@ -190,7 +209,7 @@ function build(at){
     // (the app's own letters; the few it doesn't have come from the map's server)
     transformRequest:(u,t)=>{if(t==='Glyphs'){const n=u.split('/').pop().replace('.pbf','');if(mine.includes(n))return {url:home+n+'.pbf'}}return {url:u}},
     style:{version:8,glyphs:tiles+'fonts/{fontstack}/{range}.pbf',
-    sources:{o:{type:'vector',url:tiles+'planet'},done:{type:'geojson',data:empty},todo:{type:'geojson',data:empty}},
+    sources:{o:{type:'vector',url:tiles+'planet'},done:{type:'geojson',data:empty},todo:{type:'geojson',data:empty},near:{type:'geojson',data:empty,lineMetrics:true}},
     layers:[{id:'bg',type:'background',paint:paint('bg',{'background-color':()=>ink.land})},
       {id:'green',type:'fill',source:'o','source-layer':'landcover',filter:cls('wood','grass'),paint:paint('green',{'fill-color':()=>ink.green})},
       {id:'park',type:'fill',source:'o','source-layer':'park',paint:paint('park',{'fill-color':()=>ink.green})},
@@ -202,6 +221,7 @@ function build(at){
       way('main',['primary','trunk'],()=>mix(ink.roads,ink.main,.45),wide(6,.9,15,9.5,18,34),6),way('fast',['motorway'],()=>mix(ink.roads,ink.main,.7),wide(4,.9,8,2.4,15,12,18,42),4),
       line('done','done',()=>mix(ink.main,dark()?'#ffffff':'#000000',.16),wide(5,3.6,12,6,15,9,18,18)),
       line('todo0','todo',()=>mix(ink.route,'#000000',.6),wide(5,7,12,11,15,15.5,18,28)),line('todo','todo',()=>ink.route,wide(5,4.4,12,7.4,15,10.5,18,20)),
+      {id:'near',type:'line',source:'near',layout:round,paint:paint('near',{'line-gradient':run,'line-width':wide(5,4.4,12,7.4,15,10.5,18,20)})},
       text('ref','transportation_name',['all',cls('motorway','trunk','primary'),['has','ref']],['get','ref'],12.5,.72,8,{'symbol-placement':'point','symbol-spacing':420}),
       text('street','transportation_name',cls('primary','secondary','tertiary','minor'),name,13.5,.62,13,{'symbol-placement':'line','symbol-spacing':320}),
       text('village','place',cls('village','suburb'),name,13.5,.62,10),text('town','place',cls('town'),name,15,.74,8),text('city','place',cls('city'),name,wide(5,13.5,12,21),.86,4)]}});
@@ -211,25 +231,36 @@ function build(at){
   map.on('movestart',e=>{if(e.originalEvent)turn('free')});
   map.on('rotate',()=>{$('needle').style.transform=`rotate(${-map.getBearing()}deg)`});
   const begin=()=>{if(ready||!map.getSource('todo'))return;ready=true;for(const [id,p,f] of lit)map.setPaintProperty(id,p,f());lines();look(false)};
+  map.on('moveend',()=>{if(mode!=='follow')apart()});
   map.on('styledata',begin);map.on('load',begin);
   const el=document.createElement('div');el.className='me';el.innerHTML='<svg viewBox="-34 -34 68 68"><path d="M0 -29L24 24L0 13L-24 24Z" fill="#fff" stroke="#050708" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/></svg>';
   me=new maplibregl.Marker({element:el,rotationAlignment:'map'}).setLngLat(at).addTo(map);
 }
 function mark(ll,html,o){const e=document.createElement('div');e.innerHTML=html;marks.push(new maplibregl.Marker({element:e.firstChild,...o}).setLngLat(ll).addTo(map))}
 const feat=c=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c.length>1?c:[]}});
+let behind=null,behindOf=null,behindAt=0;
 function lines(){
   if(!ready||!cur)return;const p=place();if(!p)return;
   let a=(cur.trail||[]).slice(),b=[];
-  if(road&&p.i!=null){const m=cur.al*road.k;for(let i=0;i<=p.i;i++)if(road.c[i]>m)a.push(road.pts[i]);b=[p.ll,...road.pts.slice(p.i+1)]}
+  if(road&&p.i!=null){if(behindOf!==road||behindAt!==cur.t){behindOf=road;behindAt=cur.t;let n=0,d=1/0;a.forEach((q,i)=>{const g=gap(q,road.pts[0]);if(g<d){d=g;n=i}});behind=!a.length?[]:d<300?a.slice(0,n):null}
+    if(behind)a=behind.slice();const m=cur.al*road.k;for(let i=0;i<=p.i;i++)if(behind||road.c[i]>m)a.push(road.pts[i]);b=[p.ll,...road.pts.slice(p.i+1)]}
   a.push(p.ll);
   map.getSource('done').setData(feat(a));map.getSource('todo').setData(feat(cur.st==='end'?[]:b));
+  // (Lava: all its colours on the stretch that can be seen ahead)
+  let n=[];if(glow&&cur.st!=='end'&&b.length>1){n=b;if(mode==='follow'){const far=$('win').clientHeight*.62*78271.5*Math.cos(p.ll[1]*Math.PI/180)/2**map.getZoom();let d=0,i=1;while(i<b.length&&(d+=gap(b[i-1],b[i]))<far)i++;n=b.slice(0,i+1);if(i<b.length&&d>far){const A=b[i-1],B=b[i],k=1-(d-far)/(gap(A,B)||1);n[i]=[A[0]+(B[0]-A[0])*k,A[1]+(B[1]-A[1])*k]}}}
+  map.getSource('near').setData(feat(n));
 }
 function names(){
   for(const m of marks)m.remove();marks=[];if(!map||!cur)return;
   const last=road&&road.pts[road.pts.length-1];
   if(last&&cur.st!=='end'){mark(last,`<div class="goal">${sign.flag}</div>`);if(cur.to)mark(last,`<div class="nm">${esc(cur.to)}</div>`,{offset:[0,35]})}
-  if(road&&cur.al!=null)if(cur.st!=='end')for(const v of cur.via||[]){const m=(cur.al+v.d)*road.k;let i=road.c.findIndex(c=>c>=m);if(i>=0)mark(road.pts[i],`<div class="nm">${esc(v.n)}</div>`,{offset:[0,-22]})}
-  me.getElement().style.zIndex=5;
+  if(road&&cur.al!=null)if(cur.st!=='end')for(const v of cur.via||[]){const m=(cur.al+v.d)*road.k;let i=road.c.findIndex(c=>c>=m);if(i>=0)mark(road.pts[i],`<div class="nm via">${esc(v.n)}</div>`,{offset:[0,-22]})}
+  me.getElement().style.zIndex=5;apart();
+}
+/** A stop's name steps aside where another name or the goal is in its place. */
+function apart(){
+  const seen=marks.filter(m=>!m.getElement().classList.contains('via')).map(m=>m.getElement().getBoundingClientRect());
+  for(const m of marks){const e=m.getElement();if(!e.classList.contains('via'))continue;const q=e.getBoundingClientRect(),hit=seen.some(o=>q.left<o.right+4&&q.right>o.left-4&&q.top<o.bottom+3&&q.bottom>o.top-3);e.style.visibility=hit?'hidden':'';if(!hit)seen.push(q)}
 }
 /** Which way it's going: along the route, or along what it has driven. */
 function heading(p){
@@ -238,7 +269,7 @@ function heading(p){
   return 0;
 }
 /** Close behind the car with the road ahead on top, as in the app; or the whole route; or wherever it was moved to. */
-function turn(m){mode=m;$('aim').classList.toggle('on',m==='follow');$('whole').classList.toggle('on',m==='all');$('way').classList.toggle('off',m!=='follow')}
+function turn(m){mode=m;$('aim').classList.toggle('on',m==='follow');$('whole').classList.toggle('on',m==='all');$('way').classList.toggle('off',m!=='follow');if(glow)lines()}
 const closeUp=()=>{const s=cur.sp??cur.avg??50;return s>105?13.6:s>65?14.3:15.2};
 let flying=0;
 function ride(soft){
@@ -274,7 +305,7 @@ function curve(){
   // (cut where it crosses the plan, each side in its colour)
   let l='',a='';for(let i=1;i<h.length;i++){let s=[[x(i-1),h[i-1]],[x(i),h[i]]],parts=[s];if(h[i-1]*h[i]<0){const k=h[i-1]/(h[i-1]-h[i]),c=[x(i-1)+(x(i)-x(i-1))*k,0];parts=[[s[0],c],[c,s[1]]]}
     for(const [p,q] of parts){const c=p[1]+q[1]>=0?'gn':'rd',P=`${p[0].toFixed(1)} ${y(p[1]).toFixed(1)}`,Q=`${q[0].toFixed(1)} ${y(q[1]).toFixed(1)}`;l+=`<path d="M${P}L${Q}" stroke="var(--${c})" stroke-width="5"/>`;a+=`<path d="M${p[0].toFixed(1)} ${z.toFixed(1)}L${P}L${Q}L${q[0].toFixed(1)} ${z.toFixed(1)}Z" fill="var(--${c})" opacity=".17"/>`}}
-  return `<div class="card"><h2>${T.curve}<span style="color:var(--${e>=0?'gn':'rd'})">${m>=0?'+':'−'}${Math.abs(m)} min</span></h2><svg viewBox="0 0 ${W} ${H}" width="100%" fill="none" stroke-linecap="round" stroke-linejoin="round">${a}<path d="M7 ${z}H${W-9}" stroke="var(--su)" opacity=".5" stroke-width="2" stroke-dasharray="1 7"/>${l}<circle cx="${W-9}" cy="${y(e)}" r="6.500" fill="#fff"/></svg><small class="r" style="justify-content:space-between;margin-top:6px"><span>${cur.st0?hm(cur.st0):''}</span><span>${hm(cur.t)}</span></small></div>`;
+  return `<div class="card"><h2>${T.curve}<span style="color:var(--${e>=0?'gn':'rd'})">${!m?'±':m>0?'+':'−'}${Math.abs(m)} min</span></h2><svg viewBox="0 0 ${W} ${H}" width="100%" fill="none" stroke-linecap="round" stroke-linejoin="round">${a}<path d="M7 ${z}H${W-9}" stroke="var(--su)" opacity=".5" stroke-width="2" stroke-dasharray="1 7"/>${l}<circle cx="${W-9}" cy="${y(e)}" r="6.500" fill="#fff"/></svg><small class="r" style="justify-content:space-between;margin-top:6px"><span>${cur.st0?hm(cur.st0):''}</span><span>${hm(cur.t)}</span></small></div>`;
 }
 function bands(long){
   const b=cur.bd,all=b?b.reduce((a,v)=>a+v,0):0;if(!all)return '';const on=b.map((v,i)=>[v/all,i]).filter(v=>v[0]>.004);
@@ -288,13 +319,13 @@ function figures(){
   put(bar.querySelector('b'),end?T.there:cur.st==='pause'?T.pause:lost?T.noSig:T.title);put(bar.querySelector('small'),esc((end?hm(cur.eta||cur.t):when)+(cur.tw&&!end?' · '+f(T.near,cur.tw):cur.to&&end?' · '+cur.to:'')));
   put($('age').lastElementChild,end?hm(cur.eta||cur.t):age<20?T.now:span(age));
   // (what the arrival was at the start: the breaks weren't in the plan)
-  const net=cur.net||0,plan=cur.eta&&cur.ok?cur.eta+(net-(cur.brk||0))*1000:0,early=plan-cur.eta,mins=Math.round(net/60),won=net>=0,wc=won?'gn':'rd';
+  const net=cur.net||0,plan=cur.eta&&cur.ok?cur.eta+(net-(cur.brk||0))*1000:0,early=plan-cur.eta,mins=Math.round(net/60),won=net>=0,sg=!mins?'±':won?'+':'−',wc=won?'gn':'rd';
   const m=(cur.m||0)+(cur.ok?p.more:0),left=Math.max(0,(cur.left||0)-p.more),part=end?1:m+left>0?m/(m+left):0,x=v=>(2+93.5*v).toFixed(2)+'%',sec=(cur.sec||0)+(cur.ok?p.el:0),at=cur.eta?hm(cur.eta):cur.st==='pause'?T.pause:'–',rest=cur.eta?dur((cur.eta-now)/1000):'–',avg=cur.avg??'–';
-  put('eta',`<div class="r"><div style="min-width:0"><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(end?f(T.thereIn,cur.to||''):cur.to?f(T.to,cur.to):T.toNone)}</small><div id="at">${at}</div></div><div style="text-align:right">${cur.ok?`<span class="tag" style="--c:var(--${mins?wc:'gn'})">${mins?f(won?T.gain:T.lose,Math.abs(mins)):T.exact}</span>`:''}${plan&&Math.abs(early)>=6e4?`<small style="margin-top:5px">${f(T.plan,hm(plan))}</small>`:''}</div></div>`+
-    `<div id="road"><s style="left:0;width:${x(part)};background:color-mix(in srgb,var(--su) 45%,var(--pg))"></s><s style="left:${x(part)};right:0;background:var(--ac)"></s>`+(end?[]:cur.via||[]).map(v=>`<u style="left:${x(Math.min(.89,(m+Math.max(0,v.d-p.more))/(m+left||1)))};background:var(--vi);color:#1f1440">${sign.stop}</u>`).join('')+(end?'':`<em style="left:${x(part)}"></em>`)+`<u style="left:calc(100% - 15px);background:var(--gn);color:#062012">${sign.flag}</u></div>`);
+  put('eta',`<div class="r"><div style="min-width:0;flex:1"><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(end?f(T.thereIn,cur.to||''):cur.to?f(T.to,cur.to):T.toNone)}</small><div id="at">${at}</div></div><div style="text-align:right;flex:none">${cur.ok?`<span class="tag" style="--c:var(--${mins?wc:'gn'})">${mins?f(won?T.gain:T.lose,Math.abs(mins)):T.exact}</span>`:''}${plan&&Math.abs(early)>=6e4?`<small style="margin-top:5px">${f(T.plan,hm(plan))}</small>`:''}</div></div>`+
+    `<div id="road"><s style="left:0;width:${x(part)};background:color-mix(in srgb,var(--su) 45%,var(--pg))"></s><s style="left:${x(part)};right:0;background:var(--run)"></s>`+(end?[]:cur.via||[]).map(v=>`<u style="left:${x(Math.min(.89,(m+Math.max(0,v.d-p.more))/(m+left||1)))};background:var(--vi);color:#1f1440">${sign.stop}</u>`).join('')+(end?'':`<em style="left:${x(part)}"></em>`)+`<u style="left:calc(100% - 15px);background:var(--gn);color:#062012">${sign.flag}</u></div>`);
   const live=cur.sp!=null&&!end,sp=cur.st==='pause'?0:cur.sp;
   put('tri',end?T1('or','route',km(m),'km',T.driven)+T1('bl','clock',dur(sec),'h',T.on)+T1('ac','gauge',avg,'km/h',T.avg):T1('bl','clock',rest,cur.eta?'h':'',T.left)+T1('or','route',km(left),'km',T.left)+(live?T1('ac','gauge',sp,'km/h',T.nowT):T1('ac','gauge',avg,'km/h',T.avg)));
-  put('few',end?P1(dur(cur.brk||0),'h',T.breaks)+P1(cur.max??'–',cur.max?'km/h':'',T.max)+P1((won?'+':'−')+Math.abs(mins),'min',won?T.won:T.lostT):P1(km(m),'km',T.driven)+P1(dur(sec),'h',T.on)+(live?P1(avg,'km/h',T.avg):P1(dur(cur.brk||0),'h',T.breaks)));
+  put('few',end?P1(dur(cur.brk||0),'h',T.breaks)+P1(cur.max??'–',cur.max?'km/h':'',T.max)+P1(sg+Math.abs(mins),'min',won?T.won:T.lostT):P1(km(m),'km',T.driven)+P1(dur(sec),'h',T.on)+(live?P1(avg,'km/h',T.avg):P1(dur(cur.brk||0),'h',T.breaks)));
   put('more',T.all+svg('<path d="M5 15.500L12 8.500L19 15.500"/>',21,3.300));
   // the road it was on as it last reported
   const rd=end||cur.st==='pause'?'':String(cur.rd||''),q=/^([ABELK]) ?(\d+\w?)\b[ ,·\/-]*(.*)$/.exec(rd);
@@ -302,7 +333,7 @@ function figures(){
   $('way').style.display=$('win').clientHeight<235?'none':'';$('way').style.top=Math.round($('win').clientHeight*.62+37)+'px';
   // all the figures
   put($('vtop').querySelector('b'),esc(end?T.there:cur.to?f(T.drive,cur.to):T.driveNone));put($('vtop').querySelector('small'),end?esc(cur.to||''):T.arrive[0].toUpperCase()+T.arrive.slice(1)+' '+at+' · '+f(T.rest,km(left)));
-  const gain=cur.ok?T1(wc,won?'upw':'down',(won?'+':'−')+Math.abs(mins),'min',won?T.won:T.lostT):T1('gn','goal',km(left),'km',T.left);
+  const gain=cur.ok?T1(wc,won?'upw':'down',sg+Math.abs(mins),'min',won?T.won:T.lostT):T1('gn','goal',km(left),'km',T.left);
   const pl=Math.max(0,sec+net),top=Math.max(sec,pl)*1.14||1,bars=cur.ok?`<div class="card"><h2>${T.here}<span class="tag" style="--c:var(--${mins?wc:'gn'})">${mins?f(won?T.gain:T.lose,Math.abs(mins)):T.exact}</span></h2><div class="r ln"><span>${T.real}</span><div><i style="width:${(sec/top*100).toFixed(1)}%;background:var(--ac)"></i></div><b>${dur(sec)}</b></div><div class="r ln"><span>${T.planned}</span><div><i style="width:${(pl/top*100).toFixed(1)}%;background:color-mix(in srgb,var(--su) 55%,var(--pg))"></i></div><b>${dur(pl)}</b></div></div>`:'';
   const cv=curve(),pile=h=>h?`<div class="pile">${h}</div>`:'';
   put(pgs[0],`<div class="g">${T1('or','route',km(m),'km',T.driven)+T1('bl','clock',dur(sec),'h',T.on)+T1('vi','cup',dur(cur.brk||0),'h',T.breaks)+T1('ac','gauge',avg,'km/h',T.avg)+T1('ro','gauge',cur.max??'–',cur.max?'km/h':'',T.max)+gain}</div>`+pile(cv+bands()+bars));
@@ -318,7 +349,7 @@ function draw(first){
 }
 
 // ---------------------------------------------------------------- all the figures, over the map
-const vals=$('vals'),pages=$('pages'),big=()=>innerWidth>=900;
+const vals=$('vals'),pages=$('pages'),big=()=>innerWidth>=900&&innerHeight>520;
 let open=false;
 function show(on,past){if(big())return;if(on===open)return;open=on;vals.classList.toggle('open',on);if(on)history.pushState({vals:1},'');else if(!past&&history.state&&history.state.vals)history.back()}
 addEventListener('popstate',()=>show(false,true));
@@ -326,7 +357,8 @@ $('more').onclick=()=>show(true);$('back').onclick=()=>show(false);
 $('tabs').innerHTML=T.tabs.map(t=>`<button>${t}</button>`).join('');
 const tabs=[...$('tabs').children];
 /** The mark goes along with the pages as they're swiped. */
-function slide(){const at=pages.scrollLeft/(pages.clientWidth||1);tabs.forEach((b,i)=>{const k=Math.max(0,1-Math.abs(at-i)),l=i?9+14*k:23,r=i<tabs.length-1?9+14*k:23,s=b.style;s.flexGrow=1+.28*k;s.borderRadius=`${l}px ${r}px ${r}px ${l}px`;s.background=`color-mix(in srgb,var(--ac) ${Math.round(k*100)}%,var(--cd))`;s.color=k>.5?'var(--ik)':'var(--tx)';b.setAttribute('aria-pressed',k>.5)})}
+let pageAt=0,across=innerWidth;
+function slide(){const at=pages.scrollLeft/(pages.clientWidth||1);if(across===innerWidth)pageAt=Math.round(at);tabs.forEach((b,i)=>{const k=Math.max(0,1-Math.abs(at-i)),l=i?9+14*k:23,r=i<tabs.length-1?9+14*k:23,s=b.style;s.flexGrow=1+.28*k;s.borderRadius=`${l}px ${r}px ${r}px ${l}px`;s.background=`color-mix(in srgb,var(--ac) ${Math.round(k*100)}%,var(--cd))`;s.color=k>.5?'var(--ik)':'var(--tx)';b.setAttribute('aria-pressed',k>.5)})}
 pages.addEventListener('scroll',slide,{passive:true});tabs.forEach((b,i)=>b.onclick=()=>pages.scrollTo({left:i*pages.clientWidth,behavior:'smooth'}));
 // (a finger is read from its touches: pulled up from the cards they open, pulled down from the top of a page they close)
 let g=null;
@@ -341,7 +373,7 @@ const move=e=>{
 const end=(e,cut)=>{if(!g)return;const q=g;g=null;if(!q.on)return;const d=q.ly-q.y,v=e.timeStamp-q.lt>140?0:q.v;if(e.cancelable)e.preventDefault();
   vals.classList.remove('drag');void vals.offsetHeight;vals.style.transform='';if(!cut)show(q.out?d<-60&&v<.3||v<-.3:!(d>60&&v>-.3||v>.3))};
 for(const [el,out] of [[$('low'),true],[vals,false]]){el.addEventListener('touchstart',e=>begin(e,out),{passive:true});el.addEventListener('touchmove',move,{passive:false});el.addEventListener('touchend',e=>end(e));el.addEventListener('touchcancel',e=>end(e,true))}
-addEventListener('resize',()=>{slide();if(cur)figures();if(map)map.resize();look(false)});slide();
+addEventListener('resize',()=>{if(big()&&open){open=false;vals.classList.remove('open')}if(across!==innerWidth){across=innerWidth;pages.scrollTo({left:pageAt*pages.clientWidth})}slide();if(cur)figures();if(map)map.resize();look(false)});slide();
 
 // ---------------------------------------------------------------- off it goes
 let last=0,lined=0,was='';

@@ -1,169 +1,200 @@
-# Horizon Nav
+<p align="center">
+  <img src="docs/readme/banner.webp" alt="M3E Maps: Navigation in Material 3 Expressive" width="100%">
+</p>
 
-Free sat nav for Android car head units, that also runs on Android Auto. No ads, no account and no tracking. Made by one person in their spare time, and a lot of it comes from your feedback here and on Reddit.
+<p align="center">
+  <a href="README.en.md"><img src="docs/readme/pills/lang-de.webp" alt="Sprache: Deutsch, zu Englisch wechseln" height="40"></a>
+</p>
 
-⬇️ **[Download the latest version](https://github.com/benbishop028-arch/Horizon-Maps/releases/tag/app)**: install the APK, and the app updates itself from then on.
+<p align="center">
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml"><img src="docs/readme/pills/build.webp" alt="Build" height="30"></a>
+  <a href="#-installieren"><img src="docs/readme/pills/de-android.webp" alt="Android 8 oder neuer" height="30"></a>
+  <a href="#-für-entwickler"><img src="docs/readme/pills/kotlin.webp" alt="Kotlin + Compose" height="30"></a>
+  <a href="LICENSE"><img src="docs/readme/pills/de-gpl.webp" alt="Lizenz GPL-3.0" height="30"></a>
+</p>
 
-⚙️ **[Every setting explained](SETTINGS.md)**: what each option in Settings does.
+<p align="center">
+  <b>Eine Navi-App fürs Handy in der Halterung.</b><br>
+  Ruhige dunkle Karte, große runde Anzeigen und eine Route in deiner Farbe.<br>
+  Keine Werbung, kein Konto, kein Tracking.
+</p>
 
-🔌 **[Using Horizon from other apps](INTEGRATION.md)**: for launcher and app developers: starting navigation and showing the next turn.
+<p align="center">
+  <a href="#-installieren"><img src="docs/readme/pills/de-down.webp" alt="Installieren" height="42"></a>
+  <a href="#-unterwegs"><img src="docs/readme/pills/de-nav.webp" alt="Unterwegs" height="42"></a>
+  <a href="#-anzeigen"><img src="docs/readme/pills/de-dial.webp" alt="Anzeigen" height="42"></a>
+  <a href="#-themes-und-icons"><img src="docs/readme/pills/de-pal.webp" alt="Themes" height="42"></a><br>
+  <a href="#-live-teilen"><img src="docs/readme/pills/de-live.webp" alt="Live teilen" height="42"></a>
+  <a href="#-alle-funktionen"><img src="docs/readme/pills/de-list.webp" alt="Funktionen" height="42"></a>
+  <a href="#-datenschutz"><img src="docs/readme/pills/de-lock.webp" alt="Datenschutz" height="42"></a>
+</p>
 
-📘 **[Follow Horizon on Facebook](https://www.facebook.com/share/1A3uRerwsQ/)**: news, updates and questions.
+M3E Maps ist ein Fork von **[Horizon Nav](https://github.com/benbishop028-arch/Horizon-Maps)**.
 
-💙 **[Support development](https://www.paypal.me/BBishop462)**: totally optional. The app stays free.
+<img src="docs/readme/start.webp" alt="Startseite, Navigation und Routenauswahl im Lava-Theme" width="100%">
 
----
+## 🧭 Unterwegs
 
-## Features
+<img src="docs/readme/unterwegs.webp" alt="Andere Wege auf der Karte, Karte für eine schnellere Route und Abfahrtszeit mit Verkehr" width="100%">
 
-### 🗺️ The map
-- Smooth 3D map with buildings, landmarks and trees, and optional 3D hills
-- Your locator: a 3D car (saloon, hatchback, estate, SUV, pickup, van or sports) in any colour, an arrow, or your own picture
-- 2D / 3D view, remembered between drives
-- Day, night, auto and headlight-linked themes, plus satellite view
-- Your zoom and North Up are remembered, and you can set your own default zoom
-- Traffic overview when you're stopped (can be switched off)
-- Junction close-ups at exits and slip roads
+- **Abbiegepfeil aus einem Guss:** Die Route wird vor dem Abbiegen heller und läuft in eine Spitze aus, auch durch Kreisel und Ausfahrten.
+- **Andere Wege:** kleine Kapseln mit Straßenschild und Minuten. Wege, die über 15 Minuten länger dauern, bleiben weg.
+- **Schnellere Route:** Eine Karte fragt, ob du wechseln willst. Ein Tipp genügt.
+- **Wann los?** Abfahrt oder Ankunft an zwei Rädern drehen, dazu der Verkehr des ganzen Tages in Balken.
+- **Anders gefahren?** Die App plant von dort neu, wo du gerade bist. Zwischenstopps bleiben erhalten.
 
-### 🧭 Navigation
-- Routes with live traffic. With both keys added, new routes are asked of TomTom and Mapbox, and the quicker one is offered first
-- Offline maps and offline routing for every country, several areas at once. Big countries can be downloaded a region at a time (a German state, an English county...), and the app suggests the area you're in
-- Lane guidance on the turn card, plus a lane sign over the road at junctions
-- Speed limits, speed cameras, average-speed zones and stop signs, with spoken warnings
-- Flock and other number-plate (ALPR) cameras shown on the map (can be switched off)
-- Faster-route suggestions while you drive
-- Avoid tolls, motorways or ferries, or tolls only in chosen countries
-- Lorry (HGV) routes: enter your lorry's height, width, length and weight, and routes avoid low bridges, weight limits and lorry bans, with a lorry check on each route, warnings for limits ahead, and lorry parks along the way
-- Electric car planning: battery level, charge at arrival and charging stops, live charger availability, and Charging in place of the petrol button on the map page
-- Live fuel prices in the UK, France, Austria and Germany, plus E85
-- One-tap stops along the route: fuel, charging, coffee, food, services and toilets
-- Report police, crashes, hazards, broken-down cars, mobile cameras, roadworks and closed roads, on the head unit, phone or Android Auto, and share them with other Horizon drivers (you choose)
-- Voice guidance with or without road names, km/h or mph, 12 or 24-hour clock
-- Move the speed limit and speedometer to the bottom, middle or top of the screen
+<img src="docs/readme/karte.webp" alt="Stau-Kapseln mit Minuten und Ampeln auf der Route" width="100%">
 
-### 📱 Phone and car
-- Full Android Auto support, with the same map page as the app, and search and reports from the car screen
-- The map on your driver's display (the screen behind the steering wheel), on cars whose Android Auto offers it
-- The next turn in the notification, for car launchers and smartwatches that show navigation notifications
-- Send a destination from your phone to the head unit
-- Remembers where you parked (on the phone), with prices and opening hours for car parks at your destination
-- Resumes your trip if the head unit restarts mid-journey
+## ⏱ Anzeigen
 
----
+<img src="docs/readme/hud.webp" alt="Tacho, Schnitt, Musik und Wetter als runde Anzeigen" width="100%">
 
-## Installing
+| Anzeige | Was sie zeigt |
+|---|---|
+| **Tacho** | Dein Tempo mit dem Limit als Schild. Theme-Farbe bis zum Limit, darüber gelb-orange, ab 21 km/h darüber rot |
+| **Schnitt** | Durchschnitt der Fahrt und wie viele Minuten du gegenüber dem Plan gewonnen oder verloren hast |
+| **Wetter** | Regenmenge, Glätte und Schnee, dazu eine Warnung, wenn etwas auf deiner Strecke liegt |
+| **Musik** | Cover mit Lautstärke-Ring: tippen für Pause, wischen für den nächsten Titel, drehen für die Lautstärke |
+| **Kurven** | Die nächste Kurve in ihrer echten Form, mit Entfernung und passendem Tempo |
 
-### On a head unit or phone
-1. Download the APK from the [download page](https://github.com/benbishop028-arch/Horizon-Maps/releases/tag/app) and open it.
-2. Allow installing from unknown sources if it asks.
-3. Open Horizon Nav and follow the setup: location permission, units, and your keys (see below).
-4. For no-signal driving, download your area in **Settings › Offline maps**. "Near you" at the top of Choose an area suggests your region, which is a much smaller download than the whole country.
+Gedrückt halten und ziehen, und eine Anzeige wechselt die Seite oder tauscht mit einer anderen.
 
-### On Android Auto
-Android Auto only lists apps from outside the Play Store once you allow it:
+## 🎨 Themes und Icons
 
-1. Open Android Auto's settings on your phone (Settings › Connected devices › Android Auto, or the Android Auto app).
-2. Scroll to the bottom and tap **Version** about 10 times until developer settings are on.
-3. Open the ⋮ menu › **Developer settings**, and tick **Unknown sources**.
-4. Back in Android Auto's settings, open **Customise launcher** and make sure **Horizon Nav** is ticked.
+<img src="docs/readme/themes.webp" alt="Navigation in Blau, Violett, Türkis, Grün und Orange" width="100%">
 
-**Still not showing?** On some phones Android Auto ignores apps installed straight from the APK. Install it with one of these instead:
+Jede Farbe gilt für App, Karte und Route zusammen. Eigene Farben baust du dir im Creator. **Lava** ist das einzige Theme mit Farbverlauf: von Violett über Pink und Orange bis Gelb.
 
-- **[KingInstaller](https://github.com/fcaronte/KingInstaller/releases)**: open the Horizon Nav APK with it. This has worked for most people who couldn't get it to show.
-- **AAEnabler**: open the APK with it. If you use AAEnabler, update through it too. Updating from inside the app removes Horizon Nav from Android Auto, so the app saves new versions to your Downloads folder for AAEnabler to install instead.
+<img src="docs/readme/icons.webp" alt="Drei App-Icons: Landstraße, Start und Ziel, Kartenblick" width="100%">
 
-Phones running **GrapheneOS, LineageOS** or other versions of Android without Google's own apps may not be able to show it on Android Auto at all. It still works on the phone itself.
+Drei App-Icons stehen zur Wahl, immer im Verlauf deines Themes.
 
-### On iPhone (unofficial)
-There's no official iPhone version, but **[peterdsp](https://github.com/peterdsp)** has made an independent iPhone and CarPlay app based on Horizon Nav: **[horizon-ios](https://github.com/peterdsp/horizon-ios)**. It's a separate project, not made or supported here, so please send questions and bug reports about it to that project.
+## 📡 Live teilen
 
----
+<img src="docs/readme/live.webp" alt="Die geteilte Seite im Browser: Karte, alle Werte und Tempo" width="100%">
 
-## 🔑 Your free keys: TomTom and Mapbox
+Schick einen Link, und wer ihn öffnet, fährt im Browser mit. Eine App braucht es dafür nicht.
 
-The app has no keys built in, so nothing goes through a server of mine. You add your own once, in **Settings › Keys & accounts**.
+- Position, Route, Ankunft und Werte, in den Farben deines Themes
+- Alle 2, 5 oder 10 Minuten eine neue Meldung, dazwischen fährt der Pfeil geschätzt weiter
+- Route und Tempo lassen sich einzeln ausblenden
+- **Verschlüsselt:** Der Schlüssel steht nur im Link. Endet das Teilen, werden die Daten gelöscht, nach der Ankunft spätestens beim nächsten Start der App ab zwei Stunden danach.
 
-**Mapbox** (needed for the map)
-1. Sign up at [account.mapbox.com](https://account.mapbox.com).
-2. Open **Tokens** and tap the **copy button** next to your **Default public token** (it starts `pk.`).
-3. Paste it into the Mapbox box. Don't type it in by hand: one wrong character and Mapbox refuses it (error 401).
+Einmalig brauchst du einen GitHub-Schlüssel, der nur Gists schreiben darf. Die App führt dich hin.
 
-**TomTom** (recommended: the best address search, traffic, and a second opinion on routes)
-1. Sign up at [developer.tomtom.com](https://developer.tomtom.com). On a phone, switching the browser to desktop view helps.
-2. Open your dashboard and copy your API key (the default one is fine, with Routing and Search ticked).
-3. Paste it into the TomTom box.
+## 📋 Alle Funktionen
 
-**Good to know**
-- **Put both in.** Search is best with both, and new routes are compared between them.
-- **Cost:** both have free allowances that one person's driving won't use up. Mapbox may ask for card details when you sign up, but you're only charged if you go over the free allowance.
-- **One key on several devices** (phone and head unit) is fine.
-- **Lorry drivers:** add the TomTom key. It's the only online service that checks every measurement (length, axle weight and hazardous goods as well as height and weight).
+<details open>
+<summary><b>Navigation</b></summary>
 
----
+- Routen mit Live-Verkehr von Mapbox, TomTom oder beiden
+- Dauer je Anbieter anpassbar, von −20 % bis +30 %, getrennt für kurze und lange Strecken
+- Fahrspuren je Straßenart: Autobahn, Bundesstraße, Landstraße und Stadt einzeln einstellbar
+- Schöne Landstraßen mit Fahrspaß-Punkten und Teilstücke zum Tauschen (experimentell)
+- Zwischenstopps mit Suche: Tanken, Café, Essen, Laden, Parken, WC
+- Maut, Autobahnen und Fähren vermeiden
+- Offline-Karten und Offline-Routen
+- Zielkarte mit Straßenseite, Parkplätzen in der Nähe und Fußweg zurück zum Auto
+- Fahrt fortsetzen, auch nach versehentlichem Beenden oder einem Absturz
 
-## 🔒 Privacy: what leaves the car
+</details>
 
-No account, no ads and no tracking. The only Horizon Nav server is the one for reports from other drivers, which you can switch off. The app talks directly to these services, and only for the feature you're using:
+<details>
+<summary><b>Warnungen</b></summary>
 
-| Service | What it gets | What for |
+- Blitzer und Abschnittskontrollen mit Entfernung, Limit und Quelle
+- Baustellen, Staus und Gefahren als Karte unter der Navikarte
+- Meldungen von DeWaze, einem angepassten Waze, wenn es auf demselben Handy läuft
+- Regen, Glätte, Schnee und Gewitter auf der Strecke
+- Jede Art einzeln: nur Bildschirm, nur Ton oder mit Stimme
+- Schulen, Bremsschwellen und Bahnübergänge als stille Icons
+
+In manchen Ländern sind Blitzerwarnungen während der Fahrt verboten, auch in Deutschland. Du kannst sie abschalten.
+
+</details>
+
+<details>
+<summary><b>Fahrten und Rückblick</b></summary>
+
+- Jede Fahrt wird auf dem Handy aufgezeichnet, mit der Strecke, die du wirklich gefahren bist
+- Tempo auf der Karte im Farbverlauf, mit Griffen und Bereichen zum Filtern
+- Minuten gegen den Plan als Kurve, mit Pausen und Halten
+- Verlauf mit Kilometern, Zeit und Schnitt für Woche, Monat oder alles
+
+</details>
+
+<details>
+<summary><b>Bedienung und Design</b></summary>
+
+- Startseite mit Karte, Wetter, Orten, Kontakten, letzten Zielen und Routen
+- Tempo der Animationen: Ruhig, Normal, Flott oder Sofort
+- Schrift Google Sans Flex Rounded, auch auf der Karte
+- Live-Benachrichtigung mit Pfeil, Ankunft und Fortschritt
+- Demofahrt zum Ausprobieren, mit Vorspulen und Wetter
+- Backup in eine Datei, mit Einstellungen und Fahrten
+- 44 Sprachen
+
+</details>
+
+Was in welcher Version kam, steht in der App unter **Einstellungen → System → Version** und im [CHANGELOG](CHANGELOG.md).
+
+## 📲 Installieren
+
+1. Bei GitHub anmelden. Ohne Anmeldung gibt GitHub den Download nicht frei.
+2. Den neuesten grünen Lauf unter **[Actions → Build fork APK](https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml)** öffnen.
+3. Unten bei **Artifacts** die Datei **HorizonM3E-apk** laden und entpacken.
+4. Die APK öffnen und Installieren aus unbekannten Quellen erlauben.
+
+Eine neue Version installierst du einfach darüber. Deine Einstellungen bleiben erhalten.
+
+### 🔑 Schlüssel eintragen
+
+In der App stecken keine Schlüssel. Du trägst deine eigenen einmal unter **Einstellungen → System → Schlüssel** ein.
+
+| Dienst | Wofür | Woher |
 |---|---|---|
-| Mapbox | Your position and destination | The map, routes, search, traffic, speed limits |
-| TomTom (with your key) | Your position and destination | Routes, search, traffic, speed limits |
-| OpenStreetMap services (Overpass, Nominatim, Photon) | The area around you | Speed cameras, number-plate cameras, speed limits, lorry height and weight limits, traffic lights, search, and the "Near you" area suggestion |
-| Open-Meteo, RainViewer | Your rough position | Weather and the rain radar (only when switched on) |
-| Fuel price services (UK, France, Austria, Germany) | The area you're searching | Fuel prices |
-| GitHub | Nothing about you | Checking for and downloading updates |
-| ntfy.sh | The place you send, under your pairing code | "Send to car" from your phone (only if you pair a phone) |
-| Horizon report server (Cloudflare) | The map area you're looking at; your reports and Still there / Gone taps with a random ID, if you share | Reports from other drivers (can be switched off) |
+| **Mapbox** (nötig) | Karte, Routen, Verkehr, Suche | [account.mapbox.com](https://account.mapbox.com), Default public token |
+| **TomTom** (empfohlen) | Adresssuche, Verkehr, zweite Meinung zur Route | [developer.tomtom.com](https://developer.tomtom.com), API-Schlüssel |
+| **GitHub** (optional) | Nur für Live teilen | Die App öffnet die passende Seite |
 
-**Stays on the device:** saved places, recent destinations, the trip log and your settings. Your own reports too, unless you choose to share them with other drivers.
+Mapbox und TomTom haben ein kostenloses Kontingent. Mapbox fragt bei der Anmeldung unter Umständen nach einer Karte.
 
-**Works with no signal** (once you've downloaded an area): the map, routes, search for downloaded places and UK postcodes, speed limits, speed cameras and traffic lights.
+## 🔒 Datenschutz
 
-**Where the offline data comes from:** maps, places, addresses, speed limits and cameras from OpenStreetMap (© OpenStreetMap contributors, ODbL). UK postcodes in the offline packs for Great Britain from Ordnance Survey's Code-Point Open, under the Open Government Licence: Contains Ordnance Survey data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics data © Crown copyright and database right 2026. US ZIP codes in the US packs from the U.S. Census Bureau's ZIP Code Tabulation Areas (Gazetteer files, public domain).
+Kein Konto, keine Werbung, kein Tracking. Fahrten, Orte und Einstellungen bleiben auf dem Handy. Die App spricht direkt mit diesen Diensten, je nachdem, was du benutzt:
 
-**Needs signal:** live traffic, online search, weather, fuel prices and updates.
+| Dienst | Bekommt | Wofür |
+|---|---|---|
+| Mapbox | Position und Ziel | Karte, Routen, Verkehr, Suche |
+| TomTom | Position und Ziel | Routen, Verkehr, Suche |
+| OpenStreetMap-Dienste | Die Gegend um dich, zu Fuß und per Rad auch Start und Ziel | Blitzer, Tempolimits, Ampeln, Suche, Fuß- und Radwege |
+| Open-Meteo, RainViewer | Ungefähre Position | Wetter und Regenradar |
+| Spritpreis-Dienste | Die gesuchte Gegend | Tankpreise |
+| Horizon-Meldeserver | Den Kartenausschnitt, und deine Meldungen, wenn du sie teilst | Meldungen anderer Fahrer, abschaltbar |
+| GitHub | Deine verschlüsselte Fahrt | Nur bei Live teilen |
 
----
+Mehr dazu steht in [PRIVACY.md](PRIVACY.md).
 
-## 🛠️ Troubleshooting
+## 🛠 Für Entwickler
 
-- **The APK download stops at 100% and never finishes:** this is the browser, not the app. Try another browser, or once it's installed, update from inside the app (Settings › About & backup).
-- **Blank or black map:** check both keys are in Settings › Keys & accounts.
-- **Mapbox "401":** the token isn't being accepted. Copy it again with the copy button. The app tells you what Mapbox says is wrong with it.
-- **"No signal" all the time, even though there is signal:** check the head unit's **date and time**. When they're wrong, every secure connection fails and looks like no signal.
-- **Laggy on a slower head unit:** in Settings, set Map detail to Lite or Lightest and lower the frame rate.
-- **Phone getting hot or the battery draining on Android Auto:** set the frame rate to Auto (60 uses a lot of battery). The app also draws fewer frames by itself when the phone gets warm.
-- **Driver's display shows only the app icon:** your car's Android Auto may not offer that screen to navigation apps. If it does but causes trouble, turn it off in Android Auto's Settings › Map on the driver's display.
-- **An area says it "hasn't been built yet":** that region's pack isn't ready. Pick the whole country for now, or try again later.
-- **Spoken directions missing:** check your device's text-to-speech voice is installed. If you hear the beeps but not the voice, try Settings › Sound › Voice channel › Media.
-- **Lorry: "No route found":** no route could be found that your lorry fits. Check the measurements in Settings › Routes › Vehicle. Lorry routes are only as good as the limits on the map, so always follow the road signs.
+| Ort | Inhalt |
+|---|---|
+| `app/src/main/kotlin/…/NavEngine.kt` | Routen, Zielführung, Ansagen, Suche |
+| `app/src/main/kotlin/…/MapBinding.kt` | Karte und ihre Ebenen |
+| `app/src/main/kotlin/…/ui/` | Oberfläche in Jetpack Compose |
+| `docs/live/` | Die Webseite für Live teilen |
+| `.github/workflows/build-fork.yml` | Baut die APK und startet sie auf einem Emulator |
 
----
+Jeder Push auf `main` baut eine neue APK. Den Aufbau beschreibt [ARCHITECTURE.md](ARCHITECTURE.md), die Einstellungen der Original-App [SETTINGS.md](SETTINGS.md).
 
-## 💬 Feedback and bug reports
+## 🙌 Danke
 
-Bug reports, ideas and screenshots are very welcome, in [GitHub Issues](https://github.com/benbishop028-arch/Horizon-Maps/issues) or on Reddit.
+- **[Horizon Nav](https://github.com/benbishop028-arch/Horizon-Maps)** von benbishop028-arch und allen, die dort mitgeholfen haben. Die Original-Beschreibung liegt in [HORIZON.md](HORIZON.md).
+- Karten und Daten: Mapbox, TomTom, © OpenStreetMap-Mitwirkende, OpenFreeMap, MapLibre
+- Schrift: Google Sans Flex
 
-The best way to report a problem: **Settings › About & backup › Feedback or a problem**. It sends a report with your app version and head unit details, which makes it much quicker to fix. Please include it in your issue.
+## 📄 Lizenz
 
-⚠️ **Lane guidance** is the hardest part to get right. Some roads line up with the map's painted lanes and some don't, so tell me how it looks on yours.
+[GNU General Public License v3.0](LICENSE), wie Horizon Nav. Du darfst die App nutzen, ändern und weitergeben. Gibst du eine eigene Version weiter, muss sie unter derselben Lizenz stehen und ihr Quelltext verfügbar sein.
 
-See [CHANGELOG.md](CHANGELOG.md) for what's changed in each version.
-
----
-
-## 🙌 Contributors
-
-A big thank you to the people who have sent code, not just reports:
-
-- **[yurividal](https://github.com/yurividal)**: Android Auto settings that apply straight away, the new speedometer positions and compact style, the split-screen trip bar, and wider Button and Card sizes ([#128](https://github.com/benbishop028-arch/Horizon-Maps/pull/128)); then the search and settings cards, voice search, the routes box and the app's look on the car screen ([#144](https://github.com/benbishop028-arch/Horizon-Maps/pull/144))
-- **[Smile9799](https://github.com/Smile9799)**: fixes that got the app's automatic tests compiling and passing again
-
-Thanks for all the testing! 🙏
-
----
-
-## 📄 Licence
-
-Horizon Nav is free software under the **[GNU General Public License v3.0](LICENSE)**. You can use, study, change and share it, and anything you build from it and share must also be released under the GPL with its source code.
+<sub>Die Bilder zeigen das Design der App mit Beispieldaten.</sub>
