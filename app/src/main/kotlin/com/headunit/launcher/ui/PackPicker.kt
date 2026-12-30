@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Map
 import com.headunit.launcher.L
 
 import androidx.compose.foundation.background
@@ -55,43 +56,43 @@ internal fun PackPickerDialog(current: PackRegion, onPick: (PackRegion) -> Unit,
     fun pick(r: PackRegion) { onPick(r); onClose() }
     Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).padding(20.dp),
+            Modifier.dialogBox(560.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LookDialogTitle(L.t("Choose an area"))
+            LookDialogTitle(L.t("Choose an area"), Icons.Rounded.Map)
             SField(q, { q = it }, placeholder = L.t("Search, e.g. France, Texas, Bavaria"), width = 520.dp, fill = true)
             // near you: the smallest area that covers where you are, and (beside it) the whole country
             val nr = near
             if (q.isBlank() && nr != null) Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.accent.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.accent.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(L.t("NEAR YOU"), color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { pick(nr.first) }.padding(vertical = 4.dp)) {
-                        Text(nr.first.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).rowClick { pick(nr.first) }.padding(vertical = 4.dp)) {
+                        Text(nr.first.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         nr.second?.let { Text(it.name, color = c.sub, fontSize = 12.sp) }
                     }
                     nr.second?.let { whole ->
-                        Text(L.t("or all of {0}", whole.name), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { pick(whole) }.padding(horizontal = 8.dp, vertical = 8.dp))
+                        Text(L.t("or all of {0}", whole.name), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).rowClick { pick(whole) }.padding(horizontal = 8.dp, vertical = 8.dp))
                     }
                 }
             }
             if (q.isBlank()) Segmented(PackRegions.groups.map { it to L.t(it) }, group) { group = it }
-            LazyColumn(Modifier.heightIn(max = 340.dp)) {
+            LazyColumn(Modifier.heightIn(max = 340.dp).clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (r in shown) {
                     val regions = if (q.isBlank()) PackRegions.regionsOf(r.id) else emptyList()
                     val isOpen = regions.isNotEmpty() && open == r.id
                     item(key = r.id) {
                         val sel = r.id == current.id
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel || isOpen) c.accent.copy(alpha = 0.10f) else c.accent.copy(alpha = 0f))
-                                .clickable { if (regions.isNotEmpty()) open = if (isOpen) null else r.id else pick(r) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (sel || isOpen) c.accent.copy(alpha = 0.2f) else c.tile)
+                                .rowClick { if (regions.isNotEmpty()) open = if (isOpen) null else r.id else pick(r) }.padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(r.name, color = c.text, fontSize = 16.sp, fontWeight = if (sel || isOpen) FontWeight.SemiBold else FontWeight.Medium)
+                                Text(r.name, color = c.text, fontSize = 16.sp, fontWeight = if (sel || isOpen) FontWeight.ExtraBold else FontWeight.Medium)
                                 if (q.isNotBlank()) Text(if (r.parent.isNotBlank()) PackRegions.byId(r.parent).name else r.group, color = c.sub, fontSize = 12.sp)
                             }
                             if (regions.isNotEmpty()) Text(if (isOpen) "⌄" else L.t("{0} regions ›", regions.size), color = c.sub, fontSize = 14.sp)
@@ -102,10 +103,10 @@ internal fun PackPickerDialog(current: PackRegion, onPick: (PackRegion) -> Unit,
                         val target = if (sr.name == L.t("Whole country") && sr.id == r.id) r else sr
                         val sel = target.id == current.id
                         Row(
-                            Modifier.fillMaxWidth().clickable { pick(target) }.padding(start = 30.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
+                            Modifier.fillMaxWidth().rowClick { pick(target) }.padding(start = 30.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(sr.name, color = if (sel) c.accent else c.text, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                            Text(sr.name, color = if (sel) c.accent else c.text, fontSize = 15.sp, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Normal, modifier = Modifier.weight(1f))
                             if (sel) Icon(Icons.Rounded.Check, null, tint = c.accent, modifier = Modifier.size(18.dp))
                         }
                     }

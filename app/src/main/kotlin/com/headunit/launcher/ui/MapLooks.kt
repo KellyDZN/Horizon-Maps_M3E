@@ -174,7 +174,7 @@ private fun MapFontGroup(prefs: Prefs, engine: NavEngine) {
         for (n in listOf("Montserrat")) FontRow(n, L.t("From Mapbox"), picked == n, null) { prefs.put(PreferenceKeys.MAP_FONT, n) }
         Segment {
             val c = LocalVw.current
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(54.dp).clip(CircleShape).background(c.accent).clickable { try { pick.launch(arrayOf("*/*")) } catch (e: Exception) { } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(54.dp).clip(CircleShape).background(c.accent).rowClick { try { pick.launch(arrayOf("*/*")) } catch (e: Exception) { } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(Icons.Rounded.UploadFile, null, tint = accentInk(c), modifier = Modifier.padding(end = 9.dp).size(23.dp))
                 Text(L.t("Add a font"), color = accentInk(c), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }

@@ -188,7 +188,7 @@ internal fun FindSheet(engine: NavEngine, modifier: Modifier) {
                 val count = if (hits.isEmpty()) "" else if (stops && (view != null || engine.nearby.any { it.ahead })) L.t("{0} along your route", hits.size) else L.t("{0} nearby", hits.size)
                 Words(listOf(count, fuel).filter { it.isNotBlank() }.joinToString(" · "), 13.sp, c.sub, weight = FontWeight.Bold)
             }
-            if (busy) CircularProgressIndicator(Modifier.size(26.dp), color = c.accent, strokeWidth = 3.dp)
+            if (busy) Loader(26.dp, c.accent)
             // (one place at a time: the order as one button that steps through them)
             else if (look == "2" && sorts.size > 1 && !small) {
                 val i = sorts.indexOfFirst { it.id == sorted }.coerceAtLeast(0)

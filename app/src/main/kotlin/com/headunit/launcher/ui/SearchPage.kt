@@ -314,7 +314,7 @@ private fun Bar(engine: NavEngine, q: String, set: (String) -> Unit, locked: Boo
                     textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold), cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }))
             }
-            if (engine.searching && q.isNotEmpty()) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(22.dp), color = c.accent, strokeWidth = 3.dp)
+            if (engine.searching && q.isNotEmpty()) Loader(22.dp, c.accent, Modifier.padding(end = 8.dp))
             Box(Modifier.graphicsLayer { alpha = ((v() - 0.5f) * 2f).coerceIn(0f, 1f) }) {
                 androidx.compose.animation.AnimatedContent(q.isEmpty(), label = "end", transitionSpec = {
                     if (AppLook.anim) (androidx.compose.animation.fadeIn(tween(150)) + androidx.compose.animation.scaleIn(spring(0.5f, 420f), initialScale = 0.5f)).togetherWithOut() else androidx.compose.animation.EnterTransition.None.togetherWithNone()

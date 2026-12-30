@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml"><img src="docs/readme/pills/build.webp" alt="Build" height="30"></a>
-  <a href="#neu"><img src="docs/readme/pills/version.webp" alt="Version 0.9.3" height="30"></a>
+  <a href="#neu"><img src="docs/readme/pills/version.webp" alt="Version 0.9.4" height="30"></a>
   <a href="#installieren"><img src="docs/readme/pills/de-android.webp" alt="Android 8 oder neuer" height="30"></a>
   <a href="#entwickler"><img src="docs/readme/pills/kotlin.webp" alt="Kotlin + Compose" height="30"></a>
   <a href="LICENSE"><img src="docs/readme/pills/de-gpl.webp" alt="Lizenz GPL-3.0" height="30"></a>
@@ -49,12 +49,12 @@ M3E Maps ist ein Fork von **[Horizon Nav](https://github.com/benbishop028-arch/H
 <img src="docs/readme/blick.webp" alt="Auf einen Blick: keine Werbung, kein Tracking, zwei Routendienste, 44 Sprachen, eigene Farben, verschiebbare HUDs, Minuten gegen Plan, offline, live teilen" width="100%">
 
 <a id="neu"></a>
-<p><img src="docs/readme/k/h-neu.webp" alt="Neu in 0.9.3" width="100%"></p>
+<p><img src="docs/readme/k/h-neu.webp" alt="Neu in 0.9.4" width="100%"></p>
 
-- **Routenanbieter wählen:** Mapbox, TomTom oder beide
-- **Zeit je Anbieter:** von −20 % bis +30 %, getrennt für kurze und lange Strecken
-- **Live-Seite:** passt auf kleine und quer gehaltene Handys, der Pfeil springt nicht mehr zurück
-- **Navikarte:** Beim Ausklappen liegt der Wetter-Kreis jetzt darunter
+- **Neue Wetterkarte:** Ein Tipp auf den Wetter-Kreis öffnet und schließt sie. Musik und Kompass rutschen nach unten.
+- **Wetter auf der Strecke:** eine weiche Temperatur-Linie statt harter Farbwechsel
+- **Alles aus einem Guss:** Hinweise, Fenster, Melde-Menü, Ersteinrichtung, Gehen und Radfahren im neuen Design
+- **Mehr Bewegung:** Karten federn herein, Knöpfe verformen sich beim Drücken
 
 Alles Frühere steht in der App unter **Einstellungen → System → Version**.
 

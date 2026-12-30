@@ -495,6 +495,6 @@ private fun Field(text: String, set: (String) -> Unit, hint: String, icon: Image
                 textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                 keyboardOptions = KeyboardOptions(imeAction = ime), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
         }
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = c.accent, strokeWidth = 3.dp)
+        if (busy) Loader(22.dp, c.accent)
     }
 }

@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.ui.draw.drawBehind
 import com.headunit.launcher.ui.tweenMenu as tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -419,12 +420,18 @@ fun ParkingCard(engine: NavEngine, modifier: Modifier = Modifier) {
 fun DeadReckoningChip(modifier: Modifier = Modifier) {
     // the same day/night colours as the map's other cards
     val c = navVw(LocalVw.current)
-    Row(
-        modifier.panel(6.dp, RoundedCornerShape(50), c.surface).border(1.dp, c.line, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.GpsOff, null, tint = Warn, modifier = Modifier.size(18.dp))
-        Text(L.t("No GPS · estimating your position"), color = c.text, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+    // (narrow and in two lines, so it fits between the round displays at both sides)
+    val words = L.t("No GPS · estimating your position").split(" · ", limit = 2)
+    val beat = rememberPulse(com.headunit.launcher.AppLook.anim, 900)
+    Row(modifier.popIn(0.8f).panel(6.dp, RoundedCornerShape(24.dp), c.surface.copy(alpha = 1f)).padding(start = 6.dp, end = 15.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Box(Modifier.size(36.dp).drawBehind { val v = beat.value; drawCircle(Warn, size.minDimension / 2 * (0.72f + 0.28f * v), alpha = 0.3f - 0.16f * v); drawCircle(Warn, size.minDimension / 2 * 0.72f, alpha = 0.24f) }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.GpsOff, null, tint = Warn, modifier = Modifier.size(19.dp))
+        }
+        Column(Modifier.widthIn(max = 116.dp), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+            Words(words[0], 14.sp, c.text)
+            words.getOrNull(1)?.let { Text(it, color = c.sub, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 
@@ -436,13 +443,13 @@ fun CruisePill(engine: NavEngine, modifier: Modifier = Modifier, roadOnly: Boole
     // light in the day, dark at night, like the map's other cards
     val c = navVw(LocalVw.current)
     Row(
-        modifier.panel(6.dp, RoundedCornerShape(50), c.surface).border(1.dp, c.line, RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 9.dp),
+        modifier.popIn(0.85f).panel(6.dp, RoundedCornerShape(50), c.surface.copy(alpha = 1f)).padding(start = 13.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Navigation, null, tint = c.accent, modifier = Modifier.size(18.dp))
         // (the heading can be switched off on its own, liamstears)
         val withHeading = !roadOnly && engine.prefs.b(com.headunit.launcher.PreferenceKeys.CRUISE_HEADING, true)
-        Text(if (!withHeading) road else (if (road.isNotBlank()) "$road · " else "") + L.t("Heading {0}", dir), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+        Text(if (!withHeading) road else (if (road.isNotBlank()) "$road · " else "") + L.t("Heading {0}", dir), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -489,7 +496,7 @@ fun StopsPanel(engine: NavEngine, modifier: Modifier, onClose: () -> Unit) {
             value = q, onValueChange = { q = it }, singleLine = true,
             placeholder = { Text(L.t("Search for a stop to add")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = c.sub) },
-            trailingIcon = { if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = blue, strokeWidth = 2.dp) },
+            trailingIcon = { if (busy) Loader(20.dp, blue) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             // the keyboard's search key: everything matching along the route, on the map
             keyboardActions = KeyboardActions(onSearch = { if (q.trim().length >= 2 && engine.route != null && engine.dest != null) engine.openStopSearch(q.trim()) }),
@@ -651,7 +658,7 @@ fun ArriveByDialog(engine: NavEngine, onClose: () -> Unit) {
     var ms by remember { mutableStateOf(cal.timeInMillis) }
     val f = com.headunit.launcher.Clock.format("EEE ")
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.dialogBox(460.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             LookDialogTitle(L.t("Arrive by"), Icons.Rounded.Schedule, sub = engine.dest?.name)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Pill("−15", false, { ms -= 15 * 60_000L })
@@ -681,19 +688,9 @@ fun PlannedCard(engine: NavEngine) {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(p) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
     val mins = ((p.leaveBy - now) / 60_000L).toInt()
-    val shape = Look.CardShape
-    Row(
-        Modifier.fillMaxWidth().panel(8.dp, shape, if (mins <= 10) c.accent else c.surface).clickable { engine.startPlanned() }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val fg = if (mins <= 10) Color.White else c.text
-        Column(Modifier.weight(1f)) {
-            Text(if (mins <= 0) L.t("Time to leave for {0}", p.dest.name) else L.t("Leave by {0} for {1}", f.format(java.util.Date(p.leaveBy)), p.dest.name), color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(L.t("Arrive by {0}", f.format(java.util.Date(p.arriveBy))) + (if (mins in 1..120) L.t(" · in {0} min", mins) else ""), color = if (mins <= 10) Color.White.copy(alpha = 0.85f) else c.sub, fontSize = 13.sp)
-        }
-        Text(L.t("Go"), color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp))
-        Icon(Icons.Rounded.Close, L.t("Cancel"), tint = fg, modifier = Modifier.size(24.dp).clickable { engine.cancelPlanned() })
-    }
+    NoticeCard(Icons.Rounded.Schedule, c.accent, if (mins <= 0) L.t("Time to leave for {0}", p.dest.name) else L.t("Leave by {0} for {1}", f.format(java.util.Date(p.leaveBy)), p.dest.name),
+        L.t("Arrive by {0}", f.format(java.util.Date(p.arriveBy))) + (if (mins in 1..120) L.t(" · in {0} min", mins) else ""), hot = mins <= 10,
+        go = NoticeAct(L.t("Go"), Icons.Rounded.Navigation) { engine.startPlanned() }, tap = { engine.startPlanned() }, close = { engine.cancelPlanned() }, closeName = L.t("Cancel"))
 }
 
 // ------------------------------------------------------------------ hazard radar
@@ -730,29 +727,29 @@ fun HazardRadar(engine: NavEngine, modifier: Modifier = Modifier) {
     val reach = 3219.0
     val near = items.first()
     val shape = Look.CardShape
-    Column(modifier.widthIn(max = 540.dp).fillMaxWidth().panel(8.dp, shape, c.surface).padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 10.dp)) {
+    Column(modifier.widthIn(max = 540.dp).fillMaxWidth().popIn().panel(8.dp, RoundedCornerShape(30.dp), c.surface.copy(alpha = 1f)).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(radarIcon(near.kind), null, tint = radarColor(near.kind), modifier = Modifier.size(20.dp).graphicsFlip(near.kind == "bend" && near.label.endsWith("left")))
             // (one line, whatever the language: with a long name, "Próg zwalniający · za 150 m", there was no room left for
             // "następne 3 km", which then wrapped a letter or two per line and made the card fill half the screen, changing size
             // as the distance counted down, GitHub #245. The name now gives way and is cut short instead)
             Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(L.t(near.label), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(L.t(near.label), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(" · " + (if (near.dist < 20) L.t("now") else L.t("in {0}", Geo.fmtDist(near.dist, engine.imperial))), color = c.sub, fontSize = 14.sp, maxLines = 1, softWrap = false)
             }
             Text(if (engine.imperial) L.t("next 2 mi") else L.t("next 3 km"), color = c.sub, fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp).height(30.dp)) {
             val w = maxWidth
-            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.tile))
+            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(10.dp).clip(CircleShape).background(c.tile))
             // you
             Box(Modifier.align(Alignment.CenterStart).size(12.dp).clip(CircleShape).background(c.accent))
             // furthest first so the nearest sit on top
             for (it in items.asReversed()) {
                 val f = (it.dist / reach).toFloat().coerceIn(0f, 1f)
                 val x = (w - 26.dp) * f + 4.dp
-                Box(Modifier.offset(x = x).align(Alignment.CenterStart).size(26.dp).clip(CircleShape).background(c.surface2).border(2.dp, radarColor(it.kind), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(radarIcon(it.kind), null, tint = radarColor(it.kind), modifier = Modifier.size(15.dp).graphicsFlip(it.kind == "bend" && it.label.endsWith("left")))
+                Box(Modifier.offset(x = x).align(Alignment.CenterStart).size(26.dp).clip(CircleShape).background(radarColor(it.kind)).border(3.dp, c.surface.copy(alpha = 1f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(radarIcon(it.kind), null, tint = inkOn(radarColor(it.kind)), modifier = Modifier.size(15.dp).graphicsFlip(it.kind == "bend" && it.label.endsWith("left")))
                 }
             }
         }
@@ -774,18 +771,9 @@ fun DataUpdateCard(engine: NavEngine) {
     val name = com.headunit.launcher.PackRegions.byId(id).name
     val wifi = remember(id) { engine.onWifi() }
     val more = engine.dataUpdates.size - 1
-    val shape = Look.CardShape
-    Row(
-        Modifier.fillMaxWidth().panel(8.dp, shape, c.surface).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(L.t("New map data for {0}", name) + if (more > 0) L.t(" (+{0} more)", more) else "", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (wifi) L.t("Only what's changed downloads") else L.t("Only what's changed downloads · best on Wi-Fi"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Pill(L.t("Update"), true, { engine.updateData(id) })
-        Pill(L.t("Later"), false, { engine.snoozeDataUpdates() })
-    }
+    NoticeCard(Icons.Rounded.Map, c.accent, L.t("New map data for {0}", name) + if (more > 0) L.t(" (+{0} more)", more) else "",
+        if (wifi) L.t("Only what's changed downloads") else L.t("Only what's changed downloads · best on Wi-Fi"),
+        go = NoticeAct(L.t("Update")) { engine.updateData(id) }, other = NoticeAct(L.t("Later")) { engine.snoozeDataUpdates() })
 }
 
 /** A gentle note when the offline pack is about four months old or more, with Update (best on Wi-Fi) and Later. */
@@ -799,18 +787,9 @@ fun PackAgeCard(engine: NavEngine) {
     val c = LocalVw.current
     val wifi = remember(rev) { engine.onWifi() }
     val months = (age / 30).coerceAtLeast(4)
-    val shape = Look.CardShape
-    Row(
-        Modifier.fillMaxWidth().panel(8.dp, shape, c.surface).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(L.t("Offline map is {0} months old", months), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (wifi) L.t("Update it now for new roads and junctions") else L.t("Update on Wi-Fi for new roads and junctions"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (wifi) Pill(L.t("Update"), true, { engine.updatePack(); hidden = true })
-        Pill(L.t("Later"), false, { engine.snoozePackUpdate(); hidden = true })
-    }
+    val later = { engine.snoozePackUpdate(); hidden = true }
+    NoticeCard(Icons.Rounded.Map, Warn, L.t("Offline map is {0} months old", months), if (wifi) L.t("Update it now for new roads and junctions") else L.t("Update on Wi-Fi for new roads and junctions"),
+        go = if (wifi) NoticeAct(L.t("Update")) { engine.updatePack(); hidden = true } else NoticeAct(L.t("Later"), act = later), other = if (wifi) NoticeAct(L.t("Later"), act = later) else null)
 }
 
 /** The changes in an available update (every version from this one up to it), fetched once per version and kept for the run. */
@@ -939,14 +918,14 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
     }
     fun close() { onClose() }
     Dialog(onDismissRequest = { close() }) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.dialogBox(520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // [slot] "home" or "work": setting Home or Work from Settings (no name to type, it's saved straight into that slot)
             LookDialogTitle(if (slot == "home") L.t("Set Home") else if (slot == "work") L.t("Set Work") else if (preset != null) L.t("Save this place") else L.t("Add a place"),
                 if (slot == "home") Icons.Rounded.Home else if (slot == "work") Icons.Rounded.Work else Icons.Rounded.AddLocationAlt)
             if (slot == null) SField(label, { label = it.take(24) }, placeholder = L.t("Name, e.g. Mum's, Gym, Office 2"), width = 476.dp, fill = true)
             val pk = picked
-            if (pk != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tile).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Place, null, tint = c.accent, modifier = Modifier.size(22.dp))
+            if (pk != null) Row(Modifier.fillMaxWidth().popIn().clip(RoundedCornerShape(24.dp)).background(c.tile).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SignDisc(Icons.Rounded.Place, c.accent, 42.dp)
                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
                     Text(pk.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (pk.sub.isNotBlank()) Text(pk.sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -965,14 +944,13 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
                         else -> listOfNotNull(hereNow?.let { h -> listOf(h.name, h.sub).filter { it.isNotBlank() }.joinToString(", ") }?.ifBlank { null },
                             if (acc > 0.0) "±" + Geo.fmtDist(acc, engine.imperial) else null).joinToString(" · ")
                     }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.accent.copy(alpha = 0.14f))
-                        .border(1.5.dp, c.accent, RoundedCornerShape(16.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.accent.copy(alpha = 0.18f))
                         .clickable(enabled = fixNow != null) {
                             val f = engine.fix ?: return@clickable
                             picked = hereNow?.takeIf { Geo.dist(it.pos, f.pos) < 100.0 } ?: Place(L.t("Your location"), "", f.pos)
                             if (slot == null && label.isBlank()) label = picked?.name.orEmpty().take(24)
                         }.padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PlaceBadge(Icons.Rounded.MyLocation, c.accent, 36.dp, 20.dp, 0.25f)
+                        SignDisc(Icons.Rounded.MyLocation, c.accent, 42.dp, solid = true)
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
                             Text(L.t("Use where I am now"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (subLine.isNotBlank()) Text(subLine, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -982,8 +960,8 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
                 }
                 SField(q, { q = it }, placeholder = L.t("Search for the address or postcode"), width = 476.dp, fill = true)
                 LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                    itemsIndexed(found.take(6)) { _, p ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                    itemsIndexed(found.take(6)) { i, p ->
+                        Column(Modifier.padding(bottom = 3.dp).fillMaxWidth().clip(rowCorners(i, minOf(found.size, 6))).background(c.tile).clickable {
                             picked = p; found = emptyList(); if (label.isBlank()) label = p.name.take(24)
                         }.padding(horizontal = 12.dp, vertical = 9.dp)) {
                             Text(p.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1010,7 +988,7 @@ fun MapboxKeyDialog(prefs: com.headunit.launcher.Prefs, refused: Boolean = false
     val c = LocalVw.current
     var k by remember { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
     Dialog(onDismissRequest = {}) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).padding(22.dp)
+        Column(Modifier.dialogBox(560.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LookDialogTitle(if (refused) L.t("Mapbox turned down your key") else L.t("Add your Mapbox key"), Icons.Rounded.Map, tint = if (refused) Warn else c.accent)
             if (refused) Text(why.ifBlank { L.t("Mapbox answered \"401\" for the key you saved, so the map can't load. Make a fresh one at account.mapbox.com › Tokens › ") +

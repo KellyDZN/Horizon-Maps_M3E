@@ -207,13 +207,13 @@ private fun quietTile(): Color { val c = LocalVw.current; return c.sub.copy(alph
 @Composable
 private fun RecentRow(engine: NavEngine, h: DriveHead, shape: RoundedCornerShape) {
     val c = LocalVw.current
-    Row(Modifier.fillMaxWidth().clip(shape).background(c.tile).clickable { engine.drives.show(h.id) }.padding(start = 17.dp, end = 9.dp).height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(shape).background(c.tile).rowClick { engine.drives.show(h.id) }.padding(start = 17.dp, end = 9.dp).height(62.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
             Words(name(h), 16.sp, c.text)
             Words(day(h.id) + " · " + Geo.fmtDist(h.metres, engine.imperial), 12.5.sp, c.sub, weight = FontWeight.Bold)
         }
         val green = won()
-        Row(Modifier.height(42.dp).clip(CircleShape).background(if (h.saved) green.copy(alpha = 0.17f) else c.accent).clickable { engine.drives.save(h.id, !h.saved) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(42.dp).clip(CircleShape).background(if (h.saved) green.copy(alpha = 0.17f) else c.accent).rowClick { engine.drives.save(h.id, !h.saved) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = if (h.saved) green else accentInk(c)
             Icon(if (h.saved) Icons.Rounded.Check else Icons.Rounded.Bookmark, null, tint = ink, modifier = Modifier.size(19.dp))
             Words(if (h.saved) L.t("Saved") else L.t("Save"), 14.sp, ink, Modifier.padding(start = 5.dp))
@@ -225,7 +225,7 @@ private fun RecentRow(engine: NavEngine, h: DriveHead, shape: RoundedCornerShape
 private fun SavedRow(engine: NavEngine, h: DriveHead, shape: RoundedCornerShape) {
     val c = LocalVw.current
     val k = if (engine.imperial) 2.23694 else 3.6
-    Row(Modifier.fillMaxWidth().clip(shape).background(c.tile).clickable { engine.drives.show(h.id) }.padding(start = 10.dp, end = 13.dp).height(86.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(shape).background(c.tile).rowClick { engine.drives.show(h.id) }.padding(start = 10.dp, end = 13.dp).height(86.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(66.dp).clip(RoundedCornerShape(18.dp))) {
             // (looked up as it's drawn: the page is put together before the map knows whether it's dark)
             drawRect(Color(android.graphics.Color.parseColor(engine.map.landInk())))
@@ -438,10 +438,10 @@ private fun DrivePage(engine: NavEngine, id: Long, head: DriveHead?) {
             if (s != null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - off() }.padding(horizontal = 26.dp, vertical = 12.dp)) {
                 if (tab == 0 || tab == 3) SpeedScale(engine, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 56.dp), if (tab == 0) lowest else 0, if (tab == 0) upTo else every)
                 if (tab == 1 && s.pieces.isNotEmpty() && piece < 0) Strengths(Modifier.align(Alignment.BottomStart), fill)
-                if (tab == 1 && piece >= 0) Box(Modifier.align(Alignment.TopEnd).height(38.dp).panel(4.dp, RoundedCornerShape(16.dp), fill).clickable { piece = -1 }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Words(L.t("Whole drive"), 13.5.sp, c.text) }
+                if (tab == 1 && piece >= 0) Box(Modifier.align(Alignment.TopEnd).height(38.dp).panel(4.dp, RoundedCornerShape(16.dp), fill).rowClick { piece = -1 }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Words(L.t("Whole drive"), 13.5.sp, c.text) }
                 if (tab == 2 && second.intValue >= 0) Moment(engine, s, second.intValue, Modifier.align(Alignment.TopStart))
                 if (tab != 1 || piece < 0) Column(Modifier.align(Alignment.BottomEnd), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    @Composable fun key(icon: ImageVector, text: String, a: Dp, b: Dp, act: () -> Unit) = Box(Modifier.size(44.dp).panel(4.dp, RoundedCornerShape(a, a, b, b), fill).clickable { act() }, contentAlignment = Alignment.Center) { Icon(icon, text, tint = c.text, modifier = Modifier.size(24.dp)) }
+                    @Composable fun key(icon: ImageVector, text: String, a: Dp, b: Dp, act: () -> Unit) = Box(Modifier.size(44.dp).panel(4.dp, RoundedCornerShape(a, a, b, b), fill).rowClick { act() }, contentAlignment = Alignment.Center) { Icon(icon, text, tint = c.text, modifier = Modifier.size(24.dp)) }
                     key(Icons.Rounded.Add, L.t("Zoom in"), 22.dp, 8.dp) { engine.map.zoomBy(1.0) }
                     key(Icons.Rounded.Remove, L.t("Zoom out"), 8.dp, 8.dp) { engine.map.zoomBy(-1.0) }
                     key(Icons.Rounded.Fullscreen, L.t("Whole drive"), 8.dp, 22.dp) { fit() }
@@ -580,7 +580,7 @@ private fun SpeedTab(engine: NavEngine, s: Shown, k: Double, from: Int, to: Int,
         Card { Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
             Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 Big(if (to == n) (if (from == 0) "0 – ${n * 10}" else "${from * 10} +") else "${from * 10} – ${to * 10}", unit, 24.sp, c.text, Modifier.weight(1f))
-                if (!all) Box(Modifier.height(36.dp).clip(RoundedCornerShape(14.dp)).background(quietTile()).clickable { pick(0, n) }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { Words(L.t("All"), 14.sp, c.text) }
+                if (!all) Box(Modifier.height(36.dp).clip(RoundedCornerShape(14.dp)).background(quietTile()).rowClick { pick(0, n) }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { Words(L.t("All"), 14.sp, c.text) }
             }
             Hill(engine, far, from, to, pick)
             ScaleWords(engine, Modifier.padding(top = 4.dp))
@@ -594,7 +594,7 @@ private fun SpeedTab(engine: NavEngine, s: Shown, k: Double, from: Int, to: Int,
         val km5 = (0..4).map { q -> (zones[q] until zones[q + 1]).sumOf { far[it] } }; val most = km5.max().coerceAtLeast(1.0)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { for (q in 0..4) {
             val on = !all && from == zones[q] && to == zones[q + 1]
-            Row(Modifier.fillMaxWidth().clip(corners(q, 5, 22.dp, 8.dp)).background(if (on) lerp(c.tile, c.text, 0.10f) else c.tile).clickable { if (on) pick(0, n) else pick(zones[q], zones[q + 1]) }.padding(horizontal = 16.dp).height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(corners(q, 5, 22.dp, 8.dp)).background(if (on) lerp(c.tile, c.text, 0.10f) else c.tile).rowClick { if (on) pick(0, n) else pick(zones[q], zones[q + 1]) }.padding(horizontal = 16.dp).height(46.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp, 23.dp).clip(CircleShape).background(shade(tint(q))))
                 Row(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) { Words(names[q], 15.5.sp, c.text, Modifier.alignByBaseline().weight(1f, fill = false)); Words(if (q == 4) "${zones[4] * 10} +" else "${zones[q] * 10} – ${zones[q + 1] * 10}", 12.5.sp, c.sub, Modifier.alignByBaseline().padding(start = 7.dp), FontWeight.Bold) }
                 Box(Modifier.width(92.dp).height(9.dp)) { Box(Modifier.fillMaxWidth((km5[q] / most).toFloat().coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(shade(tint(q), false))) }
@@ -773,10 +773,10 @@ private fun Browse(s: Shown, piece: Int, fill: Color, modifier: Modifier, pick: 
     val n = s.pieces.size; val quiet = c.tile.compositeOver(fill)
     Box(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(fill.copy(alpha = 0f), fill, fill))).padding(top = 22.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            @Composable fun arrow(icon: ImageVector, text: String, a: Dp, b: Dp, goal: Int) = Box(Modifier.width(46.dp).fillMaxHeight().clip(RoundedCornerShape(a, b, b, a)).background(lerp(quiet, c.text, 0.10f)).clickable { pick((goal + n) % n) }, contentAlignment = Alignment.Center) { Icon(icon, text, tint = c.text, modifier = Modifier.size(25.dp)) }
+            @Composable fun arrow(icon: ImageVector, text: String, a: Dp, b: Dp, goal: Int) = Box(Modifier.width(46.dp).fillMaxHeight().clip(RoundedCornerShape(a, b, b, a)).background(lerp(quiet, c.text, 0.10f)).rowClick { pick((goal + n) % n) }, contentAlignment = Alignment.Center) { Icon(icon, text, tint = c.text, modifier = Modifier.size(25.dp)) }
             arrow(Icons.Rounded.ChevronLeft, L.t("Back"), 26.dp, 9.dp, piece - 1)
             for (i in 0 until n) { val col = DriveMath.gainColour(s.pieces[i], s.pieces); val on = i == piece
-                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).then(if (on) Modifier.background(shade(col)) else Modifier.background(quiet)).clickable { if (!on) pick(i) }, contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).background(if (on) inkOn(Color(col)) else Color(col), CircleShape)) }
+                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).then(if (on) Modifier.background(shade(col)) else Modifier.background(quiet)).rowClick { if (!on) pick(i) }, contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).background(if (on) inkOn(Color(col)) else Color(col), CircleShape)) }
             }
             arrow(Icons.Rounded.ChevronRight, L.t("Next"), 9.dp, 26.dp, piece + 1)
         }
@@ -865,7 +865,7 @@ internal fun KeepDrive(engine: NavEngine, modifier: Modifier = Modifier) {
     val c = LocalVw.current
     val on = d.keep
     val back by animateColorAsState(if (on) c.accent else quietTile(), tween(if (AppLook.anim) 200 else 0), label = "keep")
-    Row(modifier.height(34.dp).clip(CircleShape).background(back).clickable { d.toggleKeep() }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height(34.dp).clip(CircleShape).background(back).rowClick { d.toggleKeep() }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         val ink = if (on) accentInk(c) else c.text
         Icon(if (on) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, L.t("Save drive"), tint = ink, modifier = Modifier.size(19.dp))
         Words(if (on) L.t("Saved") else L.t("Save"), 13.sp, ink, Modifier.padding(start = 4.dp))

@@ -145,7 +145,7 @@ internal fun KeyRow(sign: ImageVector, name: String, sub: String, value: String,
     LaunchedEffect(hit) { if (hit) open = true }
     var text by remember(name) { mutableStateOf(value) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(c.surface2)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 72.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().rowClick { open = !open }.heightIn(min = 72.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             SignBox(sign, if (value.isBlank()) c.sub else LiveInk)
             Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Words(name, 16.5.sp, c.text); Words(if (value.isBlank()) sub else L.t("Key entered"), 13.sp, if (value.isBlank()) c.sub else LiveInk.read(), weight = FontWeight.Bold) }
             val turn = animateFloatAsState(if (open) 180f else 0f, if (AppLook.anim) spring(0.6f, 420f) else snap(), label = "turn")

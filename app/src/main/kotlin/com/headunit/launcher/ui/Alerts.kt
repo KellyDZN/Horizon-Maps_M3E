@@ -1,5 +1,10 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import com.headunit.launcher.L
 
 import androidx.compose.animation.core.Animatable
@@ -251,26 +256,25 @@ fun AlertBanner(a: AlertInfo, modifier: Modifier = Modifier, compact: Boolean = 
     val col = alertColor(a.kind)
     val prog = remember(a) { Animatable(1f) }
     LaunchedEffect(a) { prog.animateTo(0f, tween(a.ms.toInt().coerceAtLeast(500), easing = LinearEasing)) }
-    val shape = RoundedCornerShape(if (compact) 18.dp else 24.dp)
-    Column(
-        modifier.widthIn(max = if (compact) 330.dp else 420.dp).width(IntrinsicSize.Max).shadow(if (compact) 8.dp else 14.dp, shape).clip(shape)
-            .background(Color(0xF2121922)).border(if (compact) 1.dp else 1.5.dp, col.copy(alpha = 0.7f), shape),
-    ) {
-        Row(Modifier.padding(start = if (compact) 8.dp else 12.dp, end = if (compact) 12.dp else 18.dp,
-            top = if (compact) 6.dp else 10.dp, bottom = if (compact) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AlertSign(a, if (compact) 36.dp else 54.dp)
-            Column(Modifier.padding(start = if (compact) 8.dp else 12.dp)) {
-                Text(alertLabel(a.kind), color = col, fontSize = if (compact) 9.sp else 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
-                Text(a.text, color = Color.White, fontSize = if (compact) 14.sp else 18.sp, fontWeight = FontWeight.SemiBold,
+    val c = navVw(LocalVw.current); val face = c.surface.copy(alpha = 1f)
+    val shape = RoundedCornerShape(if (compact) 22.dp else 32.dp)
+    Column(modifier.widthIn(max = if (compact) 330.dp else 420.dp).width(IntrinsicSize.Max).shadow(if (compact) 8.dp else 14.dp, shape).clip(shape).background(face).background(col.copy(alpha = 0.08f))
+        .border(if (compact) 1.5.dp else 2.5.dp, col, shape)) {
+        Row(Modifier.padding(start = if (compact) 8.dp else 12.dp, end = if (compact) 14.dp else 20.dp, top = if (compact) 7.dp else 11.dp, bottom = if (compact) 7.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (the time it stays runs round its sign)
+            Box(Modifier.drawBehind {
+                val w = (if (compact) 3.dp else 4.5.dp).toPx(); val o = Offset(w / 2, w / 2); val s = Size(size.width - w, size.height - w)
+                drawArc(col.copy(alpha = 0.2f), 0f, 360f, false, o, s, style = Stroke(w)); drawArc(col, -90f, 360f * prog.value, false, o, s, style = Stroke(w, cap = StrokeCap.Round))
+            }.padding(if (compact) 7.dp else 11.dp), contentAlignment = Alignment.Center) { AlertSign(a, if (compact) 30.dp else 42.dp) }
+            Column(Modifier.padding(start = if (compact) 9.dp else 13.dp)) {
+                Text(alertLabel(a.kind), color = col, fontSize = if (compact) 10.sp else 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(a.text, color = c.text, fontSize = if (compact) 14.sp else 18.sp, fontWeight = FontWeight.ExtraBold,
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 17.sp else 22.sp)
-                if (a.sub.isNotBlank()) Text(a.sub, color = Color(0xFF9FB0C2), fontSize = if (compact) 11.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (a.sub.isNotBlank()) Text(a.sub, color = c.sub, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         // another driver's report: big Still there / Gone buttons, easy to hit on a head unit (64 dp; 56 on Android Auto)
         if (a.voteId.isNotBlank() && onVote != null) VoteButtons(a.voteId, car, onVote)
-        Box(Modifier.fillMaxWidth().height(if (compact) 3.dp else 4.dp).background(Color.White.copy(alpha = 0.08f))) {
-            Box(Modifier.fillMaxWidth(prog.value).fillMaxHeight().background(col))
-        }
     }
 }
 
@@ -283,10 +287,10 @@ fun HazardBadge(kind: String, label: String, dist: String) {
     val c = navVw(LocalVw.current)
     val shape = RoundedCornerShape(50)
     // (room round the sign, so the triangle's corners never crowd the pill's rounded ends)
-    Row(Modifier.panel(6.dp, shape, c.surface).border(1.dp, c.line, shape).padding(start = 12.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+    Row(Modifier.popIn(0.8f).panel(6.dp, shape, c.surface).padding(start = 12.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically) {
         AlertSign(AlertInfo(kind, label), 24.dp)
-        Text(dist, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+        Text(dist, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -393,16 +397,15 @@ private fun LimitBoard(n: Int, canada: Boolean, over: Boolean, estimated: Boolea
 @Composable
 internal fun VoteButtons(id: String, car: Boolean, onVote: (String, Boolean) -> Unit) {
     val h = if (car) 56.dp else 64.dp
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val c = navVw(LocalVw.current)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (still in listOf(true, false)) {
-            val shape = RoundedCornerShape(16.dp)
             val tap: () -> Unit = { onVote(id, still) }
-            Box(Modifier.weight(1f).height(h).clip(shape).background(if (still) Good else Color(0xFF243140))
-                .then(if (still) Modifier else Modifier.border(1.5.dp, Color(0xFF5B6B7C), shape))
-                .then(if (car) Modifier.carTap("vote-" + (if (still) "still" else "gone")) { tap() } else Modifier.clickable(onClick = tap)),
-                contentAlignment = Alignment.Center) {
-                Text(L.t(if (still) "Still there" else "Gone"), color = if (still) Color(0xFF0B1A10) else Color.White,
-                    fontSize = if (car) 18.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MorphBox(if (still) Good else c.tile, if (still) h / 2 else 14.dp, Modifier.weight(1f).height(h).then(if (car) Modifier.carTap("vote-" + (if (still) "still" else "gone")) { tap() } else Modifier), tap, endCorner = if (still) 14.dp else h / 2) { p ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Icon(if (still) Icons.Rounded.Check else Icons.Rounded.Close, null, tint = if (still) inkOn(Good) else c.text, modifier = Modifier.size(22.dp).turning(p))
+                    Words(L.t(if (still) "Still there" else "Gone"), if (car) 18.sp else 17.sp, if (still) inkOn(Good) else c.text)
+                }
             }
         }
     }

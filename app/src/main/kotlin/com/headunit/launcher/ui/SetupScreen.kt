@@ -93,14 +93,14 @@ private fun SetupBody(prefs: Prefs, engine: NavEngine, onDone: () -> Unit) {
     fun finish() { engine.results = emptyList(); prefs.put(PreferenceKeys.SETUP_DONE, true); prefs.put(PreferenceKeys.FORCESETUP, false); onDone() }
     Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(24.dp).shadow(16.dp, Look.PanelShape).clip(Look.PanelShape)
-                .background(c.panel).padding(28.dp),
+            Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(14.dp).popIn(0.9f, 40.dp).shadow(16.dp, Look.PanelShape).clip(Look.PanelShape)
+                .background(c.panel).padding(22.dp),
         ) {
             // progress dots
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 setupSteps.indices.forEach { i ->
-                    val w by androidx.compose.animation.core.animateDpAsState(if (i == step) 28.dp else 8.dp, tweenMenu(220), label = "dot")
-                    Box(Modifier.height(8.dp).width(w).clip(RoundedCornerShape(50)).background(if (i <= step) c.accent else c.tile))
+                    val w by androidx.compose.animation.core.animateDpAsState(if (i == step) 34.dp else 10.dp, springMenu(0.55f, 380f), label = "dot")
+                    Box(Modifier.height(10.dp).width(w.coerceAtLeast(6.dp)).clip(RoundedCornerShape(50)).filled(if (i <= step) c.accent else c.tile))
                 }
                 Box(Modifier.weight(1f))
                 if (step < last) Text(L.t("Skip setup"), color = c.sub, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { finish() }.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -110,21 +110,19 @@ private fun SetupBody(prefs: Prefs, engine: NavEngine, onDone: () -> Unit) {
                 transitionSpec = {
                     val dir = if (targetState > initialState) 1 else -1
                     (androidx.compose.animation.fadeIn(tweenMenu(220, delayMillis = 60)) +
-                        androidx.compose.animation.slideInHorizontally(tweenMenu(260)) { dir * it / 12 }) togetherWith
-                        androidx.compose.animation.fadeOut(tweenMenu(120))
+                        androidx.compose.animation.slideInHorizontally(springMenu(0.75f, 300f)) { dir * it / 3 }) togetherWith
+                        (androidx.compose.animation.fadeOut(tweenMenu(120)) + androidx.compose.animation.slideOutHorizontally(tweenMenu(200)) { -dir * it / 4 })
                 },
                 label = "setup",
             ) { s ->
                 Column(Modifier.fillMaxWidth().padding(top = 22.dp).heightIn(min = 300.dp, max = 470.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(54.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                            Icon(setupSteps[s].icon, null, tint = c.accent, modifier = Modifier.size(28.dp))
-                        }
+                        SignDisc(setupSteps[s].icon, c.accent, 60.dp, solid = true)
                         // (Horizon Maps on Play: the keys step is the choice between Plus and the free version)
                         val plusStep = s == 1 && com.headunit.launcher.Plus.offered
                         Column(Modifier.padding(start = 16.dp)) {
-                            Text(if (plusStep) L.t("How you'd like to navigate") else setupSteps[s].title, color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                            Text(if (plusStep) L.t("Horizon Maps Plus or the free version") else setupSteps[s].sub, color = c.sub, fontSize = 14.sp)
+                            Text(if (plusStep) L.t("How you'd like to navigate") else setupSteps[s].title, color = c.text, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (plusStep) L.t("Horizon Maps Plus or the free version") else setupSteps[s].sub, color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     when (s) {
@@ -150,8 +148,8 @@ private fun SetupBody(prefs: Prefs, engine: NavEngine, onDone: () -> Unit) {
 private fun SetupPoint(text: String) {
     val c = LocalVw.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Check, null, tint = Good, modifier = Modifier.size(20.dp))
-        Text(text, color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
+        SignDisc(Icons.Rounded.Check, Good, 34.dp)
+        Text(text, color = c.text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -175,13 +173,13 @@ private fun KeyStep(prefs: Prefs, engine: NavEngine) {
     val t = k.trim()
     when {
         t.isEmpty() -> Text(L.t("Without a token the map stays blank; routes can still come from the offline pack."), color = c.sub, fontSize = 13.sp)
-        t.startsWith("sk.") -> Text(L.t("That's a secret token: use the public one (pk.) here."), color = Warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        t.startsWith("sk.") -> Text(L.t("That's a secret token: use the public one (pk.) here."), color = Warn, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         !com.headunit.launcher.MapboxRest.looksValid(t) -> Text(L.t("That doesn't look like a whole token yet: it's a long code starting pk."), color = Warn, fontSize = 13.sp)
         !com.headunit.launcher.MapboxRest.looksWhole(com.headunit.launcher.MapboxRest.clean(t)) -> Text(L.t("Part of that token looks missing or mistyped. Copy it again with the copy button at account.mapbox.com › Tokens."), color = Warn, fontSize = 13.sp)
         else -> SetupPoint(L.t("Token added: the map shows as soon as you finish setup"))
     }
     Spacer(Modifier.height(10.dp))
-    Text(L.t("TomTom key"), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Text(L.t("TomTom key"), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
     Text(L.t("Address search uses TomTom, as Horizon Nav always has: it finds house numbers, postcodes and businesses most accurately. TomTom is also the backup for routes and traffic. The key is free."), color = c.text, fontSize = 15.sp)
     Text(L.t("1. Go to developer.tomtom.com and sign up or log in\n2. Open your Dashboard (Keys) and copy your API key\n3. Paste it here"), color = c.sub, fontSize = 14.sp)
     var tk by remember { mutableStateOf(prefs.s(PreferenceKeys.API_KEY, "")) }
@@ -217,13 +215,13 @@ private fun HomeWorkStep(engine: NavEngine) {
     for ((slot, label, icon) in listOf(Triple("home", L.t("Home"), Icons.Rounded.Home), Triple("work", L.t("Work"), Icons.Rounded.Work))) {
         val cur = engine.places.slot(slot)
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (which == slot) c.accent.copy(alpha = 0.14f) else c.tile)
-                .clickable { which = slot; q = "" }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(if (which == slot) c.accent.copy(alpha = 0.14f) else c.tile)
+                .rowClick { which = slot; q = "" }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, null, tint = if (cur != null) c.accent else c.sub, modifier = Modifier.size(26.dp))
             Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                Text(label, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(label, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 Text(cur?.let { it.name + if (it.sub.isNotBlank()) ", " + it.sub else "" } ?: L.t("Not set · tap to search"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (cur != null) Icon(Icons.Rounded.Check, null, tint = Good, modifier = Modifier.size(22.dp))
@@ -232,7 +230,7 @@ private fun HomeWorkStep(engine: NavEngine) {
             SField(q, { q = it }, placeholder = L.t(if (slot == "work") "Search for your work address or postcode" else "Search for your home address or postcode"), width = 640.dp, fill = true)
             engine.results.take(5).forEach { p ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.tile).rowClick {
                         engine.places.setSlot(slot, p); which = null; q = ""; engine.results = emptyList(); rev++
                     }.padding(horizontal = 14.dp, vertical = 9.dp),
                 ) {
@@ -257,7 +255,7 @@ private fun PackStep(prefs: Prefs, engine: NavEngine) {
     val installed = region.id in engine.installedPacks()
     Text(L.t("Download the pack once on Wi-Fi and routes, search, speed limits and cameras keep working with no signal. It's a large download (a few GB), so it's best done at home."), color = c.text, fontSize = 15.sp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(region.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(region.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
         SButton(L.t("Change area")) { picking = true }
     }
     if (picking) PackPickerDialog(region, { prefs.put(PreferenceKeys.PACK_REGION, it.id) }, engine.fix?.pos ?: engine.map.center()) { picking = false }
@@ -266,7 +264,7 @@ private fun PackStep(prefs: Prefs, engine: NavEngine) {
         else SButton(if (engine.packBusy) L.t("Downloading…") else L.t("Download now"), primary = true) {
             engine.downloadRegion(region)
         }
-        if (!engine.onWifi() && !installed) Text(L.t("You're not on Wi-Fi"), color = Warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (!engine.onWifi() && !installed) Text(L.t("You're not on Wi-Fi"), color = Warn, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
     }
     if (engine.packBusy) LinearProgressIndicator(color = c.accent, trackColor = c.tile, modifier = Modifier.fillMaxWidth())
     if (engine.packStatus.isNotBlank()) Text(engine.packStatus + if (engine.packBusy) L.t(" · it carries on if you continue") else "", color = c.sub, fontSize = 13.sp)
@@ -285,9 +283,9 @@ private fun PermissionStep() {
     val notif = android.os.Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)
     @Composable
     fun row(title: String, sub: String, ok: Boolean, perms: Array<String>) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.tile).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.tile).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 Text(sub, color = c.sub, fontSize = 13.sp)
             }
             if (ok) Icon(Icons.Rounded.Check, L.t("Allowed"), tint = Good, modifier = Modifier.size(24.dp))

@@ -195,7 +195,7 @@ internal fun ParkList(engine: NavEngine) {
         .pointerInput(Unit) { var d = 0f; detectVerticalDragGestures({ d = 0f }, { if (d < -26.dp.toPx()) engine.parkingNear = emptyList() }) { ch, y -> ch.consume(); d += y } }.padding(vertical = 3.dp)) {
         list.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(c.text.copy(alpha = 0.09f)))
-            Row(Modifier.fillMaxWidth().clickable { engine.openParks(i) }.padding(start = 13.dp, end = 17.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().rowClick { engine.openParks(i) }.padding(start = 13.dp, end = 17.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 ParkTile(p.kind, 38.dp)
                 Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
                     Words(nameOf(p), 16.sp, c.text)
@@ -284,7 +284,7 @@ internal fun ParkPage(engine: NavEngine) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             @Composable fun chip(k: String, text: String, sign: @Composable (Color) -> Unit) {
                 val on = only == k; val ground by animateColorAsState(if (on) c.accent else solid, tween(if (AppLook.anim) 180 else 0), label = "chip"); val ink = if (on) accentInk(c) else c.text
-                Row(Modifier.height(40.dp).panel(6.dp, CircleShape, ground).clickable { only = k }.padding(start = 12.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) { sign(ink); Words(text, 15.sp, ink, Modifier.padding(start = 7.dp)) }
+                Row(Modifier.height(40.dp).panel(6.dp, CircleShape, ground).rowClick { only = k }.padding(start = 12.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) { sign(ink); Words(text, 15.sp, ink, Modifier.padding(start = 7.dp)) }
             }
             chip("", L.t("Nearest")) { Icon(Icons.Rounded.DirectionsWalk, null, tint = it, modifier = Modifier.size(20.dp)) }
             if (all.any { it.paid == false }) chip("free", L.t("Free")) { Icon(Icons.Rounded.CheckCircle, null, tint = it, modifier = Modifier.size(19.dp)) }
@@ -293,7 +293,7 @@ internal fun ParkPage(engine: NavEngine) {
         HorizontalPager(pages, Modifier.padding(top = 10.dp).fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = if (shown.size > 1) 62.dp else 14.dp), pageSpacing = 9.dp) { i ->
             val p = shown.getOrNull(i) ?: return@HorizontalPager
             val on = sel?.n == p.n; val shape = RoundedCornerShape(30.dp)
-            Column(Modifier.fillMaxWidth().panel(10.dp, shape, solid).then(if (on || (sel == null && i == pages.currentPage)) Modifier.border(2.2.dp, tint(p), shape) else Modifier).clickable { pick(p) }.padding(13.dp)) {
+            Column(Modifier.fillMaxWidth().panel(10.dp, shape, solid).then(if (on || (sel == null && i == pages.currentPage)) Modifier.border(2.2.dp, tint(p), shape) else Modifier).rowClick { pick(p) }.padding(13.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ParkTile(p.kind, 50.dp)
                     Column(Modifier.padding(start = 13.dp)) {
@@ -383,7 +383,7 @@ internal fun ArrivedCard(engine: NavEngine, a: ArrivalInfo, modifier: Modifier =
 @Composable
 private fun Extras(engine: NavEngine, a: ArrivalInfo) {
     val c = LocalVw.current; val d = engine.drives
-    @Composable fun chip(text: String, tap: () -> Unit) = Box(Modifier.height(38.dp).clip(CircleShape).border(1.3.dp, c.text.copy(alpha = 0.16f), CircleShape).clickable { tap() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Words(text, 14.sp, lerp(c.sub, c.text, 0.7f)) }
+    @Composable fun chip(text: String, tap: () -> Unit) = Box(Modifier.height(38.dp).clip(CircleShape).border(1.3.dp, c.text.copy(alpha = 0.16f), CircleShape).rowClick { tap() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Words(text, 14.sp, lerp(c.sub, c.text, 0.7f)) }
     Row(Modifier.padding(top = 9.dp).fillMaxWidth().clip(CircleShape).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val id = d.ended
         if (id != null) chip(L.t("Look back")) { engine.dismissArrival(); if (engine.route != null) engine.endRoute(); d.show(id) }

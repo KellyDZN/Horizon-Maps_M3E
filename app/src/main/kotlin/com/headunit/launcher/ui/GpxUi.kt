@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Navigation
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -146,21 +147,8 @@ internal fun TrackCard(engine: NavEngine, t: GpxTrack) {
     val c = LocalVw.current
     val here = engine.fix?.pos
     val toStart = here?.let { h -> t.pts.firstOrNull()?.let { Geo.dist(h, it) } }
-    Row(Modifier.fillMaxWidth().panel(10.dp, RoundedCornerShape(22.dp), c.surface).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFD4537E).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Route, null, tint = Color(0xFFD4537E), modifier = Modifier.size(21.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(t.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = Geo.fmtDist(t.len, engine.imperial) + (if (toStart != null && toStart > 300.0) " · " + L.t("starts {0} away", Geo.fmtDist(toStart, engine.imperial)) else "")
-            Text(sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        ImmPill(L.t("Navigate"), { engine.driveTrack(t.id) }, filled = true)   // (was "Drive this": bijindas)
-        Box(Modifier.size(40.dp).clip(CircleShape).pressClick { engine.closeTrack() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Close, L.t("Close"), tint = c.sub, modifier = Modifier.size(22.dp))
-        }
-    }
+    NoticeCard(Icons.Rounded.Route, Color(0xFFFF7FA8), t.name, Geo.fmtDist(t.len, engine.imperial) + (if (toStart != null && toStart > 300.0) " · " + L.t("starts {0} away", Geo.fmtDist(toStart, engine.imperial)) else ""),
+        go = NoticeAct(L.t("Navigate"), Icons.Rounded.Navigation) { engine.driveTrack(t.id) }, close = { engine.closeTrack() })
 }
 
 /**

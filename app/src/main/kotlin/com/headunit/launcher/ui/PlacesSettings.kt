@@ -178,7 +178,7 @@ private val ArrowUp: ImageVector get() = SetGlyphs.arrow
 @Composable
 private fun PlaceRow(sign: String, name: String, sub: String, shape: RoundedCornerShape, open: () -> Unit, modifier: Modifier = Modifier, end: @Composable () -> Unit) {
     val c = LocalVw.current; val (icon, tint) = placeSign(sign)
-    Row(modifier.fillMaxWidth().clip(shape).background(c.surface2).clickable { open() }.heightIn(min = 68.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(shape).background(c.surface2).rowClick { open() }.heightIn(min = 68.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         SignBox(icon, tint)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Words(name, 16.5.sp, c.text); if (sub.isNotBlank()) Words(sub, 13.sp, c.sub, weight = FontWeight.Bold) }
         end()
@@ -221,7 +221,7 @@ private fun RouteRow(engine: NavEngine, r: MyRoute, shape: RoundedCornerShape, o
     val c = LocalVw.current; val ctx = LocalContext.current
     var naming by remember(r.id) { mutableStateOf(false) }; var name by remember(r.id, r.name) { mutableStateOf(r.name) }
     Column(Modifier.fillMaxWidth().clip(shape).background(c.surface2)) {
-        Row(Modifier.fillMaxWidth().clickable { flip() }.heightIn(min = 68.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().rowClick { flip() }.heightIn(min = 68.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SignBox(BoldGlyphs.route, c.accent)
             Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Words(r.name, 16.5.sp, c.text)
                 Words(Geo.fmtDist(r.len, engine.imperial) + " · " + remember(r.at) { java.text.SimpleDateFormat("d. MMM", L.locale).format(java.util.Date(r.at)) }, 13.sp, c.sub, weight = FontWeight.Bold) }
@@ -281,7 +281,7 @@ internal fun DrivesSettings(engine: NavEngine) {
 @Composable
 private fun DriveRow(engine: NavEngine, h: DriveHead, shape: RoundedCornerShape) {
     val c = LocalVw.current
-    Row(Modifier.fillMaxWidth().clip(shape).background(c.surface2).clickable { engine.drives.show(h.id) }.heightIn(min = 70.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(shape).background(c.surface2).rowClick { engine.drives.show(h.id) }.heightIn(min = 70.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) { Words(driveTitle(h), 16.5.sp, c.text); Words(driveDay(h.id) + " · " + Geo.fmtDist(h.metres, engine.imperial) + " · " + Geo.fmtDur(h.drive.toDouble()), 13.sp, c.sub, weight = FontWeight.Bold) }
         h.net?.let { n -> val g = gainLoss(); val ink = (if (n < 0) g.loss else g.gain).read(); val s = Math.abs(Math.round(n)).toInt()
             Box(Modifier.height(32.dp).background(ink.copy(alpha = 0.17f), CircleShape).padding(horizontal = 11.dp), Alignment.Center) { Words((if (n < 0) "−" else "+") + "%d:%02d".format(s / 60, s % 60), 14.sp, ink) } }

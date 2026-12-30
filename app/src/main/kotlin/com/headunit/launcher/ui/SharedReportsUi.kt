@@ -1,5 +1,7 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,9 +63,16 @@ internal fun ShareReportsCard(engine: NavEngine, car: Boolean, modifier: Modifie
 /** The phone and head unit version: the card as a dialog. Closing it without an answer asks again next time. */
 @Composable
 internal fun ShareReportsDialog(engine: NavEngine) {
+    val c = LocalVw.current
     androidx.compose.ui.window.Dialog(onDismissRequest = { engine.askShare = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        ShareReportsCard(engine, car = false, modifier = Modifier.padding(24.dp))
+        Box(Modifier.padding(18.dp)) { Column(Modifier.dialogBox(520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LookDialogTitle(L.t("Share your reports with other drivers?"), Icons.Rounded.Groups)
+            Text(L.t("Your report would show on other Horizon drivers' maps, and theirs on yours."), color = c.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+            Text(L.t("What is sent: the type of report, where it is and which way you were going, with a random number made on this unit. Never your name, your account, your route or your speed."), color = c.sub, fontSize = 13.sp, lineHeight = 18.sp)
+            LookDialogButtons(L.t("Share"), { engine.setShareReports(true) }, others = listOf(L.t("Keep on this unit") to { engine.setShareReports(false) }))
+            Text(L.t("You can change this any time in Settings › Alerts."), color = c.sub, fontSize = 13.sp)
+        } }
     }
 }
 

@@ -114,7 +114,7 @@ private fun PickRow(icon: ImageVector, title: String, options: List<Triple<Strin
             val on = k == value
             val ground by animateColorAsState(if (on) c.accent else c.accent.copy(alpha = 0f), tween(if (AppLook.anim) 180 else 0), label = "pick")
             val ink = if (on) accentInk(c) else lerp(c.sub, c.text, 0.7f)
-            Row((if (wide) Modifier.weight(1f) else Modifier).height(38.dp).clip(RoundedCornerShape(17.dp)).background(ground).clickable { onPick(k) }.padding(horizontal = if (wide) 6.dp else 14.dp), Arrangement.Center, Alignment.CenterVertically) {
+            Row((if (wide) Modifier.weight(1f) else Modifier).height(38.dp).clip(RoundedCornerShape(17.dp)).background(ground).rowClick { onPick(k) }.padding(horizontal = if (wide) 6.dp else 14.dp), Arrangement.Center, Alignment.CenterVertically) {
                 if (sign != null) Icon(sign, null, tint = ink, modifier = Modifier.padding(end = 6.dp).size(20.dp))
                 Words(label, 14.5.sp, ink, weight = FontWeight.Bold)
             }
@@ -141,7 +141,7 @@ internal fun Stage(h: Int, w: Int, modifier: Modifier = Modifier, content: @Comp
 internal fun HudCards(prefs: Prefs, engine: NavEngine) {
     RowsCard(null) {
         val c = LocalVw.current
-        Row(Modifier.fillMaxWidth().clickable { GainPage.open = true }.padding(start = 18.dp, end = 14.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().rowClick { GainPage.open = true }.padding(start = 18.dp, end = 14.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Palette, null, tint = c.accent.read(), modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Words(L.t("Time gained and lost"), 16.5.sp, c.text, weight = FontWeight.Bold)
@@ -151,7 +151,7 @@ internal fun HudCards(prefs: Prefs, engine: NavEngine) {
             Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.padding(start = 8.dp).size(26.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.text.copy(alpha = 0.08f)))
-        Row(Modifier.fillMaxWidth().clickable { PacePage.open = true }.padding(start = 18.dp, end = 14.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().rowClick { PacePage.open = true }.padding(start = 18.dp, end = 14.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(MenuGlyphs.demo, null, tint = c.accent.read(), modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Words(L.t("Animation speed"), 16.5.sp, c.text, weight = FontWeight.Bold)
@@ -211,14 +211,14 @@ private fun LimitSource(prefs: Prefs, engine: NavEngine) {
         PickRow(Icons.Rounded.Speed, L.t("Speed limit source"), all.map { Triple(it.first, it.second, null) }, now, under = true) { prefs.put(PreferenceKeys.LIMIT_SOURCE, it) }
         if ((now == "tomtom" && !engine.hasKey) || (now == "mapbox" && !engine.hasMapbox)) Hint(L.t("Needs a key in Settings › Keys & accounts. Until then, {0} is used", L.t("Auto")))
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.text.copy(alpha = 0.08f)))
-        Row(Modifier.fillMaxWidth().clickable { engine.checkLimits() }.padding(start = 18.dp, end = 14.dp).heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().rowClick { engine.checkLimits() }.padding(start = 18.dp, end = 14.dp).heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.CompareArrows, null, tint = c.accent.read(), modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Words(L.t("Compare here"), 16.5.sp, c.text, weight = FontWeight.Bold)
                 val from = engine.limitFrom()
                 if (from.isNotEmpty()) Words(L.t("The sign showing is from {0}", from), 13.5.sp, c.sub, weight = FontWeight.SemiBold)
             }
-            if (engine.limitChecking) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = c.accent, strokeWidth = 3.dp) else Icon(Icons.Rounded.Refresh, null, tint = c.sub, modifier = Modifier.size(25.dp))
+            if (engine.limitChecking) Loader(24.dp, c.accent) else Icon(Icons.Rounded.Refresh, null, tint = c.sub, modifier = Modifier.size(25.dp))
         }
         val got = engine.limitChecks
         if (got.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 13.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -279,7 +279,7 @@ internal fun GainSettings(prefs: Prefs, engine: NavEngine) {
                     Row(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(21.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for ((k, t) in listOf("hud" to L.t("HUD"), "drives" to L.t("Drives"), "line" to L.t("Course"))) {
                             val on = tab == k; val ground by animateColorAsState(if (on) c.accent else c.accent.copy(alpha = 0f), tween(if (AppLook.anim) 180 else 0), label = "tab")
-                            Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(17.dp)).background(ground).clickable { tab = k }, contentAlignment = Alignment.Center) { Words(t, 14.sp, if (on) accentInk(c) else lerp(c.sub, c.text, 0.7f)) }
+                            Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(17.dp)).background(ground).rowClick { tab = k }, contentAlignment = Alignment.Center) { Words(t, 14.sp, if (on) accentInk(c) else lerp(c.sub, c.text, 0.7f)) }
                         }
                     }
                     CompositionLocalProvider(LocalGainInk provides ink) {
@@ -293,7 +293,7 @@ internal fun GainSettings(prefs: Prefs, engine: NavEngine) {
                         for (p in row) {
                             val on = p.id == pair.id
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if (on) c.tile else Color.Transparent).then(if (on) Modifier.border(2.2.dp, c.accent, RoundedCornerShape(20.dp)) else Modifier)
-                                .clickable { prefs.put(PreferenceKeys.GAIN_PAIR, p.id) }.padding(top = 11.dp, bottom = 9.dp, start = 3.dp, end = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                .rowClick { prefs.put(PreferenceKeys.GAIN_PAIR, p.id) }.padding(top = 11.dp, bottom = 9.dp, start = 3.dp, end = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 GainDiscs(if (p.gain == GainColours.ACCENT) c.accent else Color(p.gain), Color(p.loss), 30, if (on) c.tile else c.surface2)
                                 Text(L.t(p.name), color = if (on) c.text else c.sub, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, modifier = Modifier.padding(top = 7.dp),
                                     style = TextStyle(fontFamily = AppFont, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold))
@@ -303,7 +303,7 @@ internal fun GainSettings(prefs: Prefs, engine: NavEngine) {
                     Box(Modifier.height(10.dp))
                 }
                 Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surface2).border(if (own) 2.2.dp else 1.dp, if (own) c.accent else c.text.copy(alpha = 0.09f), RoundedCornerShape(28.dp))
-                    .clickable {
+                    .rowClick {
                         more = !more
                         if (more && !own) {
                             // (never picked any yet: they begin as the pair in use)

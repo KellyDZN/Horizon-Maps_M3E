@@ -258,14 +258,12 @@ private fun ImmIcon(icon: ImageVector, onClick: () -> Unit, active: Boolean = fa
 /** [danger]: a red pill with white writing (End). */
 internal fun ImmPill(text: String, onClick: () -> Unit, icon: ImageVector? = null, filled: Boolean = false, danger: Boolean = false) {
     val c = LocalVw.current
-    val fg = if (danger) Color.White else if (filled) c.onAccent else c.text
-    Row(
-        Modifier.height(48.dp).panel(6.dp, pillShape(c.rich, 48.dp), if (danger) Color(0xFFD93025) else if (filled) c.accent else c.surface)
-            .pressClick(onClick).padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
-        Text(text, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    val fg = if (danger) Color.White else if (filled) accentInk(c) else c.text
+    MorphBox(if (danger) Bad else if (filled) c.accent else c.surface, 24.dp, Modifier.height(48.dp).shadow(6.dp, CircleShape), onClick) { p ->
+        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp).turning(p))
+            Words(text, 16.sp, fg)
+        }
     }
 }
 
@@ -309,8 +307,8 @@ private fun AlertPopup(engine: NavEngine, modifier: Modifier, narrow: Boolean, t
     Box(modifier, contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = currentAlert != null,
-            enter = fadeIn(tween(160)) + androidx.compose.animation.slideInVertically(tween(180)) { it / 3 },
-            exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 3 },
+            enter = if (com.headunit.launcher.AppLook.anim) fadeIn(tween(140)) + androidx.compose.animation.slideInVertically(springCard(0.62f, 380f)) { it / 2 } + androidx.compose.animation.scaleIn(springCard(0.62f, 380f), 0.85f) else fadeIn(tween(1)),
+            exit = if (com.headunit.launcher.AppLook.anim) fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(180), 0.88f) else fadeOut(tween(1)),
         ) {
             lastAlert.value?.let { a -> AlertBanner(a, modifier = Modifier.onSizeChanged { alertPx = it.height }, onVote = { id, still -> engine.voteShared(id, still) }) }
         }
@@ -457,6 +455,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val speedPos = engine.prefs.s(PreferenceKeys.SPEED_POS, "bottom").let { if (it == "top" && narrow) "middle" else it }
             .let { if (!narrow && (engine.prefs.s(PreferenceKeys.SPEED_SIDE, "auto") != "auto") && ((engine.prefs.s(PreferenceKeys.SPEED_SIDE, "auto") == "left") != engine.layoutMirrored)) "bottom" else it }
         val tripH = with(dens) { tripPx.toDp() }
+        androidx.compose.runtime.SideEffect { if (engine.tripCardDp != tripH.value) engine.tripCardDp = tripH.value }
         val screenH = maxHeight
         val screenW = maxWidth
         // the trip display (average, top speed, minutes): upright route screen only. The buttons move up to make room for it
@@ -489,6 +488,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val homePull = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         // the weather bar opened (its height is the same whatever the weather, so the map buttons can move along with it at once)
         var wxOpen by remember { mutableStateOf(false) }
+        // the weather card opened from its circle while navigating: how much room it takes, by which all under the turn card moves down
+        var wxCard by remember { mutableStateOf(0f) }
+        val wxDown = if (wxCard > 0f) wxCard + with(dens) { 8.dp.toPx() } else 0f
         val sheetPx = if (optsUp) optsPx else if (hereUp) herePx else if (stopsCards) stopsPx else if (findUp) findPx else 0
         // (either of them up: the trip card, the speed and the trip values make way)
         val coverUp = stopsCards || hereUp || optsUp
@@ -870,9 +872,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val brandAt = if (if (pillar) logoAt != "top" else engine.prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") != "tr") 0f else if ( (altFocus && (altSide || routeLook(engine) == "stock")) || listUp || engine.itineraryOpen || engine.chain != null || engine.chainBusy) 0f
             // (13 under the bar: as far as it is from the turn card, whose own bottom edge has 5 more under it than its 8 here)
             else if (sheetMode && !walking && (pageShown || (!searchFocused && q.isEmpty() && engine.results.isEmpty()))) (if (startUp) StartUi.top + StartUi.inset / 2 else with(dens) { (if (wxOpen) 339.dp else 85.dp).toPx() })
-            else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } else 0f
+            else if (routeSheet && hasTurn && !hudOff && turnBottomPx > boxTopPx) turnBottomPx - boxTopPx + with(dens) { 8.dp.toPx() } + wxDown else 0f
         if (brandAt > 0f) {
-            val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if (sheetMode && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
+            val at = androidx.compose.animation.core.animateFloatAsState(brandAt, if ((sheetMode || wxDown > 0f) && com.headunit.launcher.AppLook.anim) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "brand")
             MapboxPill(engine, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).graphicsLayer { translationY = at.value; if (startUp) { val o = StartUi.slide(0f); translationX = o.x; alpha = 1f - StartUi.hides() } }.padding(horizontal = if (startUp) with(dens) { StartUi.inset.toDp() } else 14.dp))
         }
         else if (pillar && logoAt == "bottom" && tripPx > 0) BrandBottom(engine, Modifier.align(Alignment.BottomCenter).then(if (routeSheet) Modifier.riding(rise) else Modifier)
@@ -1051,7 +1053,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     else if (!sheetOpenUp && speedTopPx > 0 && speedRightPx > boxW / 2f) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f
                 // (as one pill: down to just above the round displays of its side, the weather among them, so it never moves one)
                 val keysRight = engine.prefs.s(PreferenceKeys.KEYS_SIDE, "right") != "left"
-                val keysTop1 = if (homeKeys) keysTop else maxOf(keysTop, (if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx) - boxTopPx)
+                val keysTop1 = if (homeKeys) keysTop else maxOf(keysTop, (if (turnDesign(engine) == "stock") turnBottomPx else cardBottomPx) - boxTopPx) + wxDown
                 val keysEnd = if (startUp) StartUi.end - StartUi.inset / 2 - ResumeSpot.px else boxH - gapPx - (if (homeKeys && ResumeSpot.px > 0f) ResumeSpot.px + maxOf(tripPx.toFloat(), sheetPx.toFloat(), if (speedTopPx > boxH / 2) boxH - speedTopPx else 0f) else if (homeKeys) maxOf(tripPx, sheetPx) + (if (sheetPx == 0 && !sheetOpenUp && speedTopPx > 0 && (speedRightPx > boxW / 2f) == keysRight) (boxH - tripPx - speedTopPx).coerceAtLeast(0f) else 0f)
                     else maxOf(sheetPx.toFloat(), tripPx + (if (spots != null) stacked(if (keysRight) spots.right else spots.left) else 0f)))
                 androidx.compose.animation.AnimatedVisibility(!altFocus && (keysStyle == "pillar" || (!listUp && !engine.itineraryOpen)) && (under == 0 || boxH - keysTop - under > with(dens) { 140.dp.toPx() }), modifier = Modifier.fillMaxSize().zIndex(if (listUp) 1f else if (keysOpen && keysStyle == "pillar") 8f else 5f),
@@ -1428,7 +1430,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if (musicDesign == "7") {
                     // (above all the round displays of its side, the weather too: it moves none of them)
                     val end = if (spotsNow != null) boxH - tripPx - gapPx - stacked(if (musicRight) spotsNow.right else spotsNow.left) else stopPx
-                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx + (if (musicRight) brandH else 0f), end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(if (listUp) 1f else 3f).graphicsLayer { alpha = 1f - gone() }, { rise.share }) { toRight ->
+                    MusicDial(engine.prefs, (anchor - boxTopPx).coerceAtLeast(0f) + gapPx + wxDown + (if (musicRight) brandH else 0f), end, musicRight, boxW, hudSize.coerceIn(0.85f, 1.1f), Modifier.zIndex(if (listUp) 1f else 3f).graphicsLayer { alpha = 1f - gone() }, { rise.share }) { toRight ->
                         engine.prefs.put(PreferenceKeys.MUSIC_SIDE, if (toRight) "right" else "left")
                         // (never both on one side: the map menu goes to the other one)
                         if (engine.prefs.s(PreferenceKeys.MAP_KEYS, "pillar") == "pillar") engine.prefs.put(PreferenceKeys.KEYS_SIDE, if (toRight) "left" else "right")
@@ -1454,7 +1456,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 WeatherHud(engine, topPx, topPx + room, boxH - tripPx - gapPx - stacked(now.under("wx")), !onLeft, pct, now.column("wx").last() == "wx", boxW,
                     // (under the turn card when that is folded out, as the other displays are)
                     Modifier.zIndex(if (mover.id == "wx" || mover.other == "wx") 12f else if (listUp) 1f else 6f).graphicsLayer { alpha = 1f - gone() },
-                    mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }, rise) { t -> hudDrop("wx", t) }
+                    mover, if (spots != null) { { hudTargets("wx") } } else { { emptyList() } }, rise, { wxCard = it }) { t -> hudDrop("wx", t) }
             }
         }
         }
@@ -1597,7 +1599,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         AnimatedVisibility(engine.busy, modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp), enter = fadeIn(tween(160)) + androidx.compose.animation.scaleIn(tween(200), initialScale = 0.7f), exit = fadeOut(tween(160))) {
             Box(Modifier.size(44.dp).panel(6.dp, CircleShape, c.surface), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(24.dp), color = c.accent, strokeWidth = 3.dp)
+                Loader(24.dp, c.accent)
             }
         }
 
@@ -1705,7 +1707,7 @@ private fun QuickReportPanel(engine: NavEngine, big: Boolean = false, close: () 
     val faces = remember(discPx) { com.headunit.launcher.ReportArt.MENU.map { (k, _) -> com.headunit.launcher.ReportArt.disc(k, discPx).asImageBitmap() } }
     val names = listOf(L.t("Police"), L.t("Crash"), L.t("Hazard"), L.t("Broken down"), L.t("Mobile camera"), L.t("Traffic jam"), L.t("Roadworks"), L.t("Road closed"))
     Column(
-        Modifier.fillMaxWidth().panel(12.dp, shape, c.panel).border(1.dp, c.line, shape)
+        Modifier.fillMaxWidth().popIn(0.88f, 24.dp).panel(12.dp, shape, c.panel).border(1.dp, c.line, shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             .verticalScroll(rememberScrollState()).padding(Look.PAD),
         verticalArrangement = Arrangement.spacedBy(Look.GAP),
@@ -1713,16 +1715,13 @@ private fun QuickReportPanel(engine: NavEngine, big: Boolean = false, close: () 
         // (the road is read here: the menu is only open for a moment, so its changes redrawing it cost nothing)
         val road = engine.roadNow
         LookHeader(L.t("What do you see?"), if (road.isNotBlank()) L.t("Here on {0}", road) else L.t("Here, where you are"), close)
-        for (row in com.headunit.launcher.ReportArt.MENU.indices.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (i in row) Column(
-                Modifier.weight(1f).clip(Look.TileShape).background(c.tile).border(1.dp, c.line, Look.TileShape)
-                    .pressClick { engine.report(com.headunit.launcher.ReportArt.MENU[i].second); close() }
-                    .padding(top = 14.dp, bottom = 12.dp, start = 4.dp, end = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Image(faces[i], null, Modifier.size(disc))
-                Text(names[i], color = c.text, fontSize = if (big) 17.sp else 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                    maxLines = 2, lineHeight = if (big) 19.sp else 16.sp)
+        for (row in com.headunit.launcher.ReportArt.MENU.indices.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in row) MorphBox(c.tile, 24.dp, Modifier.weight(1f).height(if (big) 128.dp else 112.dp), { engine.report(com.headunit.launcher.ReportArt.MENU[i].second); close() }) { p ->
+                Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Image(faces[i], null, Modifier.size(disc).turning(p, -12f).spinIn(-40f - 12f * i))
+                    Text(names[i], color = c.text, fontSize = if (big) 17.sp else 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+                        maxLines = 2, lineHeight = if (big) 19.sp else 15.sp)
+                }
             }
         }
         if (com.headunit.launcher.SharedReportSync.available && engine.prefs.b(PreferenceKeys.SHARED_SHOW, true)) {
@@ -2954,16 +2953,9 @@ private fun DepartureNudge(engine: NavEngine) {
     val d = engine.slotDelay[k] ?: 0
     val (icon, tint) = if (k == "home") Icons.Rounded.Home to Color(0xFF4C8DFF) else Icons.Rounded.Work to Color(0xFFF29900)
     val at = String.format(java.util.Locale.UK, "%02d:%02d", ((leave % 1440) + 1440) % 1440 / 60, ((leave % 60) + 60) % 60)
-    Row(Modifier.fillMaxWidth().panel(6.dp, Look.CardShape, c.surface).clickable { engine.startRoute(p) }.padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        PlaceBadge(icon, tint, 34.dp, 20.dp, 0.18f)
-        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(L.t("Leave by {0} for {1}", at, L.t(if (k == "home") "Home" else "Work")), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text((if (mins != null && mins > 0) Geo.fmtDur(mins * 60.0) + " · " else "") + (if (d >= 1) L.t("+{0} min traffic", d) else L.t("No delays")),
-                color = delayTint(d, c.surface), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-        Icon(Icons.Rounded.Navigation, null, tint = c.accent, modifier = Modifier.size(22.dp))
-    }
+    NoticeCard(icon, tint, L.t("Leave by {0} for {1}", at, L.t(if (k == "home") "Home" else "Work")),
+        (if (mins != null && mins > 0) Geo.fmtDur(mins * 60.0) + " · " else "") + (if (d >= 1) L.t("+{0} min traffic", d) else L.t("No delays")), subTint = delayTint(d, c.surface),
+        go = NoticeAct(L.t("Go"), Icons.Rounded.Navigation) { engine.startRoute(p) }, tap = { engine.startRoute(p) })
 }
 
 /** You're outside every map you've downloaded: a line to get this area (only when you have downloaded some). */
@@ -2979,13 +2971,7 @@ private fun OfflineHealth(engine: NavEngine, onOffline: () -> Unit) {
         }
     }
     if (!outside) return
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Warn.copy(alpha = 0.14f)).clickable { onOffline() }.padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.CloudDownload, null, tint = Warn, modifier = Modifier.size(20.dp))
-        Text(L.t("You're outside your downloaded maps"), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 10.dp).weight(1f))
-        Text(L.t("Get this area"), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
+    NoticeCard(Icons.Rounded.CloudDownload, Warn, L.t("You're outside your downloaded maps"), L.t("Get this area"), subTint = c.accent, tap = onOffline)
 }
 
 /** The drive to Home and Work just now, with any traffic on the way, a line each (tap to go). */
@@ -3480,18 +3466,11 @@ private fun PhoneDestCard(engine: NavEngine, p: com.headunit.launcher.Place) {
     val c = LocalVw.current
     var left by remember(p) { mutableStateOf(8) }
     LaunchedEffect(p) { while (left > 0) { delay(1000); left-- }; engine.takePhoneDest(true) }
-    Row(Modifier.fillMaxWidth().panel(10.dp, Look.CardShape, c.surface).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PlaceBadge(Icons.Rounded.PhoneAndroid, c.accent, 38.dp, 21.dp, 0.18f)
-        Column(Modifier.weight(1f)) {
-            Text(L.t("From your phone: {0}", p.name), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // the whole trip came along: say how many stops, so it's clear they're coming too
-            val n = engine.phoneStops.size
-            Text(L.t("Starting in {0} s", left) + (if (n == 1) " · " + L.t("1 stop") else if (n > 1) " · " + L.t("{0} stops", n) else ""), color = c.sub, fontSize = 13.sp)
-        }
-        ImmPill(L.t("Go"), { engine.takePhoneDest(true) }, filled = true)
-        ImmPill(L.t("Not now"), { engine.takePhoneDest(false) })
-    }
+    // the whole trip came along: say how many stops, so it's clear they're coming too
+    val n = engine.phoneStops.size
+    NoticeCard(Icons.Rounded.PhoneAndroid, c.accent, L.t("From your phone: {0}", p.name),
+        L.t("Starting in {0} s", left) + (if (n == 1) " · " + L.t("1 stop") else if (n > 1) " · " + L.t("{0} stops", n) else ""),
+        go = NoticeAct(L.t("Go"), Icons.Rounded.Navigation) { engine.takePhoneDest(true) }, other = NoticeAct(L.t("Not now")) { engine.takePhoneDest(false) })
 }
 
 /** Where you parked (saved on the phone when Android Auto disconnects): walk there, or clear it. Shown for 2 days. */
@@ -3511,38 +3490,21 @@ private fun ParkedCard(engine: NavEngine) {
         // in use then, and the spot is saved by itself when you unplug with the car stopped
         if (here == null || !engine.justParked()) return
         if (!engine.isCar && com.headunit.launcher.RouteSync.carConnected()) return
-        Row(Modifier.fillMaxWidth().panel(10.dp, Look.CardShape, c.surface).padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PlaceBadge(Icons.Rounded.DirectionsCar, c.accent, 38.dp, 21.dp, 0.18f)
-            Column(Modifier.weight(1f)) {
-                Text(L.t("Your car"), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(L.t("Not saved yet"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NoticeCard(Icons.Rounded.DirectionsCar, c.accent, L.t("Your car"), L.t("Not saved yet"), go = NoticeAct(L.t("Park here"), BoldGlyphs.parking) {
+            engine.fix?.pos?.let { p ->
+                engine.prefs.put(PreferenceKeys.PARKED_SPOT, String.format(java.util.Locale.US, "%.6f,%.6f,%d", p.lat, p.lon, System.currentTimeMillis()))
+                engine.toast(L.t("Saved where you parked"), 2500)
             }
-            ImmPill(L.t("Park here"), {
-                engine.fix?.pos?.let { p ->
-                    engine.prefs.put(PreferenceKeys.PARKED_SPOT, String.format(java.util.Locale.US, "%.6f,%.6f,%d", p.lat, p.lon, System.currentTimeMillis()))
-                    engine.toast(L.t("Saved where you parked"), 2500)
-                }
-            }, filled = true)
-        }
+        })
         return
     }
     // (not while you're still at the car)
     if (here != null && Geo.dist(here, spot) < 80.0) return
     val ago = when { ageMin < 1 -> L.t("just now"); ageMin < 60 -> L.t("{0} min ago", ageMin); ageMin < 24 * 60 -> L.t("{0} h ago", ageMin / 60); else -> "yesterday" }
-    Row(Modifier.fillMaxWidth().panel(10.dp, Look.CardShape, c.surface).padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PlaceBadge(Icons.Rounded.DirectionsCar, c.accent, 38.dp, 21.dp, 0.18f)
-        Column(Modifier.weight(1f)) {
-            Text(L.t("Your car"), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(L.t("Parked {0}", ago) + (if (here != null) " · " + Geo.fmtDist(Geo.dist(here, spot), engine.imperial) else ""), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        // walking directions in another maps app (Horizon Nav plans driving routes, and its own links would have started a drive)
-        ImmPill(L.t("Walk back"), { engine.walkTo(spot, L.t("Your car"), car = true) }, filled = true)
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable { engine.prefs.put(PreferenceKeys.PARKED_SPOT, "") }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Close, L.t("Forget where you parked"), tint = c.sub, modifier = Modifier.size(22.dp))
-        }
-    }
+    // walking directions here (its own links would have started a drive)
+    NoticeCard(Icons.Rounded.DirectionsCar, c.accent, L.t("Your car"), L.t("Parked {0}", ago) + (if (here != null) " · " + Geo.fmtDist(Geo.dist(here, spot), engine.imperial) else ""),
+        go = NoticeAct(L.t("Walk back"), Icons.Rounded.DirectionsWalk) { engine.walkTo(spot, L.t("Your car"), car = true) },
+        close = { engine.prefs.put(PreferenceKeys.PARKED_SPOT, "") }, closeName = L.t("Forget where you parked"))
 }
 
 /** Resume a trip, a suggested trip, and saved & recent places. */
@@ -4017,12 +3979,12 @@ private fun NoticeStack(budget: Int, moreText: (Int) -> String, onMore: () -> Un
 @Composable
 private fun SheetMoreRow(icon: ImageVector, text: String, onClick: () -> Unit) {
     val c = LocalVw.current
-    Row(Modifier.fillMaxWidth().panel(6.dp, RoundedCornerShape(16.dp), c.surface).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        PlaceBadge(icon, c.accent, 30.dp, 18.dp, 0.18f)
-        Text(text, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 10.dp).weight(1f))
-        Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(22.dp))
+    MorphBox(c.surface.copy(alpha = 1f), 26.dp, Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(26.dp)), onClick) { p ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SignDisc(icon, c.accent, 36.dp)
+            Words(text, 15.sp, c.text, Modifier.padding(start = 10.dp).weight(1f))
+            Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.padding(end = 6.dp).size(24.dp).turning(p, 0f))
+        }
     }
 }
 

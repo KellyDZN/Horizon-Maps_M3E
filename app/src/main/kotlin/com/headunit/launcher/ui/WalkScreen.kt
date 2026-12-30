@@ -1,5 +1,23 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,19 +113,35 @@ private fun walkArrow(turn: String): String = when (turn) {
 private fun WalkTurnCard(engine: NavEngine, modifier: Modifier) {
     val n = engine.walkNow ?: return
     val c = LocalVw.current
-    // (green with white writing, like the driving turn card: a pale card was lost against the map)
-    Row(modifier.statusBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().panel(10.dp, RoundedCornerShape(20.dp), GmGreen)
-        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(GmGreenDeep), contentAlignment = Alignment.Center) {
-            Text(walkArrow(n.turn), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    // (as the turn card while driving: the arrow in a ring that fills up on the way to it)
+    val near = androidx.compose.animation.core.animateFloatAsState((1f - n.toTurn.toFloat() / 150f).coerceIn(0f, 1f), springTurn(0.9f, 120f), label = "near")
+    val ring = remember(c.accent) { lavaRing(c.accent) ?: androidx.compose.ui.graphics.SolidColor(c.accent) }
+    Row(modifier.statusBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().popIn(0.9f, (-20).dp).panel(10.dp, RoundedCornerShape(36.dp), c.surface.copy(alpha = 1f))
+        .padding(start = 11.dp, end = 18.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(70.dp).drawBehind {
+            val w = 6.dp.toPx(); val o = Offset(w / 2, w / 2); val s = Size(size.width - w, size.height - w)
+            drawArc(c.tile, 0f, 360f, false, o, s, style = Stroke(w))
+            if (near.value > 0.01f) drawArc(ring, -90f, 360f * near.value, false, o, s, style = Stroke(w, cap = StrokeCap.Round))
+        }, contentAlignment = Alignment.Center) {
+            AnimatedContent(n.turn, transitionSpec = { (scaleIn(springTurn(0.55f, 380f), 0.4f) + fadeIn(tweenTurn(140))) togetherWith (scaleOut(tweenTurn(130), 0.5f) + fadeOut(tweenTurn(110))) }, label = "walkTurn") { t -> WalkArrow(t, 40.dp, c.accent) }
         }
-        Column(Modifier.weight(1f)) {
-            Text(Geo.fmtDist(n.toTurn, engine.imperial), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (n.text.isNotBlank()) Text(n.text, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+            Words(Geo.fmtDist(n.toTurn, engine.imperial), 27.sp, c.text)
+            if (n.text.isNotBlank()) Text(n.text, color = c.text, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // the turn after this one, when it comes soon after: "Then ↰ in 80 ft"
-            if (n.thenTurn.isNotBlank()) Text(L.t("Then {0} in {1}", walkArrow(n.thenTurn), Geo.fmtDist(n.thenDist, engine.imperial)), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (n.thenTurn.isNotBlank()) Words(L.t("Then {0} in {1}", walkArrow(n.thenTurn), Geo.fmtDist(n.thenDist, engine.imperial)), 13.sp, c.sub, weight = FontWeight.Bold)
         }
     }
+}
+
+/** The turn drawn as the driving cards draw theirs. */
+@Composable
+private fun WalkArrow(turn: String, size: Dp, tint: Color) {
+    val (name, angle) = when (turn) {
+        "left" -> "TURN_LEFT" to -90f; "right" -> "TURN_RIGHT" to 90f; "sharp left" -> "SHARP_LEFT" to -135f; "sharp right" -> "SHARP_RIGHT" to 135f
+        "slight left" -> "BEAR_LEFT" to -45f; "slight right" -> "BEAR_RIGHT" to 45f; "uturn" -> "MAKE_UTURN" to 180f; "arrive" -> "ARRIVE" to 0f; else -> "STRAIGHT" to 0f
+    }
+    ManeuverArrow(name, angle, Modifier.size(size), color = tint)
 }
 
 @Composable
@@ -120,15 +154,28 @@ private fun WalkBar(engine: NavEngine, modifier: Modifier) {
     val mins = Math.round(secs / 60.0).toInt().coerceAtLeast(1)
     // (the card's height, so the Re-centre button sits above it; the outer 12 dp above it is its margin)
     val topMarginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() }
-    Row(modifier.onSizeChanged { engine.walkBarPx = (it.height - topMarginPx).coerceAtLeast(0) }.navigationBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().panel(10.dp, RoundedCornerShape(22.dp), c.surface)
-        .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(if (w.bike) Icons.Rounded.DirectionsBike else Icons.Rounded.DirectionsWalk, null, tint = c.accent, modifier = Modifier.size(26.dp))
-        Column(Modifier.weight(1f)) {
-            Text(L.t(if (w.bike) "{0} min ride" else "{0} min walk", mins) + " · " + Geo.fmtDist(left, engine.imperial), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // (when you'll get there first, so a long place name is the part cut short)
-            Text(L.t("Arrive {0}", walkArrive(secs)) + " · " + L.t(if (w.bike) "Cycling to {0}" else "Walking to {0}", if (w.car) L.t("Your car") else w.name), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(modifier.onSizeChanged { engine.walkBarPx = (it.height - topMarginPx).coerceAtLeast(0) }.navigationBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().popIn().panel(10.dp, RoundedCornerShape(36.dp), c.surface.copy(alpha = 1f))
+        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SignDisc(if (w.bike) Icons.Rounded.DirectionsBike else Icons.Rounded.DirectionsWalk, c.accent, 46.dp, solid = true)
+            Words(L.t(if (w.bike) "Cycling to {0}" else "Walking to {0}", if (w.car) L.t("Your car") else w.name), 17.sp, c.text, Modifier.weight(1f))
+            MorphBox(Bad, 23.dp, Modifier.size(46.dp), { engine.endWalk() }) { p -> Icon(Icons.Rounded.Close, L.t("End"), tint = Color.White, modifier = Modifier.size(25.dp).turning(p, 90f)) }
         }
-        ImmPill(L.t("End"), { engine.endWalk() }, danger = true)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            WalkFact(BoldGlyphs.clock, L.t("{0} min", mins), Good, 23.dp, 9.dp, Modifier.weight(1f))
+            WalkFact(BoldGlyphs.flag, walkArrive(secs), c.accent, 9.dp, 9.dp, Modifier.weight(1f), plain = true)
+            WalkFact(BoldGlyphs.route, Geo.fmtDist(left, engine.imperial), c.accent, 9.dp, 23.dp, Modifier.weight(1f), plain = true)
+        }
+    }
+}
+
+@Composable
+private fun WalkFact(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, tint: Color, start: Dp, end: Dp, modifier: Modifier, plain: Boolean = false) {
+    val c = LocalVw.current
+    Row(modifier.height(46.dp).clip(RoundedCornerShape(start, end, end, start)).background(if (plain) c.tile else tint.copy(alpha = 0.2f).compositeOver(c.surface.copy(alpha = 1f))),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        RollText(value, if (plain) c.text else tint, 16.5.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -145,14 +192,8 @@ private fun WalkDoneCard(engine: NavEngine, d: NavEngine.WalkDone, modifier: Mod
     val c = LocalVw.current
     val back = if (d.car) null else carSpot(engine)
     val topMarginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() }
-    Column(modifier.onSizeChanged { engine.walkBarPx = (it.height - topMarginPx).coerceAtLeast(0) }.navigationBarsPadding().padding(12.dp).widthIn(max = 460.dp).fillMaxWidth().panel(10.dp, RoundedCornerShape(26.dp), c.surface).padding(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (d.car) L.t("You've reached your car") else L.t("You've reached {0}", d.name), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (d.mins > 0) Text(L.t(if (d.bike) "{0} min ride" else "{0} min walk", d.mins), color = c.sub, fontSize = 14.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ImmPill(L.t("Done"), { engine.walkDone = null }, filled = true)
-            if (back != null && !d.bike) ImmPill(L.t("Walk back"), { engine.walkDone = null; engine.walkTo(back, L.t("Your car"), car = true) })
-        }
-    }
+    val done = NoticeAct(L.t("Done"), Icons.Rounded.Check) { engine.walkDone = null }
+    NoticeCard(BoldGlyphs.flag, Good, if (d.car) L.t("You've reached your car") else L.t("You've reached {0}", d.name), if (d.mins > 0) L.t(if (d.bike) "{0} min ride" else "{0} min walk", d.mins) else "",
+        modifier.onSizeChanged { engine.walkBarPx = (it.height - topMarginPx).coerceAtLeast(0) }.navigationBarsPadding().padding(12.dp).widthIn(max = 460.dp), hot = true, go = done,
+        other = if (back != null && !d.bike) NoticeAct(L.t("Walk back"), Icons.Rounded.DirectionsWalk) { engine.walkDone = null; engine.walkTo(back, L.t("Your car"), car = true) } else null)
 }

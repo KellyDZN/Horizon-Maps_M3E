@@ -74,12 +74,12 @@ internal fun LookAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
                         tint: androidx.compose.ui.graphics.Color = LocalVw.current.accent, fill: androidx.compose.ui.graphics.Color? = null,
                         onClick: () -> Unit) {
     val c = LocalVw.current
-    val fg = if (fill != null) androidx.compose.ui.graphics.Color.White else c.text
-    Column(modifier.height(Look.ACT_H).clip(Look.TileShape).background(fill ?: c.tile).pressClick(onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, null, tint = if (fill != null) fg else tint, modifier = Modifier.size(24.dp))
-        Text(label, color = fg, fontSize = Look.T_MIN, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp))
+    val fg = if (fill != null) (if (fill == c.accent) accentInk(c) else inkOn(fill)) else c.text
+    MorphBox(fill ?: c.tile, 20.dp, modifier.height(Look.ACT_H), onClick) { p ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = if (fill != null) fg else tint, modifier = Modifier.size(25.dp).turning(p))
+            Words(label, Look.T_MIN, fg, Modifier.padding(top = 3.dp, start = 4.dp, end = 4.dp))
+        }
     }
 }
 
@@ -88,8 +88,10 @@ internal fun LookAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 internal fun LookRoundButton(onClick: () -> Unit, desc: String = L.t("Close"), carTag: String? = null, car: Boolean = false,
                              content: @Composable () -> Unit = { Icon(Icons.Rounded.Close, desc, tint = LocalVw.current.text, modifier = Modifier.size(22.dp)) }) {
     val c = LocalVw.current
-    Box(Modifier.size(Look.HEAD_BTN).clip(btnShape(c.rich, Look.HEAD_BTN)).background(c.tile).pressClick(onClick)
-        .then(if (car && carTag != null) Modifier.carTap(carTag, onClick) else Modifier), contentAlignment = Alignment.Center) { content() }
+    // (the ✕ turns as it's pressed)
+    MorphBox(c.tile, Look.HEAD_BTN / 2, Modifier.size(Look.HEAD_BTN).then(if (car && carTag != null) Modifier.carTap(carTag, onClick) else Modifier), onClick) { p ->
+        Box(Modifier.turning(p, 90f), contentAlignment = Alignment.Center) { content() }
+    }
 }
 
 /**
@@ -104,8 +106,8 @@ internal fun LookHeader(title: String, sub: String? = null, onClose: (() -> Unit
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (lead != null) lead()
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(title, color = c.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
         if (onClose != null) LookRoundButton(onClose, carTag = closeTag, car = car)
@@ -127,9 +129,9 @@ internal fun LookDialogTitle(title: String, icon: androidx.compose.ui.graphics.v
                              tint: androidx.compose.ui.graphics.Color = LocalVw.current.accent, sub: String? = null) {
     val c = LocalVw.current
     Column {
-        if (icon != null) Box(Modifier.padding(bottom = 12.dp)) { PlaceBadge(icon, tint, 48.dp, 24.dp, 0.16f) }
-        Text(title, color = c.text, fontSize = Look.T_TITLE, fontWeight = FontWeight.Bold)
-        if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        if (icon != null) Box(Modifier.padding(bottom = 12.dp)) { SignDisc(icon, tint, 56.dp, solid = true) }
+        Text(title, color = c.text, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+        if (!sub.isNullOrBlank()) Text(sub, color = c.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -137,28 +139,23 @@ internal fun LookDialogTitle(title: String, icon: androidx.compose.ui.graphics.v
 @Composable
 internal fun LookPrimaryButton(text: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val c = LocalVw.current
-    val bg = if (danger) androidx.compose.ui.graphics.Color(0xFFD93025) else c.accent
-    Box(Modifier.fillMaxWidth().height(52.dp).clip(pillShape(c.rich, 52.dp)).background(if (enabled) bg else bg.copy(alpha = 0.35f))
-        .then(if (enabled) Modifier.pressClick(onClick) else Modifier), contentAlignment = Alignment.Center) {
-        Text(text, color = androidx.compose.ui.graphics.Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 16.dp))
-    }
+    val bg = if (danger) Bad else c.accent; val ink = if (danger) androidx.compose.ui.graphics.Color.White else accentInk(c)
+    if (enabled) MorphBox(bg, 28.dp, Modifier.fillMaxWidth().height(56.dp), onClick) { Words(text, 17.sp, ink, Modifier.padding(horizontal = 16.dp)) }
+    else Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(c.tile), contentAlignment = Alignment.Center) { Words(text, 17.sp, c.sub, Modifier.padding(horizontal = 16.dp)) }
 }
 
 /** A pop-up's other actions (Cancel, Later…): plain words in the accent colour, full width under the main button. */
 @Composable
 internal fun LookTextButton(text: String, onClick: () -> Unit) {
     val c = LocalVw.current
-    Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp)).pressClick(onClick), contentAlignment = Alignment.Center) {
-        Text(text, color = c.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    MorphBox(c.tile, 14.dp, Modifier.fillMaxWidth().height(50.dp), onClick) { Words(text, 15.5.sp, c.text, Modifier.padding(horizontal = 16.dp)) }
 }
 
 /** The bottom of every pop-up: the main button, then any others under it. */
 @Composable
 internal fun LookDialogButtons(primary: String, onPrimary: () -> Unit, enabled: Boolean = true, danger: Boolean = false,
                                others: List<Pair<String, () -> Unit>> = emptyList()) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         LookPrimaryButton(primary, enabled, danger, onPrimary)
         for ((t, go) in others) LookTextButton(t, go)
     }

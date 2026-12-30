@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Check
 import com.headunit.launcher.L
 
@@ -232,16 +233,11 @@ fun Pill(
     val c = LocalVw.current
     val sel = selectedColor ?: c.accent
     val bg by androidx.compose.animation.animateColorAsState(if (selected) sel else c.tile, tweenMenu(160), label = "pill")
-    val fg = if (selected) (if (sel.luminance() > 0.6f) Color(0xFF14171C) else Color.White) else c.text
-    Box(
-        modifier
-            .pressClick(onClick)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = fg, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, letterSpacing = 0.1.sp)
+    val fg = if (selected) (if (sel == c.accent) accentInk(c) else inkOn(sel)) else c.text
+    // (chosen, it goes fully round; the others have small corners)
+    val corner by androidx.compose.animation.core.animateDpAsState(if (selected) 21.dp else 13.dp, springMenu(0.6f, 500f), label = "pillCorner")
+    MorphBox(if (selected && lavaFill(sel) != null) sel else bg, corner, modifier.heightIn(min = 42.dp), onClick) {
+        Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp))
     }
 }
 

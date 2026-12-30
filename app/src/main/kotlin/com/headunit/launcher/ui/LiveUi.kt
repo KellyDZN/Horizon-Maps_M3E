@@ -217,7 +217,7 @@ private fun LiveSheet(engine: NavEngine, gone: () -> Unit) {
                         if (live.on) { sendLink(ctx, engine); close() }
                         else if (ready) { wrong = ""; live.start { w -> if (w == null) { live.cardUntil = System.currentTimeMillis() + 6_000L; sendLink(ctx, engine); close() } else { wrong = w; if (w == L.t("GitHub doesn't accept this key")) retry = true } } }
                     }, endCorner = if (live.on) 10.dp else 30.dp) {
-                        if (live.busy) CircularProgressIndicator(Modifier.size(26.dp), color = accentInk(c), strokeWidth = 3.dp)
+                        if (live.busy) Loader(26.dp, accentInk(c))
                         else Row(verticalAlignment = Alignment.CenterVertically) { Icon(BoldGlyphs.share, null, tint = accentInk(c), modifier = Modifier.size(24.dp)); Words(L.t("Share link"), 18.sp, accentInk(c), Modifier.padding(start = 10.dp)) }
                     }
                     if (live.on) MorphBox(Bad.copy(alpha = 0.2f).compositeOver(c.bg), 10.dp, Modifier.height(60.dp).widthIn(min = 110.dp), { live.stop(); close() }, endCorner = 30.dp) { Words(L.t("End"), 17.sp, Bad.read(), Modifier.padding(horizontal = 14.dp)) }
@@ -230,7 +230,7 @@ private fun LiveSheet(engine: NavEngine, gone: () -> Unit) {
 @Composable
 private fun Switched(sign: ImageVector, title: String, sub: String, on: Boolean, shape: Shape, set: (Boolean) -> Unit) {
     val c = LocalVw.current
-    Row(Modifier.fillMaxWidth().clip(shape).background(c.surface2).clickable { set(!on) }.heightIn(min = 68.dp).padding(start = 13.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(shape).background(c.surface2).rowClick { set(!on) }.heightIn(min = 68.dp).padding(start = 13.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).background(c.accent.copy(alpha = 0.2f).compositeOver(c.surface2), RoundedCornerShape(15.dp)), Alignment.Center) { Icon(sign, null, tint = c.accent.read(), modifier = Modifier.size(25.dp)) }
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Words(title, 16.5.sp, c.text); Words(sub, 13.sp, c.sub) }
         SpringSwitch(on) { set(it) }

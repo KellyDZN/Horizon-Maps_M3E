@@ -10542,6 +10542,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** True for the engine running the Android Auto screen. */
     /** How far the media bar at the bottom of the phone's map reaches up (dp, 0 when it's not showing), so the road name pill can sit above it (GitHub #277). */
     var mediaLiftDp by mutableStateOf(0f)
+    /** How tall the trip card is, for what stands just above it from outside the nav screen. */
+    var tripCardDp by mutableStateOf(0f)
     /** The portrait sheet (Settings › Screen & sizes › New portrait layout) is up: the road name pill goes in it, not over the map. */
     var portraitSheetOn by mutableStateOf(false)
     /** The portrait route layout is up: warnings pop up just under the turn card (drawn there) instead of above the trip card. */

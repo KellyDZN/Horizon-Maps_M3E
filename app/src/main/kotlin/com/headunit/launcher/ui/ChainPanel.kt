@@ -87,19 +87,19 @@ internal fun SeeAllRow(engine: NavEngine, q: String, count: Int, onOpen: () -> U
     val here = engine.fix?.pos
     val nearest = if (here != null) engine.results.filter { Logos.norm(it.name).startsWith(Logos.norm(q)) }.minOfOrNull { Geo.dist(here, it.pos) } else null
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(18.dp)).background(ChainBlue.copy(alpha = 0.13f))
-            .border(2.dp, ChainBlue, RoundedCornerShape(18.dp)).clickable { onOpen(); engine.openChain(q) }.padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(18.dp)).background(c.accent.copy(alpha = 0.13f))
+            .border(2.dp, c.accent, RoundedCornerShape(18.dp)).clickable { onOpen(); engine.openChain(q) }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlaceLogo(first, 44.dp) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Map, null, tint = ChainBlue, modifier = Modifier.size(22.dp)) }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Map, null, tint = c.accent, modifier = Modifier.size(22.dp)) }
         }
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
-            Text(L.t("See all {0} locations", count), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(L.t("See all {0} locations", count), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(L.t(if (engine.imperial) "Within 10 miles" else "Within 15 km") + (nearest?.let { " · " + L.t("nearest {0}", Geo.fmtDist(it, engine.imperial)) } ?: ""),
                 color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Rounded.Map, null, tint = ChainBlue, modifier = Modifier.size(26.dp))
+        Icon(Icons.Rounded.Map, null, tint = c.accent, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -120,9 +120,9 @@ internal fun ChainPanel(engine: NavEngine, modifier: Modifier) {
     val c = LocalVw.current
     val view = engine.chain
     // (solid: the map's labels and pins showed through the list's text)
-    Column(modifier.clip(Look.PanelShape).background(c.surface.copy(alpha = 1f)).padding(Look.PAD)) {
+    Column(modifier.popIn().clip(Look.PanelShape).background(c.surface.copy(alpha = 1f)).padding(Look.PAD)) {
         if (view == null) {
-            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = ChainBlue) }
+            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Loader(46.dp, c.accent) }
             return@Column
         }
         val sample = view.spots.first().place
@@ -150,12 +150,12 @@ internal fun ChainPanel(engine: NavEngine, modifier: Modifier) {
             add("near" to L.t("Nearest"))
             if (view.spots.any { it.detour >= 0 }) add("route" to L.t("On my route"))
         }
-        if (sorts.size > 1) Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tile).padding(4.dp)) {
+        if (sorts.size > 1) Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.tile).padding(4.dp)) {
             for ((id, label) in sorts) {
                 val on = engine.chainSort == id
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) ChainBlue else Color.Transparent).clickable { engine.sortChainBy(id) }.padding(vertical = 8.dp),
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).filled(if (on) c.accent else Color.Transparent).pressClick { engine.sortChainBy(id) }.padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(label, color = if (on) Color.White else c.sub, fontSize = if (sorts.size >= 4) 13.sp else 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    Text(label, color = if (on) accentInk(c) else c.sub, fontSize = if (sorts.size >= 4) 13.sp else 15.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal, maxLines = 1)
                 }
             }
         }
@@ -182,56 +182,56 @@ internal fun ChainPanel(engine: NavEngine, modifier: Modifier) {
                                 Box(Modifier.size(38.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Place, null, tint = Color(0xFFEA4335), modifier = Modifier.size(20.dp)) }
                             }
                             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                                Text(s.place.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.place.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(where, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (s.chargerExtra.isNotBlank()) Text(s.chargerExtra, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (s.chargerFree.isNotBlank()) Text(s.chargerFree, color = if (s.chargerFree.startsWith("0 of")) Color(0xFFF2C2BF) else Color(0xFF9BE3B0), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (s.chargerFree.isNotBlank()) Text(s.chargerFree, color = if (s.chargerFree.startsWith("0 of")) Color(0xFFF2C2BF) else Color(0xFF9BE3B0), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                             }
                             // a price: the price, with the detour small under it; no price: the detour as before
                             val pr = s.price
                             if (pr != null) Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
                                 Text(com.headunit.launcher.fmtFuelPrice(pr, s.unit), color = if (low != null && pr <= low) Color(0xFF5FBF6A) else c.text,
-                                    fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text(L.t("+{0} min", mn), color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            } else Text(L.t("+{0} min", mn), color = tint, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                                    fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                Text(L.t("+{0} min", mn), color = tint, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                            } else Text(L.t("+{0} min", mn), color = tint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
-                    if (sel) Column(Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ChainBlue.copy(alpha = 0.12f))
-                        .border(2.dp, ChainBlue, RoundedCornerShape(20.dp)).padding(12.dp)) {
+                    if (sel) Column(Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.accent.copy(alpha = 0.12f))
+                        .border(2.dp, c.accent, RoundedCornerShape(28.dp)).padding(12.dp)) {
                         body()
-                        Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ChainBlue).clickable { engine.chainAddStop(s) }.padding(vertical = 12.dp),
+                        Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).filled(c.accent).pressClick { engine.chainAddStop(s) }.padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Add, null, tint = accentInk(c), modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(L.t("Add as a stop"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(L.t("Add as a stop"), color = accentInk(c), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     } else {
                         Box(Modifier.fillMaxWidth().clickable { engine.selectChain(s) }.padding(horizontal = 6.dp, vertical = 10.dp)) { body() }
                         HorizontalDivider(color = c.tile)
                     }
                 } else if (sel) {
-                    Column(Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ChainBlue.copy(alpha = 0.12f))
-                        .border(2.dp, ChainBlue, RoundedCornerShape(20.dp)).padding(14.dp)) {
+                    Column(Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.accent.copy(alpha = 0.12f))
+                        .border(2.dp, c.accent, RoundedCornerShape(28.dp)).padding(14.dp)) {
                         Row {
                             Column(Modifier.weight(1f)) {
-                                Text(road, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(road, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (area.isNotEmpty()) Text(area, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (s.chargerExtra.isNotBlank()) Text(s.chargerExtra, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (s.chargerFree.isNotBlank()) Text(s.chargerFree, color = if (s.chargerFree.startsWith("0 of")) Color(0xFFF2C2BF) else Color(0xFF9BE3B0), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (s.chargerFree.isNotBlank()) Text(s.chargerFree, color = if (s.chargerFree.startsWith("0 of")) Color(0xFFF2C2BF) else Color(0xFF9BE3B0), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(extra ?: time ?: dist, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text(extra ?: time ?: dist, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                                 Text(if (extra != null || time != null) dist else "", color = c.sub, fontSize = 13.sp)
                             }
                         }
                         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(ChainBlue).clickable { engine.chainGo(s) }.padding(vertical = 12.dp),
+                            Row(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).filled(c.accent).pressClick { engine.chainGo(s) }.padding(vertical = 12.dp),
                                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Navigation, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Navigation, null, tint = accentInk(c), modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(L.t("Go"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(L.t("Go"), color = accentInk(c), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                             }
-                            if (engine.route != null && engine.dest != null) Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.tile).clickable { engine.chainAddStop(s) }.padding(vertical = 12.dp),
+                            if (engine.route != null && engine.dest != null) Row(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(c.tile).clickable { engine.chainAddStop(s) }.padding(vertical = 12.dp),
                                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Add, null, tint = c.text, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -246,7 +246,7 @@ internal fun ChainPanel(engine: NavEngine, modifier: Modifier) {
                             if (area.isNotEmpty()) Text(area, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(extra ?: time ?: dist, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(extra ?: time ?: dist, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                             if (extra != null || time != null) Text(dist, color = c.sub, fontSize = 13.sp)
                         }
                     }
@@ -263,7 +263,7 @@ internal fun ChainSearchHere(engine: NavEngine, modifier: Modifier) {
     val c = LocalVw.current
     Row(modifier.clip(RoundedCornerShape(22.dp)).background(c.surface).clickable { engine.openChain(engine.chainQuery, aroundMap = true) }.padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (engine.chainBusy) CircularProgressIndicator(color = ChainBlue, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        if (engine.chainBusy) Loader(20.dp, c.accent)
         else Icon(Icons.Rounded.Refresh, null, tint = c.text, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(L.t("Search this area"), color = c.text, fontSize = 15.sp)

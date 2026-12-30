@@ -79,13 +79,13 @@ internal fun HomeRecents(engine: NavEngine) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val top = trips.firstOrNull()
         if (top == null) Words(L.t("Places you drive to show up here"), 13.sp, c.sub, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), FontWeight.Bold)
-        else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.tile).clickable { go(top) }.padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 12.dp)) {
+        else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.tile).rowClick { go(top) }.padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 12.dp)) {
             Words(L.t("Last trip"), 12.5.sp, c.accent)
             Text(top.place.name, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 6.dp),
                 style = TextStyle(fontFamily = AppFont, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold))
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words(listOf(under(top), far(top)).filter { it.isNotBlank() }.joinToString(" · "), 14.sp, c.sub, Modifier.weight(1f).padding(end = 10.dp), FontWeight.Bold)
-                Row(Modifier.height(46.dp).clip(CircleShape).background(c.accent).clickable { go(top) }.padding(start = 15.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.height(46.dp).clip(CircleShape).background(c.accent).rowClick { go(top) }.padding(start = 15.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Navigation, null, tint = c.onAccent, modifier = Modifier.size(20.dp))
                     Words(L.t("Go"), 16.sp, c.onAccent, Modifier.padding(start = 7.dp))
                 }
@@ -116,7 +116,7 @@ private fun TripLine(t: Trip, under: String, far: String, go: () -> Unit, remove
     Row(Modifier.fillMaxWidth().onSizeChanged { wide = it.width.coerceAtLeast(1) }
         .pointerInput(t) { detectHorizontalDragGestures(onDragEnd = { if (kotlin.math.abs(dx) > wide * 0.35f) remove(); dx = 0f }, onDragCancel = { dx = 0f }) { ch, d -> ch.consume(); dx += d } }
         .graphicsLayer { translationX = shown; alpha = 1f - (kotlin.math.abs(shown) / wide).coerceIn(0f, 0.7f) }
-        .clip(RoundedCornerShape(16.dp)).clickable { go() }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        .clip(RoundedCornerShape(16.dp)).rowClick { go() }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (t.journey != null) BoldGlyphs.route else BoldGlyphs.clock, null, tint = c.accent, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Words(t.place.name, 16.sp, c.text)
@@ -142,7 +142,7 @@ internal fun ParkHere(engine: NavEngine) {
     fun save() { engine.fix?.pos?.let { p ->
         engine.prefs.put(PreferenceKeys.PARKED_SPOT, String.format(java.util.Locale.US, "%.6f,%.6f,%d", p.lat, p.lon, System.currentTimeMillis())); engine.toast(L.t("Saved where you parked"), 2500)
     } }
-    Row(Modifier.fillMaxWidth().clip(CircleShape).background(c.tile).clickable { save() }.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(c.tile).rowClick { save() }.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.DirectionsCar, null, tint = c.accent, modifier = Modifier.size(24.dp))
         Words(L.t("Remember the car here"), 15.sp, c.text, Modifier.weight(1f).padding(horizontal = 12.dp))
         Box(Modifier.size(40.dp).background(c.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalParking, L.t("Park here"), tint = c.onAccent, modifier = Modifier.size(22.dp)) }
@@ -164,7 +164,7 @@ internal fun CarStands(engine: NavEngine) {
             Words(L.t("Your car"), 16.sp, c.text)
             Words(L.t("Parked {0}", ago) + (if (here != null) " · " + Geo.fmtDist(Geo.dist(here, spot), engine.imperial) else ""), 13.sp, c.sub, weight = FontWeight.SemiBold)
         }
-        Box(Modifier.size(44.dp).clip(CircleShape).background(c.accent).clickable { engine.walkTo(spot, L.t("Your car"), car = true) }, contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.DirectionsWalk, L.t("Walk back"), tint = c.onAccent, modifier = Modifier.size(23.dp)) }
-        Box(Modifier.size(42.dp).clip(CircleShape).clickable { engine.prefs.put(PreferenceKeys.PARKED_SPOT, "") }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, L.t("Forget where you parked"), tint = c.sub, modifier = Modifier.size(22.dp)) }
+        Box(Modifier.size(44.dp).clip(CircleShape).background(c.accent).rowClick { engine.walkTo(spot, L.t("Your car"), car = true) }, contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.DirectionsWalk, L.t("Walk back"), tint = c.onAccent, modifier = Modifier.size(23.dp)) }
+        Box(Modifier.size(42.dp).clip(CircleShape).rowClick { engine.prefs.put(PreferenceKeys.PARKED_SPOT, "") }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, L.t("Forget where you parked"), tint = c.sub, modifier = Modifier.size(22.dp)) }
     }
 }

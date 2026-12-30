@@ -5,8 +5,8 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top; [NAME] is the version people see.
  */
 object ForkNews {
-    const val NUMBER = 28
-    const val NAME = "0.9.3"
+    const val NUMBER = 29
+    const val NAME = "0.9.4"
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -17,6 +17,13 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("30.12.2026", "Alles aus einem Guss", "All of a piece", listOf(
+            Item("place", "Neue Wetterkarte" to "Ein Tipp auf den Wetter-Kreis öffnet sie, der nächste schließt sie. Der Kreis bleibt dabei stehen, Musik und Kompass rutschen nach unten.", "New weather card" to "A tap on the weather circle opens it, the next one closes it. The circle stays where it is, music and compass slide down."),
+            Item("hills", "Ringe und Temperatur-Welle" to "Regen, Glätte und Wind stehen in Ringen. Auf der zweiten Seite läuft das Wetter der Strecke als weiche Linie, deren Farbe sanft übergeht.", "Rings and a temperature line" to "Rain, ice and wind stand in rings. On the second page the weather on the way runs as one soft line whose colour goes over gently."),
+            Item("palette", "Alte Karten neu gestaltet" to "Hinweise, Meldungen, Fenster, Knöpfe, das Melde-Menü, die Warnkarten unten, die Ersteinrichtung und das Gehen und Radfahren sehen jetzt aus wie der Rest.", "Old cards redesigned" to "Notices, messages, pop-ups, buttons, the report menu, the alerts at the bottom, the first setup, and walking and cycling now look like the rest."),
+            Item("star", "Mehr Bewegung" to "Karten und Fenster federn herein, Zeichen drehen sich ein, Knöpfe verformen sich beim Drücken, und beim Laden dreht sich eine Blume.", "More movement" to "Cards and pop-ups spring in, signs turn in, buttons change shape when pressed, and a flower turns while loading."),
+            Item("fix", "Kein GPS" to "Der Hinweis verdeckt die untere Karte nicht mehr. Er steht klein zwischen den runden Anzeigen.", "No GPS" to "The note no longer covers the card at the bottom. It stands small between the round displays."),
+        )),
         Release("30.12.2026", "Deine Routenzeiten", "Your route times", listOf(
             Item("route", "Routenanbieter wählen" to "Unter Routen, Vorschläge: Mapbox, TomTom oder beide. Die Suche bleibt, wie sie ist.", "Pick the route service" to "Under Routes, suggestions: Mapbox, TomTom or both. The search stays as it is."),
             Item("clock", "Zeit je Anbieter anpassen" to "Von 20 % weniger bis 30 % mehr, für Mapbox und TomTom getrennt, je für kurze und lange Strecken.", "Correct each service's times" to "From 20 % less to 30 % more, for Mapbox and TomTom apart, each for short and long trips."),

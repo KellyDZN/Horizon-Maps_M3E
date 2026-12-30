@@ -384,7 +384,7 @@ internal fun StopSearch(q: String, set: (String) -> Unit, hint: String, busy: Bo
                     textStyle = TextStyle(color = c.text, fontFamily = AppFont, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSearch() }))
             }
-            if (busy) CircularProgressIndicator(Modifier.padding(end = 6.dp).size(22.dp), color = c.accent, strokeWidth = 3.dp)
+            if (busy) Loader(22.dp, c.accent, Modifier.padding(end = 6.dp))
             if (q.isNotEmpty()) MorphBox(c.sub.copy(alpha = 0.25f), 14.dp, Modifier.size(38.dp), { set("") }) { Icon(Icons.Rounded.Close, L.t("Clear"), tint = c.text, modifier = Modifier.size(22.dp).turning(it)) }
         }
         if (m > 0.02f) Box(Modifier.align(Alignment.CenterEnd).padding(end = 52.dp).graphicsLayer { translationX = 56.dp.toPx() * (1f - m); alpha = m }.gap()) {

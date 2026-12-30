@@ -1,5 +1,11 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.widthIn
 import com.headunit.launcher.L
 
 import androidx.activity.compose.BackHandler
@@ -436,10 +442,10 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     // (the map draws rain and snow itself now; the screen overlay is kept for fog, and for when the map can't)
                     if (prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong()) && wxCode != null && (wxCode == 45 || wxCode == 48 || !map.drawsWeather)) WeatherFx(wxCode, Modifier.fillMaxSize())
                     // (in the small picture-in-picture window, #301: just the turn and the time left over the map)
-                    if (PipUi.on) PipOverlay(engine) else if (engine.drives.open) DrivesPage(engine) else if (engine.parkedNow != null) engine.parkedNow?.let { ParkedPage(engine, it) } else if (engine.parkOpen) ParkPage(engine) else NavOverlays(engine, onSettings = { settings = true })
+                    if (PipUi.on) PipOverlay(engine) else if (engine.drives.open) Box(Modifier.fillMaxSize().popIn(0.94f, 40.dp)) { DrivesPage(engine) } else if (engine.parkedNow != null) engine.parkedNow?.let { Box(Modifier.fillMaxSize().popIn(0.94f, 40.dp)) { ParkedPage(engine, it) } } else if (engine.parkOpen) Box(Modifier.fillMaxSize().popIn(0.94f, 40.dp)) { ParkPage(engine) } else NavOverlays(engine, onSettings = { settings = true })
                     if (!PipUi.on && prefs.b(PreferenceKeys.PERFORMANCE_METER, false) && engine.perfLine.isNotEmpty()) Text(engine.perfLine, color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
-                    if (engine.deadReckoning && !PipUi.on) DeadReckoningChip(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))
+                    if (engine.deadReckoning && !PipUi.on) DeadReckoningChip(Modifier.align(Alignment.BottomCenter).padding(bottom = if (LocalConfiguration.current.screenHeightDp > LocalConfiguration.current.screenWidthDp) (engine.tripCardDp.coerceIn(70f, 260f) + 14f).dp else 84.dp))
                     // (with the heading switched off and no road name known, there's nothing to show)
                     // it stays up while you slow down or wait at lights (a minute below walking pace), instead of swapping back and
                     // forth with the bubble under your arrow every time you dropped under 9 mph (liamstears)
@@ -486,51 +492,36 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 androidx.compose.animation.AnimatedVisibility(
                     visible = curMsg != null && !PipUi.on,
                     modifier = Modifier.align(if (settings) Alignment.BottomCenter else Alignment.TopCenter).padding(top = 12.dp, bottom = 18.dp),
-                    enter = androidx.compose.animation.fadeIn(tweenMenu(180)) + androidx.compose.animation.slideInVertically(tweenMenu(240)) { if (settings) it / 2 else -it / 2 },
-                    exit = androidx.compose.animation.fadeOut(tweenMenu(200)),
+                    enter = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.fadeIn(tweenMenu(160)) + androidx.compose.animation.slideInVertically(springMenu(0.62f, 380f)) { if (settings) it else -it } + androidx.compose.animation.scaleIn(springMenu(0.62f, 380f), 0.8f) else androidx.compose.animation.EnterTransition.None,
+                    exit = if (com.headunit.launcher.AppLook.anim) androidx.compose.animation.fadeOut(tweenMenu(180)) + androidx.compose.animation.scaleOut(tweenMenu(200), 0.85f) else androidx.compose.animation.ExitTransition.None,
                 ) {
-                    val act = engine.msgAction
-                    Row(
-                        Modifier.shadow(10.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(navVw(c).surface).border(1.dp, navVw(c).line, RoundedCornerShape(50))
-                            .padding(start = 22.dp, end = if (act != null) 8.dp else 22.dp, top = if (act != null) 7.dp else 11.dp, bottom = if (act != null) 7.dp else 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(lastMsg.value ?: "", color = navVw(c).text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                        // a button on the message (Undo straight after a report)
-                        if (act != null) Box(
-                            Modifier.padding(start = 14.dp).clip(RoundedCornerShape(50)).background(c.accent.copy(alpha = 0.16f))
-                                .clickable { act.second() }.padding(horizontal = 16.dp, vertical = 7.dp),
-                        ) { Text(act.first, color = c.accent, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+                    val act = engine.msgAction; val m = navVw(c)
+                    Row(Modifier.padding(horizontal = 16.dp).panel(10.dp, RoundedCornerShape(28.dp), m.surface.copy(alpha = 1f)).padding(start = 7.dp, end = if (act != null) 7.dp else 20.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalVw provides m) {
+                            SignDisc(Icons.Rounded.Notifications, m.accent, 38.dp)
+                            Text(lastMsg.value ?: "", color = m.text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, modifier = Modifier.padding(start = 11.dp).weight(1f, fill = false))
+                            // a button on the message (Undo straight after a report)
+                            if (act != null) Box(Modifier.padding(start = 12.dp)) { NoticeButton(NoticeAct(act.first) { act.second() }, true, Modifier.height(40.dp), 20.dp, 20.dp) }
+                        }
                     }
                 }
                 // one of your reports tapped on the map: what it is and when you made it, with Remove / Keep
                 val rc = if (settings || PipUi.on) null else engine.reportCard
                 // (above the trip card on a tall screen, where that card fills the bottom)
                 val tallScreen = LocalConfiguration.current.screenHeightDp > LocalConfiguration.current.screenWidthDp
-                if (rc != null) Column(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (tallScreen) 170.dp else 18.dp).width(300.dp)
-                        .shadow(10.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(navVw(c).surface).border(1.dp, navVw(c).line, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(L.t(engine.reportName(rc.kind)), color = navVw(c).text, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    Text(engine.reportAge(rc), color = navVw(c).text.copy(alpha = 0.65f), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
-                    Row {
-                        Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFFE24B4A).copy(alpha = 0.18f)).clickable { engine.removeReport(rc) }.padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(L.t("Remove"), color = if (c.dark) Color(0xFFFF8A8A) else Color(0xFFC62828), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
-                        Box(Modifier.width(8.dp))
-                        Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(navVw(c).line).clickable { engine.reportCard = null }.padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(L.t("Keep"), color = navVw(c).text, fontSize = 15.sp) }
+                if (rc != null) androidx.compose.runtime.key(rc) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalVw provides navVw(c)) {
+                        NoticeCard(Icons.Rounded.Flag, Warn, L.t(engine.reportName(rc.kind)), engine.reportAge(rc),
+                            Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = if (tallScreen) 170.dp else 18.dp).widthIn(max = 420.dp),
+                            go = NoticeAct(L.t("Keep"), Icons.Rounded.Check) { engine.reportCard = null }, other = NoticeAct(L.t("Remove"), Icons.Rounded.Delete) { engine.removeReport(rc) })
                     }
                 }
+                // the first report: may it be shared with other drivers? (asked once)
+                if (engine.askShare) ShareReportsDialog(engine)
             }
         }
     }
-    // the first report: may it be shared with other drivers? (asked once)
-    if (engine.askShare) ShareReportsDialog(engine)
     // (outside the app's theme, which would give them its lettering)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontFamily = AppFont)) {
     if (donateVisible) DonateDialog(dark) { prefs.put(PreferenceKeys.DONATE_SHOWN, true); donateVisible = false }

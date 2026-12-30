@@ -39,8 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -51,6 +49,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,14 +106,14 @@ private class Face(val icon: ImageVector, val value: String, val unit: String, v
 
 /**
  * The weather on the way while navigating (upright screen): a circle at the side of the map. A swipe goes between the sky, what's falling
- * and how slippery it may be; tapped, it opens a card with the way's weather; held, it goes up, down or to the other side. What's
+ * and how slippery it may be; a tap opens a card with the way's weather and the next one closes it; held, it goes up, down or to the other side. What's
  * coming up is said by a card under the turn card (WarnCard.kt); the circle always stays as small as it is.
  * [cardPx]: under the turn card, where the opened card goes; [lo], [end]: the room for the circle, both from the top of this box; [pct]: the
- * speedometer's size, which is the circle's too; [onTop]: nothing stands on it, so it can be slid up; [wide]: the screen's width.
+ * speedometer's size, which is the circle's too; [onCard]: how much room the opened card takes (0 while closed); [onTop]: nothing stands on it, so it can be slid up; [wide]: the screen's width.
  */
 @Composable
 internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float, right: Boolean, pct: Float, onTop: Boolean, wide: Float, modifier: Modifier,
-                       mover: HudMover, targets: () -> List<HudTarget>, rise: CardRise, drop: (HudTarget?) -> Boolean) {
+                       mover: HudMover, targets: () -> List<HudTarget>, rise: CardRise, onCard: (Float) -> Unit, drop: (HudTarget?) -> Boolean) {
     val wx = engine.driveWx ?: return
     val left = engine.eta?.dist ?: return
     val prefs = engine.prefs
@@ -117,6 +124,10 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
     val now = remember(wx, at) { RouteWeather.here(wx.points, at) } ?: return
     val ahead = remember(wx, at) { RouteWeather.next(wx.points, at) }
     var open by remember { mutableStateOf(false) }
+    val told by androidx.compose.runtime.rememberUpdatedState(onCard)
+    var cardTall by remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.SideEffect { told(if (open) cardTall.toFloat() else 0f) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { told(0f) } }
     var page by remember { mutableIntStateOf(prefs.i(PreferenceKeys.WX_HUD_PAGE, 0).coerceIn(0, 2)) }
     val shown = page
 
@@ -147,7 +158,7 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
         LaunchedEffect(glide, goal) { if (glide.value < 0f || !AppLook.anim) glide.snapTo(goal) else glide.animateTo(goal, spring(0.85f, Spring.StiffnessMediumLow)) }
         val slide = remember { androidx.compose.animation.core.Animatable(0f) }
         val up = swipesUp(prefs, PreferenceKeys.SWIPE_WX)
-        AnimatedVisibility(!open && !blocked && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset {
+        AnimatedVisibility(!blocked && !(right && KeysSpot.open), Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset {
             // (as the trip card comes up it goes along, from wherever it was slid to onto the top of its column)
             val at = if (glide.value < 0f) goal else glide.value; IntOffset(0, Math.round(at + (hi - at) * rise.share - rise.up)) },
             enter = if (AppLook.anim) fadeIn(tween(200)) + scaleIn(spring(0.7f, 500f), 0.8f) else EnterTransition.None, exit = if (AppLook.anim) fadeOut(tween(120)) + scaleOut(tween(120), 0.9f) else ExitTransition.None) {
@@ -167,14 +178,16 @@ internal fun WeatherHud(engine: NavEngine, cardPx: Float, lo: Float, end: Float,
                 .swipeOn(up, slide) { d -> page = (page + d + 3) % 3; prefs.put(PreferenceKeys.WX_HUD_PAGE, page) }) {
                 val base = LocalDensity.current
                 androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density * size, 1f)) {
-                Bubble(now, ahead, shown, up, f, wx, at) { open = true }
+                Bubble(now, ahead, shown, up, f, wx, at, open) { open = !open }
                 }
             }
         }
-        // ---- opened: over the map under the turn card, closed by itself
-        AnimatedVisibility(open, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, cardPx.toInt()) }.padding(horizontal = 14.dp),
-            enter = if (AppLook.anim) fadeIn(tween(180)) + scaleIn(spring(0.8f, 480f), 0.9f) else EnterTransition.None, exit = if (AppLook.anim) fadeOut(tween(130)) + scaleOut(tween(130), 0.94f) else ExitTransition.None) {
-            WayCard(engine, wx, now, ahead, at, f) { open = false }
+        // ---- opened: over the map under the turn card, until the circle is tapped again
+        val under = animateFloatAsState(cardPx, if (AppLook.anim) spring(0.85f, 300f) else snap(), label = "under")
+        AnimatedVisibility(open, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, under.value.toInt()) }.onSizeChanged { if (it.height > cardTall || open && it.height > 0) cardTall = it.height }.padding(horizontal = 14.dp),
+            enter = if (AppLook.anim) fadeIn(tween(180)) + scaleIn(spring(0.72f, 380f), 0.86f, TransformOrigin(0.5f, 0f)) + slideInVertically(spring(0.8f, 380f)) { -it / 6 } else EnterTransition.None,
+            exit = if (AppLook.anim) fadeOut(tween(150)) + scaleOut(tween(170), 0.9f, TransformOrigin(0.5f, 0f)) else ExitTransition.None) {
+            WayCard(engine, wx, now, ahead, at, f)
         }
     }
 }
@@ -192,11 +205,22 @@ private fun face(p: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, f
 }
 
 @Composable
-private fun Bubble(now: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, up: Boolean, f: Boolean, wx: RouteWeather, left: Double, tap: () -> Unit) {
+private fun Bubble(now: RouteWeather.Point, ahead: RouteWeather.Ahead?, page: Int, up: Boolean, f: Boolean, wx: RouteWeather, left: Double, open: Boolean, tap: () -> Unit) {
     val c = LocalVw.current
     // (what's coming up is on its card; here it only counts once it's close, so the figure is the weather you're in for)
     val near = ahead?.takeIf { it.far <= 10_000.0 }
-    Box(Modifier.panel(6.dp, CircleShape, c.surface.copy(alpha = 1f)).clickable(remember { MutableInteractionSource() }, null) { tap() }) {
+    // (lit in the theme's colour while its card is open)
+    val lit = animateFloatAsState(if (open) 1f else 0f, if (AppLook.anim) spring(0.7f, 260f) else snap(), label = "lit")
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val press = animateFloatAsState(if (pressed && AppLook.anim) 1f else 0f, spring(0.45f, 500f), label = "press")
+    val rim = remember(c.accent) { lavaRing(c.accent) ?: SolidColor(c.accent) }
+    Box(Modifier.graphicsLayer { val s = 1f - 0.07f * press.value; scaleX = s; scaleY = s }.panel(6.dp, CircleShape, c.surface.copy(alpha = 1f)).drawWithContent {
+        val v = lit.value.coerceIn(0f, 1f)
+        if (v > 0.01f) drawCircle(c.accent, alpha = 0.16f * v)
+        drawContent()
+        if (v > 0.01f) { val w = 3.dp.toPx(); drawCircle(rim, size.minDimension / 2 - w / 2, alpha = v, style = Stroke(w)) }
+    }.clickable(src, null) { tap() }) {
         AnimatedContent(page, transitionSpec = {
             if (!AppLook.anim) EnterTransition.None togetherWith ExitTransition.None
             else { val d = if ((targetState - initialState + 3) % 3 == 1) 1 else -1
@@ -237,29 +261,26 @@ internal fun headline(x: RouteWeather.Ahead, engine: NavEngine) =
 
 /** Opened: what matters in short, and a swipe further the places on the way with the weather when you're there. */
 @Composable
-private fun WayCard(engine: NavEngine, wx: RouteWeather, now: RouteWeather.Point, ahead: RouteWeather.Ahead?, left: Double, f: Boolean, close: () -> Unit) {
+private fun WayCard(engine: NavEngine, wx: RouteWeather, now: RouteWeather.Point, ahead: RouteWeather.Ahead?, left: Double, f: Boolean) {
     val c = LocalVw.current
     val state = rememberPagerState { 2 }
-    var touched by remember { mutableIntStateOf(0) }
-    LaunchedEffect(touched, state.currentPage) { delay(if (state.currentPage == 0) 8_000 else 14_000); close() }
     val rest = remember(wx, left) { wx.points.filter { it.left <= left + 1500.0 }.ifEmpty { listOf(now) } }
     val places = remember(rest) { RouteWeather(rest).shown(listOf("rain", "ice", "snow"), 5) }
     LaunchedEffect(places) { engine.nameRoutePoints(places) }
     val top = ahead?.let { kindTint(it.kind) } ?: skyTint(now.code, now.day)
-    Column(Modifier.fillMaxWidth().panel(12.dp, RoundedCornerShape(28.dp), c.surface.copy(alpha = 1f)).clickable(remember { MutableInteractionSource() }, null) { touched++ }.padding(10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (ahead == null) skyIcon(now.code, now.day) else if (ahead.kind == "rain") Icons.Rounded.WaterDrop else hintLook(ahead.kind).icon, null, tint = top.read(), modifier = Modifier.size(31.dp))
+    Column(Modifier.fillMaxWidth().panel(12.dp, RoundedCornerShape(34.dp), c.surface.copy(alpha = 1f)).clickable(remember { MutableInteractionSource() }, null) { }.padding(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (ahead == null) skyIcon(now.code, now.day) else if (ahead.kind == "rain") Icons.Rounded.WaterDrop else hintLook(ahead.kind).icon, null, tint = top.read(), modifier = Modifier.size(33.dp).spinIn(-40f))
             Words(degrees(now.temp, f), 30.sp, c.text, Modifier.padding(start = 9.dp, end = 11.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                 Words(if (ahead != null) headline(ahead, engine) else L.t("Stays dry"), 16.sp, c.text)
                 val p = ahead?.first ?: rest.last(); val town = engine.wxTowns[p.cell].orEmpty(); val time = Clock.hm(p.atMs)
                 Words(if (town.isEmpty()) L.t("Around {0}", time) else L.t("Near {0}, around {1}", town, time), 13.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
-            Box(Modifier.size(40.dp).clip(CircleShape).background(c.tile).clickable { close() }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ExpandLess, L.t("Close"), tint = c.text, modifier = Modifier.size(24.dp)) }
         }
         HorizontalPager(state, Modifier.fillMaxWidth(), pageSpacing = 12.dp, verticalAlignment = Alignment.Top) { i -> if (i == 0) InShort(rest, f, engine) else OnTheWay(engine, places, f) }
         Row(Modifier.fillMaxWidth().padding(top = 9.dp), Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
-            for (i in 0..1) Box(Modifier.size(if (i == state.currentPage) 18.dp else 6.dp, 6.dp).background(if (i == state.currentPage) c.accent else c.sub.copy(alpha = 0.4f), CircleShape))
+            for (i in 0..1) { val w by androidx.compose.animation.core.animateDpAsState(if (i == state.currentPage) 18.dp else 6.dp, spring(0.6f, 500f), label = "dot"); Box(Modifier.size(w, 6.dp).background(if (i == state.currentPage) c.accent else c.sub.copy(alpha = 0.4f), CircleShape)) }
         }
     }
 }
@@ -270,39 +291,69 @@ private fun InShort(rest: List<RouteWeather.Point>, f: Boolean, engine: NavEngin
     val snow = rest.maxOf { it.cm } >= 0.1 && rest.maxOf { it.chance("snow") } > rest.maxOf { it.chance("rain") }
     val wet = rest.maxByOrNull { if (snow) it.cm else it.mm } ?: return
     val gust = rest.maxOf { it.gust }
-    @Composable fun RowScope.one(icon: ImageVector, value: String, word: String, tint: Color) = Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.17f).compositeOver(c.surface.copy(alpha = 1f))).padding(horizontal = 11.dp, vertical = 9.dp)) {
-        Icon(icon, null, tint = tint.read(), modifier = Modifier.size(20.dp)); Words(value, 16.sp, tint.read(), Modifier.padding(top = 2.dp)); Words(word, 12.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+    // (the rings fill as the card opens)
+    val grow = remember { Animatable(if (AppLook.anim) 0f else 1f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, spring(0.75f, 90f)) }
+    val track = lerp(c.tile, c.text, 0.04f).copy(alpha = 1f)
+    @Composable fun RowScope.one(icon: ImageVector, value: String, unit: String, word: String, tint: Color, part: Double) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val ink = tint.read(); val full = part.coerceIn(0.0, 1.0).toFloat()
+        Column(Modifier.size(86.dp).drawBehind {
+            val w = 6.5.dp.toPx(); val o = Offset(w / 2, w / 2); val s = Size(size.width - w, size.height - w)
+            drawArc(track, 0f, 360f, false, o, s, style = Stroke(w))
+            if (full > 0.005f) drawArc(ink, -90f, 360f * (full * grow.value).coerceIn(0f, 1f), false, o, s, style = Stroke(w, cap = StrokeCap.Round))
+        }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp).spinIn(-90f))
+            Snug(value, if (value.length <= 3) 21.sp else 18.sp, 23.sp, c.text)
+            Snug(unit, 11.sp, 12.sp, c.sub)
+        }
+        Words(word, 13.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        one(if (snow) Icons.Rounded.AcUnit else Icons.Rounded.WaterDrop, fallen(if (snow) wet.cm else wet.mm, snow, f) + "/h", (if (snow) L.t("Snow") else L.t("Rain")) + " ${rest.maxOf { it.chance(if (snow) "snow" else "rain") }} %", if (snow) kindTint("snow") else RainInk)
-        one(Icons.Rounded.AcUnit, "~${rest.maxOf { it.chance("ice") }} %", L.t("Ice"), IceInk)
-        one(Icons.Rounded.Air, if (engine.imperial) "${Math.round(gust / 1.609344)} mph" else "${Math.round(gust)} km/h", L.t("Wind"), Color(0xFFA9D8B8))
+    Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
+        val rain = rest.maxOf { it.chance(if (snow) "snow" else "rain") }; val ice = rest.maxOf { it.chance("ice") }
+        val (n, u) = fallen(if (snow) wet.cm else wet.mm, snow, f).let { it.substringBeforeLast(' ') to it.substringAfterLast(' ') }
+        one(if (snow) BoldGlyphs.flake else BoldGlyphs.drop, n, u, (if (snow) L.t("Snow") else L.t("Rain")) + " $rain %", if (snow) kindTint("snow") else RainInk, rain / 100.0)
+        one(BoldGlyphs.flake, "$ice", "%", L.t("Ice"), IceInk, ice / 100.0)
+        one(BoldGlyphs.wind, if (engine.imperial) "${Math.round(gust / 1.609344)}" else "${Math.round(gust)}", if (engine.imperial) "mph" else "km/h", L.t("Wind"), Color(0xFFA9D8B8), gust / 80.0)
     }
 }
 
+/** The weather at each place as one soft line: as high as it's warm, its colour going over from one place's weather to the next. */
 @Composable
 private fun OnTheWay(engine: NavEngine, points: List<RouteWeather.Point>, f: Boolean) {
-    val c = LocalVw.current
+    val c = LocalVw.current; val n = points.size
+    if (n == 0) return
     fun tint(p: RouteWeather.Point) = if (p.chance("ice") >= 40) IceInk else if (p.cm >= 0.1) kindTint("snow") else if (p.mm >= 0.1) RainInk else c.accent
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.tile).padding(horizontal = 4.dp, vertical = 9.dp)) {
-        points.forEachIndexed { i, p ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Words(if (i == 0) L.t("Now") else Clock.hm(p.atMs), 12.sp, c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Icon(skyIcon(p.code, p.day), null, tint = skyTint(p.code, p.day).read(), modifier = Modifier.padding(vertical = 3.dp).size(25.dp))
-                Words(degrees(p.temp, f), 17.sp, c.text)
-                // the way itself, each half in the colour of the weather there
-                val own = tint(p).read(); val dot = c.tile
-                Box(Modifier.fillMaxWidth().height(18.dp).drawBehind {
-                    val y = size.height / 2; val m = size.width / 2; val h = 5.dp.toPx()
-                    if (i > 0) drawRect(own.copy(alpha = 0.75f), Offset(0f, y - h / 2), Size(m, h))
-                    if (i < points.size - 1) drawRect(own.copy(alpha = 0.75f), Offset(m, y - h / 2), Size(m, h))
-                    drawCircle(dot, 8.5.dp.toPx(), Offset(m, y)); drawCircle(Color.White, 5.5.dp.toPx(), Offset(m, y))
-                })
-                Words(if (i == points.size - 1) L.t("Destination") else engine.wxTowns[p.cell].orEmpty().ifEmpty { "–" }, 11.5.sp, c.sub, Modifier.padding(horizontal = 1.dp), androidx.compose.ui.text.font.FontWeight.Bold)
-                val v = if (p.cm >= 0.1) p.cm else p.mm
-                Words(if (v >= 0.05) fallen(v, p.cm >= 0.1, f) else "–", 12.5.sp, if (v >= 0.05) RainInk.read() else c.sub)
-                val ice = p.chance("ice"); val rain = maxOf(p.chance("rain"), p.chance("snow"))
-                Words(if (ice >= 40) L.t("Ice") else if (rain >= 10) "$rain %" else "", 11.5.sp, if (ice >= 40) IceInk.read() else c.sub, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+    val inks = points.map { tint(it).read() }
+    // (from 34 below the top for the warmest to 72 for the coldest; less than 4 degrees apart stays a gentle line)
+    val hot = points.maxOf { it.temp }; val span = (hot - points.minOf { it.temp }).coerceAtLeast(4.0)
+    val high = points.map { (34 + 38 * (hot - it.temp) / span).toFloat() }
+    val grow = remember { Animatable(if (AppLook.anim) 0f else 1f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, androidx.compose.animation.core.tween((900 / Pace.hud).toInt(), easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    val line = remember { Path() }; val area = remember { Path() }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.tile).drawBehind {
+        val k = density; val step = size.width / n; val floor = 112 * k; val edge = 8 * k
+        fun x(i: Int) = step * (i + 0.5f)
+        line.rewind(); line.moveTo(-edge, high[0] * k); line.lineTo(x(0), high[0] * k)
+        for (i in 1 until n) { val a = x(i - 1); val b = x(i); val m = (b - a) * 0.45f; line.cubicTo(a + m, high[i - 1] * k, b - m, high[i] * k, b, high[i] * k) }
+        line.lineTo(size.width + edge, high[n - 1] * k)
+        area.rewind(); area.addPath(line); area.lineTo(size.width + edge, floor); area.lineTo(-edge, floor); area.close()
+        val run: Brush = if (n == 1) SolidColor(inks[0]) else Brush.horizontalGradient(inks, x(0), x(n - 1))
+        clipRect(right = size.width * grow.value) {
+            drawPath(area, run, alpha = 0.34f)
+            // (fading out downwards into the tile)
+            drawRect(Brush.verticalGradient(listOf(c.tile.copy(alpha = 0f), c.tile), 34 * k, floor), Offset(0f, 34 * k), Size(size.width, floor - 34 * k + 1f))
+            drawPath(line, run, style = Stroke(5 * k, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+        for (i in 0 until n) { val s = ((grow.value * n - i) * 1.4f).coerceIn(0f, 1f); if (s > 0f) { drawCircle(c.tile, 9 * k * s, Offset(x(i), high[i] * k)); drawCircle(Color.White, 5.5f * k * s, Offset(x(i), high[i] * k)) } }
+    }) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            points.forEachIndexed { i, p ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.height(94.dp)) { Words(degrees(p.temp, f), 16.sp, c.text, Modifier.padding(top = (high[i] - 30f).coerceAtLeast(0f).dp)) }
+                    Icon(skyIcon(p.code, p.day), null, tint = skyTint(p.code, p.day).read(), modifier = Modifier.size(22.dp))
+                    Words(if (i == 0) L.t("Now") else Clock.hm(p.atMs), 12.5.sp, c.text, Modifier.padding(top = 3.dp))
+                    Words(if (i == n - 1) L.t("Destination") else engine.wxTowns[p.cell].orEmpty().ifEmpty { "–" }, 11.5.sp, c.sub, Modifier.padding(horizontal = 2.dp), androidx.compose.ui.text.font.FontWeight.Bold)
+                }
             }
         }
     }
