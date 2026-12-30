@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#installieren"><img src="docs/readme/en/pills/apk.webp" alt="Get the latest APK" height="54"></a>
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/releases/latest/download/M3E-Maps.apk"><img src="docs/readme/en/pills/apk.webp" alt="Get the latest APK" height="54"></a>
 </p>
 
 <p align="center">
@@ -36,6 +36,11 @@
   <a href="#datenschutz"><img src="docs/readme/pills/en-lock.webp" alt="Privacy" height="42"></a>
   <a href="#hilfe"><img src="docs/readme/en/pills/fragen.webp" alt="Help" height="42"></a>
 </p>
+
+<img src="docs/readme/en/info.webp" alt="A project for fun, made to play around with AI. Made for German roads: signs, lanes and speed limits are built around Germany." width="100%">
+
+> [!NOTE]
+> This app is only a test for fun. The rework was done with AI. It is meant mainly for roads in Germany; elsewhere some things may be missing or wrong. Always go by the signs on the road.
 
 M3E Maps is a fork of **[Horizon Nav](https://github.com/benbishop028-arch/Horizon-Maps)**.
 
@@ -281,16 +286,17 @@ In some countries, speed camera warnings are not allowed while driving, Germany 
 <a id="installieren"></a>
 <p><img src="docs/readme/en/k/h-installieren.webp" alt="Install" width="100%"></p>
 
-<img src="docs/readme/en/schritte.webp" alt="Four steps: sign in, open the run, get the APK, add the keys" width="100%">
+<img src="docs/readme/en/schritte.webp" alt="Four steps: get the APK, open it, allow it, add the keys" width="100%">
 
 <p align="center">
-  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml"><img src="docs/readme/en/pills/apk.webp" alt="Get the latest APK" height="54"></a>
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/releases/latest/download/M3E-Maps.apk"><img src="docs/readme/en/pills/apk.webp" alt="Get the latest APK" height="54"></a><br>
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/releases"><img src="docs/readme/en/pills/releases.webp" alt="All versions" height="42"></a>
 </p>
 
-1. Sign in to GitHub. Without signing in, GitHub does not allow the download.
-2. Open the latest green run under **[Actions → Build fork APK](https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml)**.
-3. At the bottom, under **Artifacts**, download **HorizonM3E-apk** and unzip it.
-4. Open the APK and allow installs from unknown sources.
+1. Download **[M3E-Maps.apk](https://github.com/KellyDZN/Horizon-Maps_M3E/releases/latest/download/M3E-Maps.apk)**. You don't need a GitHub account.
+2. Open the file from your downloads.
+3. Allow installs from unknown sources if Android asks.
+4. Enter your keys, see below.
 
 Install a new version right over the old one. Your settings are kept.
 
@@ -345,7 +351,7 @@ No account, no ads, no tracking. Drives, places and settings stay on the phone. 
 
 | Problem | What helps |
 |---|---|
-| **No download** | You have to be signed in to GitHub. Old runs stop offering their files after a while, so take the latest green one. |
+| **The download does not start** | Get the file by hand under [Releases](https://github.com/KellyDZN/Horizon-Maps_M3E/releases), at the top version under "Assets". |
 | **"App not installed"** | A version with another signature is already there. Make a backup under Settings → System → Backup, remove the old app and install again. |
 | **The map stays empty** | The Mapbox key is missing or wrong. It starts with `pk.` |
 | **No position** | Switch on location in Android and allow the app your precise position. |

@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#installieren"><img src="docs/readme/pills/apk.webp" alt="Neueste APK laden" height="54"></a>
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/releases/latest/download/M3E-Maps.apk"><img src="docs/readme/pills/apk.webp" alt="Neueste APK laden" height="54"></a>
 </p>
 
 <p align="center">
@@ -36,6 +36,11 @@
   <a href="#datenschutz"><img src="docs/readme/pills/de-lock.webp" alt="Datenschutz" height="42"></a>
   <a href="#hilfe"><img src="docs/readme/pills/fragen.webp" alt="Hilfe" height="42"></a>
 </p>
+
+<img src="docs/readme/info.webp" alt="Ein Spaßprojekt, entstanden beim Herumprobieren mit KI. Gemacht für deutsche Straßen: Schilder, Spuren und Tempolimits sind auf Deutschland ausgelegt." width="100%">
+
+> [!NOTE]
+> Diese App ist nur ein Test zum Spaß. Der Umbau ist mit KI entstanden. Sie ist vor allem für Straßen in Deutschland gedacht, anderswo kann etwas fehlen oder nicht stimmen. Es gelten immer die Schilder an der Straße.
 
 M3E Maps ist ein Fork von **[Horizon Nav](https://github.com/benbishop028-arch/Horizon-Maps)**.
 
@@ -281,16 +286,17 @@ In manchen Ländern sind Blitzerwarnungen während der Fahrt verboten, auch in D
 <a id="installieren"></a>
 <p><img src="docs/readme/k/h-installieren.webp" alt="Installieren" width="100%"></p>
 
-<img src="docs/readme/schritte.webp" alt="Vier Schritte: anmelden, Lauf öffnen, APK laden, Schlüssel eintragen" width="100%">
+<img src="docs/readme/schritte.webp" alt="Vier Schritte: APK laden, öffnen, erlauben, Schlüssel eintragen" width="100%">
 
 <p align="center">
-  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml"><img src="docs/readme/pills/apk.webp" alt="Neueste APK laden" height="54"></a>
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/releases/latest/download/M3E-Maps.apk"><img src="docs/readme/pills/apk.webp" alt="Neueste APK laden" height="54"></a><br>
+  <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/releases"><img src="docs/readme/pills/releases.webp" alt="Alle Versionen" height="42"></a>
 </p>
 
-1. Bei GitHub anmelden. Ohne Anmeldung gibt GitHub den Download nicht frei.
-2. Den neuesten grünen Lauf unter **[Actions → Build fork APK](https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml)** öffnen.
-3. Unten bei **Artifacts** die Datei **HorizonM3E-apk** laden und entpacken.
-4. Die APK öffnen und Installieren aus unbekannten Quellen erlauben.
+1. **[M3E-Maps.apk](https://github.com/KellyDZN/Horizon-Maps_M3E/releases/latest/download/M3E-Maps.apk)** laden. Du brauchst dafür kein GitHub-Konto.
+2. Die Datei aus den Downloads öffnen.
+3. Installieren aus unbekannten Quellen erlauben, wenn Android danach fragt.
+4. Deine Schlüssel eintragen, siehe unten.
 
 Eine neue Version installierst du einfach darüber. Deine Einstellungen bleiben erhalten.
 
@@ -345,7 +351,7 @@ Kein Konto, keine Werbung, kein Tracking. Fahrten, Orte und Einstellungen bleibe
 
 | Problem | Das hilft |
 |---|---|
-| **Download fehlt** | Du musst bei GitHub angemeldet sein. Alte Läufe geben ihre Dateien nach einiger Zeit nicht mehr heraus, nimm den neuesten grünen. |
+| **Download startet nicht** | Lade die Datei von Hand unter [Releases](https://github.com/KellyDZN/Horizon-Maps_M3E/releases), dort bei der obersten Version unter „Assets“. |
 | **„App nicht installiert“** | Eine Version mit anderer Signatur ist schon da. Sichere unter Einstellungen → System → Backup, entferne die alte App und installiere neu. |
 | **Karte bleibt leer** | Der Mapbox-Schlüssel fehlt oder ist falsch. Er beginnt mit `pk.` |
 | **Kein Standort** | Standort in Android einschalten und der App die genaue Position erlauben. |

@@ -54,3 +54,31 @@ jobs:
           script: |
             bash .github/scripts/start-check.sh app/build/outputs/apk/release/*.apk
             bash .github/scripts/start-page.sh
+
+  # The version people see under Releases. It comes only after the APK has started on the emulator. A new build of the same version
+  # takes the place of its APK; a new NAME in ForkNews.kt makes a new release.
+  release:
+    needs: apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    concurrency: fork-release
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: HorizonM3E-apk
+          path: apk
+      - name: Put the APK under Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(python3 .github/scripts/release-notes.py --name)
+          python3 .github/scripts/release-notes.py > notes.md
+          mv "$(find apk -name '*.apk' | head -1)" M3E-Maps.apk
+          if gh release view "v$name" > /dev/null 2>&1; then
+            gh release upload "v$name" M3E-Maps.apk --clobber
+            gh release edit "v$name" --notes-file notes.md --latest
+          else
+            gh release create "v$name" M3E-Maps.apk --title "M3E Maps $name" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi
