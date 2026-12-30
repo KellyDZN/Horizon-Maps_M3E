@@ -5,6 +5,8 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Setup: a list of what is still missing, with step-by-step guides to the Mapbox, TomTom and GitHub keys and to DeWaze; a pasted key is checked at once
+- Settings-only backup: your settings and designs in one file, without places, contacts, drives and keys
 - Route service: pick Mapbox, TomTom or both for the routes, and correct the times of each on its own, in percent (Settings, Suggested routes)
 - Vibrate on touch: a switch for the short buzz on taps and swipes, off to begin with
 - Lava theme for the app and the map: rings, buttons, the trip bar and the route in a run of colours from violet to yellow

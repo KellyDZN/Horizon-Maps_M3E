@@ -482,9 +482,11 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 // map with only stars on it looked broken, and the short message about it was easy to miss. "Later" puts it off until the
                 // app is next opened. (Not while the downloaded map is showing: that one needs no key.)
                 var mbLater by remember { mutableStateOf(false) }
-                val noMapKey = !engine.hasMapbox && !mbLater && !engine.useOfflineMap() && !(carOn && !phoneMap)
-                if (setupDone && !settings && !PipUi.on && (prefs.b(PreferenceKeys.MAPBOX_PROMPT, false) || noMapKey))
-                    MapboxKeyDialog(prefs, refused = engine.mbKeyRefused, why = engine.mbRefusedWhy) { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false); mbLater = true }
+                val noMapKey = !engine.hasMapbox && !mbLater && GuideUi.now == null && !engine.useOfflineMap() && !(carOn && !phoneMap)
+                if (setupDone && !settings && !PipUi.on && GuideUi.now == null && (prefs.b(PreferenceKeys.MAPBOX_PROMPT, false) || noMapKey))
+                    MapboxKeyDialog(prefs, refused = engine.mbKeyRefused, why = engine.mbRefusedWhy, guide = { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false); GuideUi.open("mapbox") }) { prefs.put(PreferenceKeys.MAPBOX_PROMPT, false); mbLater = true }
+                // a guide to a key or to something else to be set up
+                if (!PipUi.on) GuideLayer(engine)
                 // short messages (saved, sent, no signal...) show over everything
                 val curMsg = engine.message
                 val lastMsg = remember { mutableStateOf(curMsg) }

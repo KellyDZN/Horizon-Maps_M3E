@@ -139,11 +139,11 @@ internal fun FuelPage(prefs: Prefs, engine: NavEngine) {
 
 /** A key for a service: whether it's there at a glance, and opened, the field for it and where to get one. */
 @Composable
-internal fun KeyRow(sign: ImageVector, name: String, sub: String, value: String, page: String, find: String = name, set: (String) -> Unit) {
+internal fun KeyRow(sign: ImageVector, name: String, sub: String, value: String, page: String, find: String = name, guide: String? = null, set: (String) -> Unit) {
     val c = LocalVw.current; val ctx = LocalContext.current; val hit = LocalSettingHighlight.current == find
     var open by rememberSaveable(name) { mutableStateOf(false) }
     LaunchedEffect(hit) { if (hit) open = true }
-    var text by remember(name) { mutableStateOf(value) }
+    var text by remember(name, GuideUi.now) { mutableStateOf(value) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(c.surface2)) {
         Row(Modifier.fillMaxWidth().rowClick { open = !open }.heightIn(min = 72.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             SignBox(sign, if (value.isBlank()) c.sub else LiveInk)
@@ -154,8 +154,8 @@ internal fun KeyRow(sign: ImageVector, name: String, sub: String, value: String,
         Reveal(open) { Column(Modifier.padding(start = 13.dp, end = 13.dp, bottom = 13.dp), Arrangement.spacedBy(9.dp)) {
             SField(text, { text = it; set(it) }, L.t("Paste a key"), true, false, width = 620.dp, fill = true)
             MorphBox(c.accent.copy(alpha = 0.24f).compositeOver(c.surface2), 23.dp, Modifier.fillMaxWidth().height(46.dp), {
-                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
-            }) { Words(L.t("Get a key"), 15.sp, c.accent.read()) }
+                if (guide != null) GuideUi.open(guide) else try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+            }) { Words(L.t(if (guide != null) "Show me how" else "Get a key"), 15.sp, c.accent.read()) }
         } }
     }
 }

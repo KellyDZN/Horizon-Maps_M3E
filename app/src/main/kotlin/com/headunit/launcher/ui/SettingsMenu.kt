@@ -62,7 +62,7 @@ internal val settingsCats: List<SettingsCat> get() = listOf(
     SettingsCat(L.t("Places & drives"), BoldGlyphs.star, 2, L.t("You"), listOf(10, 25, 26)),
     SettingsCat(L.t("Fuel"), BoldGlyphs.fuel, 2, null, listOf(11)),
     SettingsCat(L.t("Design"), SetGlyphs.palette, 3, "App", listOf(22, 13)),
-    SettingsCat(L.t("System"), BoldGlyphs.gear, 3, null, listOf(16, 12, 20, 18, 15, 17)),
+    SettingsCat(L.t("System"), BoldGlyphs.gear, 3, null, listOf(27, 16, 12, 20, 18, 15, 17)),
 )
 internal fun catOf(section: Int): Int = settingsCats.indexOfFirst { section in it.tabs }.coerceAtLeast(0)
 

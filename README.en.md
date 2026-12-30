@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/KellyDZN/Horizon-Maps_M3E/actions/workflows/build-fork.yml"><img src="docs/readme/pills/build.webp" alt="Build" height="30"></a>
-  <a href="#neu"><img src="docs/readme/en/pills/version.webp" alt="Version 0.9.4" height="30"></a>
+  <a href="#neu"><img src="docs/readme/en/pills/version.webp" alt="Version 0.9.5" height="30"></a>
   <a href="#installieren"><img src="docs/readme/pills/en-android.webp" alt="Android 8 or newer" height="30"></a>
   <a href="#entwickler"><img src="docs/readme/pills/kotlin.webp" alt="Kotlin + Compose" height="30"></a>
   <a href="LICENSE"><img src="docs/readme/pills/en-gpl.webp" alt="GPL-3.0 licence" height="30"></a>
@@ -49,12 +49,12 @@ M3E Maps is a fork of **[Horizon Nav](https://github.com/benbishop028-arch/Horiz
 <img src="docs/readme/en/blick.webp" alt="At a glance: no ads, no tracking, two route services, 44 languages, your own colours, movable displays, minutes against plan, offline, share live" width="100%">
 
 <a id="neu"></a>
-<p><img src="docs/readme/en/k/h-neu.webp" alt="New in 0.9.4" width="100%"></p>
+<p><img src="docs/readme/en/k/h-neu.webp" alt="New in 0.9.5" width="100%"></p>
 
-- **New weather card:** a tap on the weather circle opens and closes it. Music and compass slide down.
-- **Weather on the way:** one soft temperature line instead of hard changes of colour
-- **All of a piece:** notices, pop-ups, the report menu, first setup, walking and cycling in the new design
-- **More movement:** cards spring in, buttons change shape when pressed
+- **Setup:** the app shows what is still missing and leads you there step by step
+- **Keys with pictures:** guides for Mapbox, TomTom and GitHub. As you paste a key, the app checks at once whether it works
+- **Connect DeWaze:** a short guide that says whether anything arrives
+- **Settings-only backup:** without places, contacts, drives and keys, to pass on
 
 Everything earlier is listed in the app under **Settings → System → Version**.
 

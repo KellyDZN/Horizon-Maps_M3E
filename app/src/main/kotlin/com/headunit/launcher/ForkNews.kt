@@ -5,8 +5,8 @@ package com.headunit.launcher
  * version's own list, in German and English; the original app's changes are in CHANGELOG.md. Raise [NUMBER] with every new entry on top; [NAME] is the version people see.
  */
 object ForkNews {
-    const val NUMBER = 29
-    const val NAME = "0.9.4"
+    const val NUMBER = 30
+    const val NAME = "0.9.5"
 
     /** [sign]: which drawing goes with it, see ui/WhatsNew.kt. */
     class Item(val sign: String, val de: Pair<String, String>, val en: Pair<String, String>) {
@@ -17,6 +17,12 @@ object ForkNews {
     private val german: Boolean get() = L.lang == "de"
 
     val all: List<Release> by lazy { listOf(
+        Release("30.12.2026", "Zeig mir wie", "Show me how", listOf(
+            Item("route", "Einrichtung" to "Unter System siehst du, was noch fehlt. „Zeig mir wie“ führt dich hin, auch von der Startseite aus.", "Setup" to "Under System you see what is still missing. Show me how leads you there, from the start page too."),
+            Item("search", "Schritt für Schritt zum Schlüssel" to "Für GitHub, Mapbox und TomTom: eine Sache pro Seite, mit Bild. Beim Einfügen prüft die App sofort, ob der Schlüssel passt.", "Step by step to a key" to "For GitHub, Mapbox and TomTom: one thing on each page, with a picture. As it's pasted in, the app checks at once whether the key works."),
+            Item("waze", "DeWaze verbinden" to "Eine kurze Anleitung, die sagt, ob etwas ankommt.", "Connect DeWaze" to "A short guide that says whether anything arrives."),
+            Item("backup", "Zwei Backups" to "Alles sichern oder nur die Einstellungen, ohne Orte, Kontakte, Fahrten und Schlüssel. So kannst du sie weitergeben.", "Two backups" to "Everything, or only the settings, without places, contacts, drives and keys, so you can pass them on."),
+        )),
         Release("30.12.2026", "Alles aus einem Guss", "All of a piece", listOf(
             Item("place", "Neue Wetterkarte" to "Ein Tipp auf den Wetter-Kreis öffnet sie, der nächste schließt sie. Der Kreis bleibt dabei stehen, Musik und Kompass rutschen nach unten.", "New weather card" to "A tap on the weather circle opens it, the next one closes it. The circle stays where it is, music and compass slide down."),
             Item("hills", "Ringe und Temperatur-Welle" to "Regen, Glätte und Wind stehen in Ringen. Auf der zweiten Seite läuft das Wetter der Strecke als weiche Linie, deren Farbe sanft übergeht.", "Rings and a temperature line" to "Rain, ice and wind stand in rings. On the second page the weather on the way runs as one soft line whose colour goes over gently."),

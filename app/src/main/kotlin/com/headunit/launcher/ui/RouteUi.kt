@@ -984,7 +984,7 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
  * (filled in already if one was saved before). Skipping it is fine: it can be added later in Settings › Keys & accounts.
  */
 @Composable
-fun MapboxKeyDialog(prefs: com.headunit.launcher.Prefs, refused: Boolean = false, why: String = "", onClose: () -> Unit) {
+fun MapboxKeyDialog(prefs: com.headunit.launcher.Prefs, refused: Boolean = false, why: String = "", guide: () -> Unit = {}, onClose: () -> Unit) {
     val c = LocalVw.current
     var k by remember { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
     Dialog(onDismissRequest = {}) {
@@ -1005,7 +1005,7 @@ fun MapboxKeyDialog(prefs: com.headunit.launcher.Prefs, refused: Boolean = false
                 t.isEmpty() -> Text(L.t("Without it the map stays blank, but routes and search still work from your offline pack."), color = c.sub, fontSize = 13.sp)
             }
             LookDialogButtons(L.t("Save"), { if (t.isNotEmpty() && !t.startsWith("sk.")) { prefs.setMapboxToken(t); onClose() } },
-                enabled = t.isNotEmpty() && !t.startsWith("sk."), others = listOf(L.t("Later") to onClose))
+                enabled = t.isNotEmpty() && !t.startsWith("sk."), others = listOf(L.t("Show me how") to guide, L.t("Later") to onClose))
         }
     }
 }

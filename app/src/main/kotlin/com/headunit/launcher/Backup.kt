@@ -61,6 +61,14 @@ object Backup {
         return o.toString(1)
     }
 
+    /** Only how the app looks and behaves, for sending on: see [SettingsOnly]. Restored like any backup. */
+    fun settingsOnly(prefs: Prefs): String {
+        val o = JSONObject(prefs.exportJson(false))
+        for (k in LOCAL) o.remove(k)
+        for (k in o.keys().asSequence().toList()) if (!SettingsOnly.keep(k, o.optString(k))) o.remove(k)
+        return o.toString(1)
+    }
+
     /** Restores a backup: the tracks first (each one checked), then the settings. Returns how many settings and tracks came back. */
     fun restore(ctx: Context, prefs: Prefs, text: String): Pair<Int, Int> {
         require(text.isNotBlank() && text.length <= 48 * 1024 * 1024) { "Backup is empty or too large" }

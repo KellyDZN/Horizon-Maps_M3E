@@ -1,6 +1,7 @@
 
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Check
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -150,6 +151,7 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Suggestions"), ""),
     Section(L.t("Routes"), ""),
     Section(L.t("Drives"), ""),
+    Section(L.t("Setup"), ""),
 )
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
@@ -367,6 +369,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         23 -> ScenicPage(prefs)
                         24 -> SuggestPage(prefs, engine)
                         20 -> BackupSection(prefs, engine)
+                        27 -> SetupPage(prefs, engine)
                         else -> LanguagePage(prefs, engine)
                     }
                 }
@@ -751,6 +754,12 @@ private fun BackupSection(prefs: Prefs, engine: NavEngine) {
             mainH.post { android.widget.Toast.makeText(ctx, if (ok) L.t("Backup saved") else L.t("Could not save the backup"), android.widget.Toast.LENGTH_SHORT).show() }
         }.start()
     }
+    val looks = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) Thread {
+            val ok = try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(com.headunit.launcher.Backup.settingsOnly(prefs).toByteArray()) } != null } catch (e: Throwable) { false }
+            mainH.post { android.widget.Toast.makeText(ctx, if (ok) L.t("Backup saved") else L.t("Could not save the backup"), android.widget.Toast.LENGTH_SHORT).show() }
+        }.start()
+    }
     val restoreFrom: (android.net.Uri?) -> Unit = { uri ->
         if (uri != null) Thread {
             val msg = try {
@@ -777,29 +786,25 @@ private fun BackupSection(prefs: Prefs, engine: NavEngine) {
     val inside by androidx.compose.runtime.produceState<com.headunit.launcher.Backup.Contents?>(null, back) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { com.headunit.launcher.Backup.contents(ctx) } catch (e: Exception) { null } }
     }
-    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        BackupButton(L.t("Back up"), Icons.Rounded.Download, true, Modifier.weight(1f)) {
-                try { exporter.launch("m3e-maps-backup.json") }
-                catch (e: Exception) { android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show() }
-        }
-        BackupButton(L.t("Restore"), Icons.Rounded.Upload, false, Modifier.weight(1f)) {
-                try { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                catch (e: Exception) {
-                    try { importer2.launch(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(android.content.Intent.CATEGORY_OPENABLE)) }
-                    catch (e2: Exception) { android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show() }
-                }
-        }
+    fun noPicker() = android.widget.Toast.makeText(ctx, L.t("No app on this unit can pick a file (try installing a file manager)"), android.widget.Toast.LENGTH_LONG).show()
+    val n = inside; val withKeys = prefs.b(PreferenceKeys.BACKUP_KEYS, false)
+    BackupCard(BoldGlyphs.heart, Color(0xFF35C8F5), L.t("Back up everything"), L.t("For a new phone or after reinstalling"), listOf(
+        L.t("Settings") + " · ${remember(back) { prefs.count() }}" to true,
+        L.t("Your themes") + " · ${com.headunit.launcher.ThemePresets.own(prefs).size + com.headunit.launcher.CustomLook.saved(prefs).size}" to true,
+        L.t("Places") + " · ${engine.places.favourites().size + engine.places.customs().size}" to true, L.t("Contacts") + " · ${engine.places.contacts().size}" to true,
+        L.t("Drives") + " · ${n?.drives ?: "…"}" to true, L.t("GPX tracks") + " · ${n?.tracks ?: "…"}" to true, L.t("Own arrow and 3D model") + " · ${n?.arrow ?: "…"}" to true, L.t("Keys & accounts") to withKeys), L.t("Back up")) {
+        try { exporter.launch("m3e-maps-backup.json") } catch (e: Exception) { noPicker() }
     }
-    SGroup(L.t("In the backup")) {
-        val n = inside
-        BackupRow(L.t("Settings and designs"), "${remember(back) { prefs.count() }}")
-        BackupRow(L.t("Your themes"), "${com.headunit.launcher.ThemePresets.own(prefs).size + com.headunit.launcher.CustomLook.saved(prefs).size}")
-        BackupRow(L.t("Places"), "${engine.places.favourites().size}")
-        BackupRow(L.t("Contacts with pictures"), "${engine.places.contacts().size}")
-        BackupRow(L.t("Drives"), "${n?.drives ?: "…"}")
-        BackupRow(L.t("GPX tracks") + " · " + L.t("Your route"), "${n?.tracks ?: "…"}")
-        BackupRow(L.t("Own arrow and 3D model"), "${n?.arrow ?: "…"}")
+    BackupCard(BoldGlyphs.gear, c.accent, L.t("Settings only"), L.t("To send or pass on, with nothing private in it"), listOf(
+        L.t("Settings") to true, L.t("App colours") to true, "HUD" to true, L.t("Your themes") to true, L.t("Places") to false, L.t("Contacts") to false, L.t("Drives") to false, L.t("Keys & accounts") to false), L.t("Save")) {
+        try { looks.launch("m3e-maps-settings.json") } catch (e: Exception) { noPicker() }
     }
+    NoticeButton(NoticeAct(L.t("Restore"), Icons.Rounded.Upload) {
+        try { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        catch (e: Exception) {
+            try { importer2.launch(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(android.content.Intent.CATEGORY_OPENABLE)) } catch (e2: Exception) { noPicker() }
+        }
+    }, false, Modifier.fillMaxWidth().padding(bottom = 16.dp).height(58.dp), 29.dp, 29.dp, fill = c.surface2)
     SGroup {
         SToggle(prefs, L.t("Include API keys"), PreferenceKeys.BACKUP_KEYS, false, L.t("Puts your TomTom, Mapbox and Met Office keys in the backup file, so Restore brings them back. The file is plain text: keep it somewhere safe"))
         val autoDir = prefs.s(PreferenceKeys.AUTO_BACKUP_DIR, "")
@@ -833,25 +838,23 @@ private fun BackupSection(prefs: Prefs, engine: NavEngine) {
     }
 }
 
+/** One kind of backup: what it's for, what's in it and what isn't, and its button. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun BackupButton(text: String, icon: ImageVector, main: Boolean, modifier: Modifier, act: () -> Unit) {
+private fun BackupCard(sign: ImageVector, tint: Color, title: String, sub: String, holds: List<Pair<String, Boolean>>, name: String, act: () -> Unit) {
     val c = LocalVw.current
-    val ink = if (main) accentInk(c) else c.text
-    MorphBox(if (main) c.accent else c.tile, if (main) 32.dp else 11.dp, modifier.height(98.dp), act, endCorner = if (main) 11.dp else 32.dp) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            androidx.compose.material3.Icon(icon, null, tint = ink, modifier = Modifier.size(32.dp))
-            Words(text, 17.sp, ink)
+    Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(30.dp)).background(c.surface2).padding(15.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SignDisc(sign, tint, 54.dp, solid = true)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) { Words(title, 20.sp, c.text); Text(sub, color = c.sub, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold) }
         }
-    }
-}
-
-@Composable
-private fun BackupRow(text: String, count: String) = Segment {
-    val c = LocalVw.current
-    Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.Icon(Icons.Rounded.CheckCircle, null, tint = c.accent, modifier = Modifier.size(24.dp))
-        Text(text, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-        Text(count, color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            for ((t, on) in holds) { val ink = if (on) Good else Bad
+                Row(Modifier.clip(RoundedCornerShape(15.dp)).background(ink.copy(alpha = 0.16f)).padding(start = 8.dp, end = 11.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(if (on) Icons.Rounded.Check else Icons.Rounded.Close, null, tint = ink.read(), modifier = Modifier.size(16.dp)); Words(t, 13.sp, ink.read(), Modifier.padding(start = 5.dp)) }
+            }
+        }
+        NoticeButton(NoticeAct(name, Icons.Rounded.Download, act), true, Modifier.fillMaxWidth().height(54.dp), 27.dp, 27.dp)
     }
 }
 

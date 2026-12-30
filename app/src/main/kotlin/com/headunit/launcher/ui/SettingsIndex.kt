@@ -116,6 +116,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Warning signs", "", "HUD", 19),
     SettingRef("Show who a warning comes from", "", "HUD", 19),
     SettingRef("Source", "", "HUD", 19),
+    SettingRef("Setup", "Show me how", "", 27),
+    SettingRef("Settings only", "To send or pass on, with nothing private in it", "Backup", 20),
     SettingRef("Load the standard design", "Places and contacts stay", "Backup", 20),
     SettingRef("Scenic country roads", "The route with the most driving fun is picked first", "Driving fun", 23),
     SettingRef("May take longer", "For the whole trip, not for each town", "Driving fun", 23),

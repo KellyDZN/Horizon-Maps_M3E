@@ -1323,7 +1323,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         Apart {
             StartPage(engine, startUp, boxH, boxW, typingLocked, pageShown, { barY = it }, voice, openPage, { sheet = false; onSettings() }, { homeDraft = it }) {
-                StartNotices(engine) { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }
+                StartNotices(engine, { engine.prefs.put("settingscat", 27); sheet = false; onSettings() }) { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }
             }
         }
         // a trip closed on the way, to carry on with
@@ -3080,9 +3080,9 @@ private fun startWanted(engine: NavEngine, free: Boolean): Boolean {
 
 /** The notices, a place sent from your phone and a trip to carry on with, over the list on the start page. */
 @Composable
-private fun StartNotices(engine: NavEngine, onOffline: () -> Unit) {
+private fun StartNotices(engine: NavEngine, onSetup: () -> Unit, onOffline: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        NoticeStack(Int.MAX_VALUE, { "" }, {}, listOf({ PlannedCard(engine) }, { CarStands(engine) }, { DepartureNudge(engine) }, { SheetGlance(engine) }, { Box(Modifier) { OfflineHealth(engine, onOffline) } },
+        NoticeStack(Int.MAX_VALUE, { "" }, {}, listOf({ PlannedCard(engine) }, { CarStands(engine) }, { DepartureNudge(engine) }, { SetupNudge(engine, onSetup) }, { SheetGlance(engine) }, { Box(Modifier) { OfflineHealth(engine, onOffline) } },
             { AppUpdateCard(engine) }, { if (engine.dataUpdates.isNotEmpty()) DataUpdateCard(engine) else PackAgeCard(engine) }, { engine.phoneDest?.let { pd -> PhoneDestCard(engine, pd) } },
             { if (engine.resume != null) ImmQuick(engine, showSaved = false, parked = false, soft = true) }, { Box(Modifier.height(if (engine.resume != null || engine.phoneDest != null) 2.dp else 0.dp)) }))
     }

@@ -69,7 +69,11 @@ import kotlinx.coroutines.launch
  * a moment under the turn card, and the green dot on the compass pill.
  */
 
-internal object LiveUi { var sheet by mutableStateOf(false) }
+internal object LiveUi {
+    var sheet by mutableStateOf(false)
+    /** Opens the sheet; with no key yet, first the guide to one. */
+    fun ask(live: LiveShare?) { if (live != null && !live.hasKey) GuideUi.open("github") { sheet = true } else sheet = true }
+}
 
 internal val LiveInk = Color(0xFF4FD18B)
 
@@ -117,12 +121,12 @@ internal fun StopsFoot(live: LiveShare?, look: String, able: Boolean, add: () ->
     }
     else if (look == "beside") Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Slab(round(out, small, small, out), c.accent, accentInk(c), BoldGlyphs.plus, L.t("A stop"), Modifier.weight(1f).height(56.dp), size = 16f, tap = add)
-        Slab(RoundedCornerShape(small), if (on) LiveInk.copy(alpha = 0.2f).compositeOver(solid) else soft, if (on) LiveInk.read() else c.accent.read(), BoldGlyphs.live, L.t(if (on) "Shared live" else "Share live"), Modifier.weight(1.25f).height(56.dp), size = 15f) { LiveUi.sheet = true }
+        Slab(RoundedCornerShape(small), if (on) LiveInk.copy(alpha = 0.2f).compositeOver(solid) else soft, if (on) LiveInk.read() else c.accent.read(), BoldGlyphs.live, L.t(if (on) "Shared live" else "Share live"), Modifier.weight(1.25f).height(56.dp), size = 15f) { LiveUi.ask(live) }
         mic(round(small, out, out, small))
     }
     else Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (on) Status(live!!, round(out, out, small, small), Modifier.fillMaxWidth().height(60.dp), send)
-        else Slab(round(out, out, small, small), c.tile.compositeOver(solid), c.accent.read(), BoldGlyphs.live, L.t("Share live"), Modifier.fillMaxWidth().height(54.dp), text = c.text) { LiveUi.sheet = true }
+        else Slab(round(out, out, small, small), c.tile.compositeOver(solid), c.accent.read(), BoldGlyphs.live, L.t("Share live"), Modifier.fillMaxWidth().height(54.dp), text = c.text) { LiveUi.ask(live) }
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Slab(round(small, small, small, out), c.accent, accentInk(c), BoldGlyphs.plus, L.t("Add stop"), Modifier.weight(1f).height(56.dp), tap = add); mic(round(small, small, out, small))
         }
@@ -200,7 +204,7 @@ private fun LiveSheet(engine: NavEngine, gone: () -> Unit) {
                 if (setup || retry) Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).background(c.surface2, RoundedCornerShape(24.dp)).padding(15.dp)) {
                     Words(L.t("Set up once"), 16.sp, c.text)
                     Text(L.t("The link runs over your own GitHub account. This key may only write gists, and stays on this phone"), color = c.sub, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
-                    MorphBox(c.accent.copy(alpha = 0.26f).compositeOver(c.surface2), 23.dp, Modifier.fillMaxWidth().height(46.dp), { openKeyPage(ctx) }) { Words(L.t("Get a key"), 15.sp, c.accent.read()) }
+                    MorphBox(c.accent.copy(alpha = 0.26f).compositeOver(c.surface2), 23.dp, Modifier.fillMaxWidth().height(46.dp), { GuideUi.open("github") }) { Words(L.t("Show me how"), 15.sp, c.accent.read()) }
                     var key by remember { mutableStateOf(prefs.s(PreferenceKeys.LIVE_KEY, "")) }
                     Box(Modifier.padding(top = 9.dp)) { SField(key, { key = it; wrong = ""; prefs.put(PreferenceKeys.LIVE_KEY, it.trim()) }, L.t("Paste a key"), true, false, width = 460.dp, fill = true) }
                 }

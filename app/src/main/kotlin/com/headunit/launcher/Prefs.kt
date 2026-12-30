@@ -319,6 +319,10 @@ internal object PreferenceKeys {
     const val HUD_SPOTS = "hudspots"
     /** Live sharing (LiveShare.kt): the GitHub key, the share under way and what's still to be deleted; what's shown and how often; and where its button is ("over" or "beside"). */
     const val LIVE_KEY = "livekey"
+    /** Something has come from Waze once, so its guide is done. */
+    const val WAZE_HEARD = "wazeheard"
+    /** The card on the start page that says what is still to be set up; false once put away. */
+    const val SETUP_NUDGE = "setupnudge"
     const val LIVE_NOW = "livenow"
     const val LIVE_GONE = "livegone"
     const val LIVE_SPEED = "livespeed"

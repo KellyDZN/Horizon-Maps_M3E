@@ -168,7 +168,8 @@ private fun KeyStep(prefs: Prefs, engine: NavEngine) {
     val c = LocalVw.current
     Text(L.t("Horizon Nav uses Mapbox for the map, live traffic, search and routes. It needs your own free Mapbox access token, so the map runs on your Mapbox account (it's free for personal use)."), color = c.text, fontSize = 15.sp)
     Text(L.t("1. Go to account.mapbox.com and sign up or log in\n2. Open Tokens and copy your Default public token (it starts pk.)\n3. Paste it here"), color = c.sub, fontSize = 14.sp)
-    var k by remember { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
+    SButton(L.t("Show me how"), primary = true) { GuideUi.open("mapbox") }
+    var k by remember(GuideUi.now) { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
     SField(k, { k = it; prefs.setMapboxToken(it) }, placeholder = L.t("Mapbox access token (pk.…)"), width = 560.dp, fill = true)
     val t = k.trim()
     when {
@@ -182,7 +183,8 @@ private fun KeyStep(prefs: Prefs, engine: NavEngine) {
     Text(L.t("TomTom key"), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
     Text(L.t("Address search uses TomTom, as Horizon Nav always has: it finds house numbers, postcodes and businesses most accurately. TomTom is also the backup for routes and traffic. The key is free."), color = c.text, fontSize = 15.sp)
     Text(L.t("1. Go to developer.tomtom.com and sign up or log in\n2. Open your Dashboard (Keys) and copy your API key\n3. Paste it here"), color = c.sub, fontSize = 14.sp)
-    var tk by remember { mutableStateOf(prefs.s(PreferenceKeys.API_KEY, "")) }
+    SButton(L.t("Show me how"), primary = true) { GuideUi.open("tomtom") }
+    var tk by remember(GuideUi.now) { mutableStateOf(prefs.s(PreferenceKeys.API_KEY, "")) }
     SField(tk, { tk = it; prefs.setApiKey(it) }, placeholder = L.t("TomTom API key"), width = 560.dp, fill = true)
     if (tk.isBlank()) Text(L.t("Without it, search uses Mapbox and OpenStreetMap instead, which miss more house numbers. You can add it later in Settings › Keys & accounts."), color = c.sub, fontSize = 13.sp)
     else SetupPoint(L.t("TomTom key added: search uses TomTom"))

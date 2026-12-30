@@ -86,6 +86,8 @@ done
 want settingscat 0
 adb shell am force-stop $P; want apppreset dark_lava; fresh; gone "lava start page"; pic lava; adb shell dumpsys gfxinfo $P reset > /dev/null; sleep 15; echo "IDLE $(adb shell dumpsys gfxinfo $P | grep -E 'Total frames' | tr -d '\r')";  gone "lava start page, later"; tapdesc Settings; tapon "App colours, Sizes"; sleep 3; gone "lava design page"; pic design; tapon "Map view"; sleep 2
 adb shell input keyevent 4; sleep 2; tapon "Navigation"; sleep 2; tapon "HUD"; sleep 3; gone "hud page"; pic lavahud; adb shell input swipe 60 1800 60 700 500; sleep 3; pic lavahud2
+adb shell input keyevent 4; sleep 2; adb shell input swipe 300 1900 300 600 400; sleep 2; tapon 'Setup, [^"]*'; sleep 2; gone "setup page"; pic setup; tapon "Backup"; sleep 2; pic backup; adb shell input swipe 60 1800 60 700 500; sleep 2; pic backup2; tapon "Setup"
+tapon "Show me how"; sleep 2; gone "guide"; pic guide; tapon "Next"; pic guide2; tapon "Next"; pic guide3; gone "guide, last step"
 adb shell input keyevent 3; sleep 6; gone "put away"; adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 14; gone "opened from its icon"; pic again
 adb shell am force-stop $P; want forknews 0; fresh; gone "news"; pic news

@@ -103,9 +103,9 @@ internal fun LanguagePage(prefs: Prefs, engine: NavEngine) = SGroup(null) {
 @Composable
 internal fun KeysPage(prefs: Prefs, engine: NavEngine) {
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(26.dp)), Arrangement.spacedBy(3.dp)) {
-        KeyRow(MenuGlyphs.layers, "Mapbox", L.t("Map accounts"), prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""), "https://account.mapbox.com", "Mapbox access token") { prefs.setMapboxToken(it) }
-        KeyRow(BoldGlyphs.route, "TomTom", L.t("Search"), prefs.s(PreferenceKeys.API_KEY, ""), "https://developer.tomtom.com", "TomTom API key") { prefs.setApiKey(it) }
-        KeyRow(BoldGlyphs.live, "GitHub", L.t("Share live"), prefs.s(PreferenceKeys.LIVE_KEY, ""), com.headunit.launcher.LiveShare.KEY_PAGE, "GitHub key") { prefs.put(PreferenceKeys.LIVE_KEY, it.trim()) }
+        KeyRow(MenuGlyphs.layers, "Mapbox", L.t("Map accounts"), prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""), "https://account.mapbox.com", "Mapbox access token", "mapbox") { prefs.setMapboxToken(it) }
+        KeyRow(BoldGlyphs.route, "TomTom", L.t("Search"), prefs.s(PreferenceKeys.API_KEY, ""), "https://developer.tomtom.com", "TomTom API key", "tomtom") { prefs.setApiKey(it) }
+        KeyRow(BoldGlyphs.live, "GitHub", L.t("Share live"), prefs.s(PreferenceKeys.LIVE_KEY, ""), com.headunit.launcher.LiveShare.KEY_PAGE, "GitHub key", "github") { prefs.put(PreferenceKeys.LIVE_KEY, it.trim()) }
     }
     SGroup(null) {
         if (engine.hasKey && engine.hasMapbox) Pick(L.t("Routes, search and traffic"), listOf("auto" to L.t("Auto"), "mapbox" to "Mapbox", "tomtom" to "TomTom"), prefs.s(PreferenceKeys.DATAPROV, "auto")) { prefs.put(PreferenceKeys.DATAPROV, it) }
