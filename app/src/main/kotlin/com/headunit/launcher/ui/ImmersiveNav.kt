@@ -1323,7 +1323,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
 
         Apart {
             StartPage(engine, startUp, boxH, boxW, typingLocked, pageShown, { barY = it }, voice, openPage, { sheet = false; onSettings() }, { homeDraft = it }) {
-                StartNotices(engine, { engine.prefs.put("settingscat", 27); sheet = false; onSettings() }) { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }
+                StartNotices(engine, { SettingsJump.to(engine.prefs, 27); sheet = false; onSettings() }) { SettingsJump.to(engine.prefs, 12); sheet = false; onSettings() }
             }
         }
         // a trip closed on the way, to carry on with
@@ -1361,7 +1361,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     .onSizeChanged { tripPx = it.height; tripWPx = it.width }.onGloballyPositioned { report(1, it.boundsInParent()) }
                     .graphicsLayer { translationY = size.height * (1f - homeIn.value); alpha = underStops.value }) {
                     HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
-                        { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = sheetBelow, search = searchBar, dragged = pullHome) { homeDraft = it }
+                        { SettingsJump.to(engine.prefs, 12); sheet = false; onSettings() }, homeDraft, rest = sheetBelow, search = searchBar, dragged = pullHome) { homeDraft = it }
                 }
             } else if (nearbySheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }) {
@@ -1371,7 +1371,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 .onGloballyPositioned { report(1, it.boundsInParent()) }.graphicsLayer { translationY = size.height * (1f - homeIn.value); alpha = underStops.value }) {
                 // (in the trip card's place: everything that keeps clear of the trip card, the speed, re-centre and your arrow, keeps
                 // clear of the sheet the same way)
-                HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }, homeDraft, rest = true, search = null, dragged = pullHome) { homeDraft = it }
+                HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH, { SettingsJump.to(engine.prefs, 12); sheet = false; onSettings() }, homeDraft, rest = true, search = null, dragged = pullHome) { homeDraft = it }
             } else
             Box(Modifier.align(tripAlign).graphicsLayer { alpha = underStops.value }.then(if (narrow) Modifier.fillMaxWidth().sides(end = 16.dp) else Modifier).onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }) {

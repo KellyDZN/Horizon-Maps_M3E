@@ -167,6 +167,13 @@ fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     }
 }
 
+/** Set as the settings are opened from a card on the map: straight to the page in "settingscat" instead of the list. */
+internal object SettingsJump {
+    private var on = false
+    fun to(prefs: Prefs, page: Int) { prefs.put("settingscat", page); on = true }
+    fun take(): Boolean = on.also { on = false }
+}
+
 @Composable
 private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val c = LocalVw.current
@@ -175,7 +182,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(cat) { prefs.put("settingscat", cat) }
     // portrait / narrow: one pane at a time (the section list, or the open section with a back arrow)
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
-    var showList by rememberSaveable { mutableStateOf(true) }
+    var showList by rememberSaveable { mutableStateOf(!SettingsJump.take()) }
     val pageBack = rememberBackProgress(narrowS && !showList) { showList = true }
     // (the blocks of a page rise as it opens)
     val rise = remember { Glide(1f) }
